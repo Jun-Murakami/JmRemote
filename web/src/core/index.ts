@@ -31,6 +31,17 @@ export { type MeterReader, useMeterHold, useMeterValue } from './zero/useMeterHo
 export { appendFrameSlices, type WaveformFields, WaveformRing } from './zero/waveformRing';
 export { GR_METER_MAX_DB, grUnit, ZeroGainReductionBar } from './zero/ZeroGainReductionBar';
 export { type SliderMark, ZeroHorizontalSlider } from './zero/ZeroHorizontalSlider';
+export {
+  ZERO_METER_FOOTER,
+  ZERO_METER_HEADER,
+  ZERO_METERING_MODES,
+  ZERO_THIN_BAR,
+  ZeroIoMeterBlock,
+  type ZeroIoReaders,
+  ZeroThinGrOut,
+  zeroIoReaders,
+  zeroWaveformFields,
+} from './zero/ZeroIoMeters';
 export { ZeroMeterBar } from './zero/ZeroMeterBar';
 export { ZeroMeterScale } from './zero/ZeroMeterScale';
 export { type FaderMark, ZeroVerticalFader } from './zero/ZeroVerticalFader';

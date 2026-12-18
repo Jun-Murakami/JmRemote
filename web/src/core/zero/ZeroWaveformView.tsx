@@ -11,19 +11,10 @@ import { setupMeterCanvas } from './ZeroMeterBar';
 // 200 slices a second, several per level frame (WaveformFields); every frame is appended, the
 // canvas is redrawn on the shared animation loop when something changed.
 
-/** The plugin's scale: 0 dB at the top, -30 dB at the bottom, linear. */
+/** ZeroLimit's scale: 0 dB at the top, -30 dB at the bottom, linear. */
 export const WAVEFORM_SCALE: MeterScale = { minDb: -30, maxDb: 0, midDb: -15 };
-const GRID_DB = [-3, -6, -9, -12, -18, -24] as const;
-const SCALE_LABELS: readonly (readonly [number, string])[] = [
-  [0, '0'],
-  [-3, '-3'],
-  [-6, '-6'],
-  [-9, '-9'],
-  [-12, '-12'],
-  [-18, '-18'],
-  [-24, '-24'],
-  [-30, '-30'],
-];
+const DEFAULT_GRID_DB: readonly number[] = [-3, -6, -9, -12, -18, -24];
+const DEFAULT_LABELS_DB: readonly number[] = [0, -3, -6, -9, -12, -18, -24, -30];
 
 function linToDb(lin: number, floorDb: number): number {
   return lin <= 1e-6 ? floorDb : 20 * Math.log10(lin);
@@ -57,6 +48,10 @@ interface ZeroWaveformViewProps {
   /** Seconds of history across the width (ZeroLimit: 7). */
   seconds?: number;
   scale?: MeterScale;
+  /** dB of the faint horizontal grid lines. */
+  gridDb?: readonly number[];
+  /** dB labelled inside the right edge. */
+  labelsDb?: readonly number[];
 }
 
 export function ZeroWaveformView({
@@ -67,6 +62,8 @@ export function ZeroWaveformView({
   sliceHz = 200,
   seconds = 7,
   scale = WAVEFORM_SCALE,
+  gridDb = DEFAULT_GRID_DB,
+  labelsDb = DEFAULT_LABELS_DB,
 }: ZeroWaveformViewProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const ringRef = useRef<WaveformRing | null>(null);
@@ -109,7 +106,7 @@ export function ZeroWaveformView({
 
       ctx.strokeStyle = 'rgba(255,255,255,0.08)';
       ctx.lineWidth = 1;
-      for (const db of GRID_DB) {
+      for (const db of gridDb) {
         const y = Math.round(yOf(db)) + 0.5;
         ctx.beginPath();
         ctx.moveTo(0, y);
@@ -190,7 +187,8 @@ export function ZeroWaveformView({
       ctx.lineWidth = 2.5;
       ctx.strokeStyle = 'rgba(37,37,37,0.5)';
       ctx.fillStyle = '#ffffff';
-      for (const [db, label] of SCALE_LABELS) {
+      for (const db of labelsDb) {
+        const label = String(db);
         const y = Math.max(6, Math.min(height - 6, yOf(db)));
         ctx.shadowColor = 'rgba(37,37,37,0.75)';
         ctx.shadowBlur = 3;
@@ -220,7 +218,7 @@ export function ZeroWaveformView({
       dirtyRef.current = false;
       draw();
     });
-  }, [width, height, scale]);
+  }, [width, height, scale, gridDb, labelsDb]);
 
   return (
     <Box
