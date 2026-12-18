@@ -23,10 +23,12 @@ namespace jmremote {
  *   instanceId) together with the instance id, so a reloaded session is the same instance for
  *   the phone and stays off if it was turned off.
  * - DAW track name and colour (AudioProcessor::updateTrackProperties) go into every registration.
- * - Meters: while a phone subscribes, Product::readMeters fills one frame at the phone's rate.
+ * - Meters: while a phone subscribes, Product::readMeters fills one frame at the phone's rate
+ *   (Product::onMeterSubscription brackets that time, e.g. to keep a shared meter snapshot running).
  * - Product state: Product::buildStateJson on connect and after markStateDirty(), at most 10 Hz and
  *   only when its text changed. With Product::pollState it is built every tick instead (for a small
  *   state derived from values the processor already publishes, such as a channel count).
+ *   Product::pollStatePatch sends a small partial state on its own (e.g. a playback position).
  * - "ui.identify" is handled here (consumeIdentifyRequest() for the editor's frame flash); other
  *   commands go to Product::commandHandler.
  *
@@ -51,6 +53,12 @@ public:
         /// Build the state every tick (10 Hz) and send it when it changed, instead of waiting for
         /// markStateDirty(). For small states only.
         bool pollState = false;
+        /// Every tick (10 Hz) while connected, after the full state: a partial state to send now,
+        /// or an empty string. The hub merges it into the state by top-level key.
+        std::function<std::string()> pollStatePatch;
+        /// true when a phone starts receiving meters, false when the last one stops, the remote is
+        /// turned off or the session goes away (always balanced). Message thread.
+        std::function<void(bool streaming)> onMeterSubscription;
         /// Product commands other than ui.identify. Return false with outError to fail.
         JuceRemoteBridge::CommandHandler commandHandler;
     };
@@ -75,7 +83,7 @@ public:
 
     ~JuceRemoteSession() override {
         stopTimer();
-        meterTimer_.stopTimer();
+        setMeterStreaming(false, 0);
         bridge_.reset(); // stops and joins the network thread
     }
 
@@ -172,6 +180,7 @@ private:
         if (pendingTrackProperties_.exchange(false, std::memory_order_acq_rel)) applyTrackProperties();
         autoStart();
         sendStateIfChanged();
+        sendStatePatch();
     }
 
     void sendStateIfChanged() {
@@ -179,9 +188,32 @@ private:
         const bool dirty = stateDirty_.exchange(false, std::memory_order_acq_rel);
         if (!dirty && !product_.pollState) return;
         auto json = product_.buildStateJson();
-        if (json == lastSentState_) return;
-        bridge_->sendStateUpdateJson(json);
-        lastSentState_ = std::move(json);
+        if (json != lastSentState_) {
+            bridge_->sendStateUpdateJson(json);
+            lastSentState_ = std::move(json);
+        }
+    }
+
+    void sendStatePatch() {
+        if (bridge_ == nullptr || !bridge_->isConnected() || !product_.pollStatePatch) return;
+        const auto patch = product_.pollStatePatch();
+        if (!patch.empty()) bridge_->sendStateUpdateJson(patch);
+    }
+
+    void setMeterStreaming(bool on, uint32_t hz) {
+        if (!on || !product_.readMeters) {
+            meterTimer_.stopTimer();
+            if (meterStreaming_) {
+                meterStreaming_ = false;
+                if (product_.onMeterSubscription) product_.onMeterSubscription(false);
+            }
+            return;
+        }
+        if (!meterStreaming_) {
+            meterStreaming_ = true;
+            if (product_.onMeterSubscription) product_.onMeterSubscription(true);
+        }
+        meterTimer_.startTimerHz(static_cast<int>(juce::jlimit<uint32_t>(1, 60, hz)));
     }
 
     void autoStart() {
@@ -210,8 +242,8 @@ private:
 
     void stop() {
         if (bridge_ == nullptr) return;
-        meterTimer_.stopTimer();
-        bridge_->setEnabled(false);
+        setMeterStreaming(false, 0);
+        bridge_->setEnabled(false); // may report the end of the meter subscription again (no-op)
         connected_ = false;
     }
 
@@ -248,13 +280,7 @@ private:
             err = "COMMAND_FORBIDDEN";
             return false;
         });
-        bridge_->setMeterSubscriptionCallback([this](bool on, uint32_t hz) {
-            if (!on || !product_.readMeters) {
-                meterTimer_.stopTimer();
-                return;
-            }
-            meterTimer_.startTimerHz(static_cast<int>(juce::jlimit<uint32_t>(1, 60, hz)));
-        });
+        bridge_->setMeterSubscriptionCallback([this](bool on, uint32_t hz) { setMeterStreaming(on, hz); });
         applyTrackProperties();
     }
 
@@ -314,6 +340,7 @@ private:
     std::string lastSentState_;
 
     std::vector<float> meterFrame_;
+    bool meterStreaming_ = false;
     juce::TimedCallback meterTimer_{ [this] { pushMeters(); } };
 };
 
