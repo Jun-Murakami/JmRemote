@@ -1,0 +1,59 @@
+{
+  "v": 1,
+  "type": "plugin.register",
+  "payload": {
+    "minV": 1,
+    "maxV": 1,
+    "localSecret": "3f9a1c0e7b2d4f6a8c1e3b5d7f9a2c4e6b8d0f1a3c5e7b9d2f4a6c8e0b1d3f5a",
+    "instanceId": "8b2e4f6a-1c3d-4e5f-9a7b-2c4d6e8f0a1b",
+    "pluginType": "tinyvu",
+    "pluginName": "TinyVU",
+    "pluginVersion": "1.2.0",
+    "schemaHash": "tinyvu-1.2.0",
+    "format": "CLAP",
+    "trackName": "Mix Bus",
+    "trackColor": "#3e63dd",
+    "nickname": "",
+    "capabilities": [
+      "params",
+      "meters",
+      "commands",
+      "identify"
+    ],
+    "meterLayout": {
+      "levelFields": [
+        "rmsDbL",
+        "rmsDbR"
+      ],
+      "spectrumBins": 0
+    },
+    "params": [
+      {
+        "id": "REFERENCE_LEVEL",
+        "name": "Reference Level",
+        "kind": "float",
+        "minReal": -24.0,
+        "maxReal": 0.0,
+        "defaultNorm": 0.25,
+        "value": 0.25,
+        "unit": "dBFS",
+        "displayText": "-18"
+      },
+      {
+        "id": "THEME",
+        "name": "Theme",
+        "kind": "enum",
+        "defaultNorm": 0.0,
+        "value": 0.0,
+        "labels": [
+          "Dark",
+          "Light"
+        ],
+        "displayText": "Dark"
+      }
+    ],
+    "initialState": {
+      "numChannels": 2
+    }
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "v": 1,
+  "type": "state.update",
+  "payload": {
+    "instanceId": "8b2e4f6a-1c3d-4e5f-9a7b-2c4d6e8f0a1b",
+    "patch": {
+      "numChannels": 1
+    }
+  }
+}

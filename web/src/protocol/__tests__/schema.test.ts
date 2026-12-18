@@ -89,8 +89,8 @@ describe.each(CHANNELS)('fixtures: %s', (channel) => {
 });
 
 /** Product state carried inside messages; the schema types it as an opaque JsonObject. */
-function productStates(): { name: string; field: string; state: unknown }[] {
-  const out: { name: string; field: string; state: unknown }[] = [];
+function productStates(): { name: string; field: string; state: unknown; definition: string }[] {
+  const out: { name: string; field: string; state: unknown; definition: string }[] = [];
   for (const channel of CHANNELS) {
     for (const file of listFixtures(`valid/${channel}`)) {
       const parsed = tryParseJson(file.text);
@@ -104,13 +104,16 @@ function productStates(): { name: string; field: string; state: unknown }[] {
             : msg.type === 'state.update'
               ? 'patch'
               : null;
-      if (field && msg.payload) out.push({ name: file.name, field, state: msg.payload[field] });
+      // Fixtures of another product say so in their file name (state.update carries no pluginType).
+      const definition = file.name.includes('tinyvu') ? 'TinyVuState' : 'MixCompareState';
+      if (field && msg.payload)
+        out.push({ name: file.name, field, state: msg.payload[field], definition });
     }
   }
   return out;
 }
 
-describe('MixCompareState carried by fixtures', () => {
+describe('product state carried by fixtures', () => {
   const states = productStates();
 
   it('finds product state in plugin.register, instance.snapshot and state.update fixtures', () => {
@@ -119,8 +122,14 @@ describe('MixCompareState carried by fixtures', () => {
     );
   });
 
-  it.each(states)('$name payload.$field is a valid MixCompareState', ({ state }) => {
-    const result = validate('MixCompareState', state);
+  it('covers every product state definition', () => {
+    expect(new Set(states.map((s) => s.definition))).toEqual(
+      new Set(['MixCompareState', 'TinyVuState']),
+    );
+  });
+
+  it.each(states)('$name payload.$field is a valid $definition', ({ state, definition }) => {
+    const result = validate(definition, state);
     expect(result.errors).toBe('');
     expect(result.valid).toBe(true);
   });

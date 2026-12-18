@@ -643,3 +643,9 @@ export interface MixCompareState {
    */
   hostSyncCapable?: boolean;
 }
+/**
+ * TinyVU の構造化状態（instance.snapshot の state / state.update の patch）。numChannels はメインバスのチャンネル数（1 = モノラルで L のメーターだけ、2 = ステレオ）で、変化したときに送る。メーターは meterLayout.levelFields の rmsDbL / rmsDbR（短い窓の RMS、dBFS、無音は -120）。VU の弾道はスマホ側で計算する。
+ */
+export interface TinyVuState {
+  numChannels: number;
+}

@@ -154,6 +154,7 @@ public:
                 for (const auto& c : choice->choices) desc.labels.push_back(c.toStdString());
             } else {
                 desc.kind = "float";
+                desc.unit = p->getLabel().substring(0, 16).toStdString(); // e.g. "dB", "Hz", "dBFS"
                 if (auto* ranged = dynamic_cast<juce::RangedAudioParameter*>(p)) {
                     const auto& range = ranged->getNormalisableRange();
                     desc.minReal = static_cast<double>(range.start);

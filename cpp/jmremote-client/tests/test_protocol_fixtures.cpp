@@ -317,6 +317,47 @@ jmremote::PluginRegistration mixCompareRegistration() {
     return reg;
 }
 
+const std::string kTinyVuInstanceId = "8b2e4f6a-1c3d-4e5f-9a7b-2c4d6e8f0a1b";
+
+/// What TinyVU's product binding (plugin/src/remote/TinyVuRemote.cpp) registers.
+jmremote::PluginRegistration tinyVuRegistration() {
+    jmremote::PluginRegistration reg;
+    reg.instanceId = kTinyVuInstanceId;
+    reg.pluginType = "tinyvu";
+    reg.pluginName = "TinyVU";
+    reg.pluginVersion = "1.2.0";
+    reg.schemaHash = "tinyvu-1.2.0";
+    reg.format = "CLAP";
+    reg.trackName = "Mix Bus";
+    reg.trackColor = "#3E63DD";
+    reg.capabilities = { "params", "meters", "commands", "identify" };
+    reg.meterLayout.levelFields = { "rmsDbL", "rmsDbR" };
+
+    jmremote::ParamDescriptor ref;
+    ref.id = "REFERENCE_LEVEL";
+    ref.name = "Reference Level";
+    ref.kind = "float";
+    ref.minReal = -24.0;
+    ref.maxReal = 0.0;
+    ref.hasRealRange = true;
+    ref.defaultNorm = 0.25;
+    ref.value = 0.25;
+    ref.unit = "dBFS";
+    ref.displayText = "-18";
+    reg.params.push_back(ref);
+
+    jmremote::ParamDescriptor theme;
+    theme.id = "THEME";
+    theme.name = "Theme";
+    theme.kind = "enum";
+    theme.labels = { "Dark", "Light" };
+    theme.displayText = "Dark";
+    reg.params.push_back(theme);
+
+    reg.initialStateJson = R"({"numChannels":2})";
+    return reg;
+}
+
 } // namespace
 
 namespace {
@@ -372,6 +413,16 @@ std::set<std::string> checkAllPluginToHubEncoders() {
         const auto encoded = encodeStateUpdate(kInstanceId, kMixCompareStateJson());
         CHECK(encoded.has_value());
         if (encoded) expectSameJson(fixture("state.update.mixcompare.json"), *encoded);
+    }
+    {
+        const auto encoded = encodePluginRegister(tinyVuRegistration(), kLocalSecret);
+        CHECK(encoded.has_value());
+        if (encoded) expectSameJson(fixture("plugin.register.tinyvu.json"), *encoded);
+    }
+    {
+        const auto encoded = encodeStateUpdate(kTinyVuInstanceId, R"({"numChannels":1})");
+        CHECK(encoded.has_value());
+        if (encoded) expectSameJson(fixture("state.update.tinyvu.json"), *encoded);
     }
     {
         const auto encoded = encodeCommandResult("cmd-3", true, R"({"selected":true})", "");
