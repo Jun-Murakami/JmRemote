@@ -118,7 +118,10 @@ async fn approving_without_remember_gives_no_device_id() {
     hub.state
         .decide_pairing(
             &request.request_id,
-            ApprovalDecision::Approve { remember: false },
+            ApprovalDecision::Approve {
+                remember: false,
+                replace: false,
+            },
         )
         .await;
     let ok = expect_type(&mut ws, "auth.ok").await;
@@ -330,5 +333,103 @@ async fn a_wrong_code_is_rejected_and_counts_as_a_failure() {
     let mut ok = open_phone_socket(&hub).await;
     send(&mut ok, hello_pair_code(&right, &key(12))).await;
     expect_type(&mut ok, "auth.ok").await;
+    hub.shutdown().await;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Re-pairing the same phone (a new key after its storage was cleared) can replace its old entry
+// ---------------------------------------------------------------------------------------------
+
+/// Pairs `k` on a hub that waits for the PC, answering with `decision`; returns the socket and
+/// the replace candidates the request listed.
+async fn pair_with_decision(
+    hub: &HubHandle,
+    k: &SigningKey,
+    decision: ApprovalDecision,
+) -> (Ws, Vec<String>) {
+    hub.state.rotate_pair_token().await;
+    let token = pair_token(hub).await;
+    let mut ws = open_phone_socket(hub).await;
+    send(&mut ws, hello_pair_with_key(&token, k)).await;
+    expect_type(&mut ws, "auth.pending").await;
+    let request = hub.state.list_pending_approvals().await.remove(0);
+    let offered = request
+        .replaces
+        .iter()
+        .map(|r| r.device_id.clone())
+        .collect();
+    assert!(
+        hub.state
+            .decide_pairing(&request.request_id, decision)
+            .await
+    );
+    expect_type(&mut ws, "auth.ok").await;
+    (ws, offered)
+}
+
+const REMEMBER_AND_REPLACE: ApprovalDecision = ApprovalDecision::Approve {
+    remember: true,
+    replace: true,
+};
+
+async fn wait_offline(hub: &HubHandle) {
+    for _ in 0..100 {
+        if hub
+            .state
+            .list_remembered_devices()
+            .await
+            .iter()
+            .all(|d| !d.connected)
+        {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    panic!("devices still online");
+}
+
+#[tokio::test]
+async fn re_pairing_offers_and_replaces_the_old_entry() {
+    let hub = start(timings(), false).await;
+    let (ws, offered) = pair_with_decision(&hub, &key(20), REMEMBER_AND_REPLACE).await;
+    assert!(offered.is_empty(), "nothing to replace the first time");
+    let old = hub.state.list_remembered_devices().await[0]
+        .device_id
+        .clone();
+    drop(ws);
+    wait_offline(&hub).await;
+
+    // The same phone with cleared storage: same name, same address, a new key.
+    let (_ws, offered) = pair_with_decision(&hub, &key(21), REMEMBER_AND_REPLACE).await;
+    assert_eq!(offered, std::slice::from_ref(&old));
+    let left = hub.state.list_remembered_devices().await;
+    assert_eq!(left.len(), 1, "{left:?}");
+    assert_ne!(left[0].device_id, old);
+    hub.shutdown().await;
+}
+
+#[tokio::test]
+async fn keeping_the_old_entry_leaves_both() {
+    let hub = start(timings(), false).await;
+    let (ws, _) = pair_with_decision(&hub, &key(22), REMEMBER_AND_REPLACE).await;
+    drop(ws);
+    wait_offline(&hub).await;
+    let keep = ApprovalDecision::Approve {
+        remember: true,
+        replace: false,
+    };
+    let (_ws, offered) = pair_with_decision(&hub, &key(23), keep).await;
+    assert_eq!(offered.len(), 1);
+    assert_eq!(hub.state.list_remembered_devices().await.len(), 2);
+    hub.shutdown().await;
+}
+
+#[tokio::test]
+async fn an_online_device_is_not_offered_for_replacing() {
+    let hub = start(timings(), false).await;
+    let (_online, _) = pair_with_decision(&hub, &key(24), REMEMBER_AND_REPLACE).await;
+    let (_ws, offered) = pair_with_decision(&hub, &key(25), REMEMBER_AND_REPLACE).await;
+    assert!(offered.is_empty(), "an entry in use is never replaced");
+    assert_eq!(hub.state.list_remembered_devices().await.len(), 2);
     hub.shutdown().await;
 }

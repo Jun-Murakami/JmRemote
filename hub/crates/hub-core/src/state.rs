@@ -186,11 +186,32 @@ pub struct RememberedDeviceSummary {
     pub peer_ip: Option<String>,
 }
 
-/// The PC-side answer to a pairing request.
+/// The PC-side answer to a pairing request. `replace`: also forget the older entries the request
+/// lists as replaced (only with `remember`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ApprovalDecision {
     Reject,
-    Approve { remember: bool },
+    Approve { remember: bool, replace: bool },
+}
+
+/// What a waiting pairing receives: the decision with the entries to forget.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PairingVerdict {
+    Rejected,
+    Approved {
+        remember: bool,
+        replace: Vec<String>,
+    },
+}
+
+/// An older entry a pairing request would replace.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReplaceCandidate {
+    pub device_id: String,
+    pub name: String,
+    /// Unix seconds.
+    pub last_seen_at: u64,
 }
 
 pub struct ClientSessionRecord {
@@ -215,6 +236,9 @@ pub struct PendingApprovalSummary {
     pub peer_ip: String,
     /// The phone sent a key, so it can be remembered.
     pub can_remember: bool,
+    /// Remembered entries that look like this phone before its storage was cleared (same name,
+    /// same address, offline, another key): the window offers to replace them.
+    pub replaces: Vec<ReplaceCandidate>,
 }
 
 pub struct PendingApproval {
@@ -224,7 +248,9 @@ pub struct PendingApproval {
     pub peer_ip: IpAddr,
     pub created_at: Instant,
     pub device_public_key: Option<String>,
-    pub decision_tx: oneshot::Sender<ApprovalDecision>,
+    /// Device ids of [`PendingApprovalSummary::replaces`].
+    pub replaces: Vec<String>,
+    pub decision_tx: oneshot::Sender<PairingVerdict>,
 }
 
 #[derive(Debug, Clone)]
@@ -449,6 +475,16 @@ impl HubState {
                 device_name: p.device_name.clone(),
                 peer_ip: p.peer_ip.to_string(),
                 can_remember: p.device_public_key.is_some(),
+                replaces: p
+                    .replaces
+                    .iter()
+                    .filter_map(|id| g.devices.get(id))
+                    .map(|d| ReplaceCandidate {
+                        device_id: d.device_id.clone(),
+                        name: d.name.clone(),
+                        last_seen_at: d.last_seen_at,
+                    })
+                    .collect(),
             })
             .collect()
     }
@@ -456,7 +492,10 @@ impl HubState {
     /// Approves (remembering the device when it sent a key) or rejects a pairing request.
     pub async fn decide_approval(&self, request_id: &str, approved: bool) -> bool {
         let decision = if approved {
-            ApprovalDecision::Approve { remember: true }
+            ApprovalDecision::Approve {
+                remember: true,
+                replace: true,
+            }
         } else {
             ApprovalDecision::Reject
         };
@@ -466,7 +505,18 @@ impl HubState {
     pub async fn decide_pairing(&self, request_id: &str, decision: ApprovalDecision) -> bool {
         let mut g = self.inner.write().await;
         if let Some(pending) = g.pending_approvals.remove(request_id) {
-            let _ = pending.decision_tx.send(decision);
+            let verdict = match decision {
+                ApprovalDecision::Reject => PairingVerdict::Rejected,
+                ApprovalDecision::Approve { remember, replace } => PairingVerdict::Approved {
+                    remember,
+                    replace: if remember && replace {
+                        pending.replaces
+                    } else {
+                        Vec::new()
+                    },
+                },
+            };
+            let _ = pending.decision_tx.send(verdict);
             true
         } else {
             false
@@ -893,7 +943,7 @@ impl HubState {
         peer_ip: IpAddr,
         device_public_key: Option<&str>,
         hub_nonce: &[u8; 32],
-    ) -> Result<(String, String, oneshot::Receiver<ApprovalDecision>), ErrorCode> {
+    ) -> Result<(String, String, oneshot::Receiver<PairingVerdict>), ErrorCode> {
         let mut g = self.inner.write().await;
         let matches = match secret {
             PairSecret::Token(t) => ct_eq(&g.pair_token.token, t),
@@ -917,8 +967,24 @@ impl HubState {
         };
         let (tx, rx) = oneshot::channel();
 
+        let replaces: Vec<String> = match &key_bytes {
+            Some(key) => {
+                let ip = peer_ip.to_string();
+                g.devices
+                    .replace_candidates(&device_name, &ip, &hex::encode(key))
+                    .into_iter()
+                    .filter(|d| !device_is_connected(&g, &d.device_id))
+                    .map(|d| d.device_id.clone())
+                    .collect()
+            }
+            None => Vec::new(),
+        };
+
         if g.auto_approve_for_tests {
-            let _ = tx.send(ApprovalDecision::Approve { remember: true });
+            let _ = tx.send(PairingVerdict::Approved {
+                remember: true,
+                replace: Vec::new(),
+            });
         } else {
             g.pending_approvals.insert(
                 request_id.clone(),
@@ -929,6 +995,7 @@ impl HubState {
                     peer_ip,
                     created_at: Instant::now(),
                     device_public_key: key_bytes.map(hex::encode),
+                    replaces,
                     decision_tx: tx,
                 },
             );
@@ -944,12 +1011,18 @@ impl HubState {
         peer_ip: IpAddr,
         tx: mpsc::Sender<OutboundMsg>,
         remember_key: Option<&str>,
+        replace: &[String],
     ) -> (String, String, String, Option<String>) {
         let device_name = sanitize_device_name(raw_device_name);
         let (client_id, session_token, hub_id, device_id) = {
             let mut g = self.inner.write().await;
             let device_id = remember_key.map(|key| {
-                let id = g.devices.remember(&device_name, key, devices::now_unix());
+                let id = g.devices.remember(
+                    &device_name,
+                    key,
+                    devices::now_unix(),
+                    &peer_ip.to_string(),
+                );
                 g.devices_version += 1;
                 id
             });
@@ -973,7 +1046,14 @@ impl HubState {
             );
             (client_id, session_token, hub_id, device_id)
         };
-        if device_id.is_some() {
+        if let Some(new_id) = &device_id {
+            // The PC chose to replace this phone's older entries: forget those still offline.
+            for old in replace.iter().filter(|old| *old != new_id) {
+                let connected = device_is_connected(&*self.inner.read().await, old);
+                if !connected {
+                    self.forget_device(old).await;
+                }
+            }
             self.persist_devices().await;
         }
         (client_id, session_token, hub_id, device_id)
@@ -1030,7 +1110,8 @@ impl HubState {
             let Some(device) = g.devices.get(device_id).cloned() else {
                 return Err(ErrorCode::AuthInvalid);
             };
-            g.devices.touch(device_id, devices::now_unix());
+            g.devices
+                .touch(device_id, devices::now_unix(), &peer_ip.to_string());
             g.devices_version += 1;
             let client_id = format!("client-{}", &Uuid::new_v4().to_string()[..8]);
             let session_token = generate_token_256();
@@ -1211,7 +1292,7 @@ impl HubState {
                 .collect();
             for k in expired_approvals {
                 if let Some(p) = g.pending_approvals.remove(&k) {
-                    let _ = p.decision_tx.send(ApprovalDecision::Reject);
+                    let _ = p.decision_tx.send(PairingVerdict::Rejected);
                 }
             }
 
@@ -1528,6 +1609,13 @@ impl HubState {
             let _ = tx.try_send(OutboundMsg::Text(encode(&msg, None)));
         }
     }
+}
+
+/// Whether a remembered device has a live connection.
+fn device_is_connected(g: &HubInner, device_id: &str) -> bool {
+    g.sessions
+        .values()
+        .any(|s| s.device_id.as_deref() == Some(device_id) && s.active_tx.is_some())
 }
 
 /// The connected instances in list order (the order a phone set, then the connection order).

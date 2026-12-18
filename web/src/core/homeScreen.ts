@@ -85,3 +85,38 @@ export function homeScreenPlatform(
   if (/Android/.test(userAgent)) return 'android';
   return null;
 }
+
+/**
+ * The name the PC shows for this phone: the device and where the page runs, e.g.
+ * "iPhone (Safari)" or "iPhone (Home Screen)". Safari and the Home Screen app keep separate
+ * storage (two remembered entries), and the hub matches a re-paired phone to its old entry by
+ * this name and its address, so the two must not share a name.
+ */
+export function describeDevice(
+  userAgent: string = typeof navigator === 'undefined' ? '' : navigator.userAgent,
+  maxTouchPoints: number = typeof navigator === 'undefined' ? 0 : navigator.maxTouchPoints,
+  standalone: boolean = isStandaloneApp(),
+): string {
+  const platform = homeScreenPlatform(userAgent, maxTouchPoints);
+  const device =
+    platform === 'ios'
+      ? /iPhone|iPod/.test(userAgent)
+        ? 'iPhone'
+        : 'iPad'
+      : platform === 'android'
+        ? 'Android'
+        : 'Mobile Browser';
+  if (standalone) return `${device} (Home Screen)`;
+  if (platform === 'ios') {
+    if (/CriOS/.test(userAgent)) return `${device} (Chrome)`;
+    if (/FxiOS/.test(userAgent)) return `${device} (Firefox)`;
+    if (/EdgiOS/.test(userAgent)) return `${device} (Edge)`;
+    return `${device} (Safari)`;
+  }
+  if (platform === 'android') {
+    if (/Firefox/.test(userAgent)) return 'Android (Firefox)';
+    if (/SamsungBrowser/.test(userAgent)) return 'Android (Samsung Internet)';
+    return 'Android (Chrome)';
+  }
+  return device;
+}

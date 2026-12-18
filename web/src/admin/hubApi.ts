@@ -20,6 +20,18 @@ export interface PendingApproval {
   peerIp: string;
   /** The phone sent a key, so approving can remember it (reconnects without the QR code). */
   canRemember: boolean;
+  /**
+   * Remembered entries that look like this phone before its storage was cleared (same name and
+   * address, offline, another key). Approving with `replace` forgets them.
+   */
+  replaces: ReplaceCandidate[];
+}
+
+export interface ReplaceCandidate {
+  deviceId: string;
+  name: string;
+  /** Unix seconds. */
+  lastSeenAt: number;
 }
 
 export interface ConnectedClient {
@@ -77,8 +89,8 @@ export const HUB_CHANGED_EVENT = 'hub-changed';
 
 export const hubApi = {
   view: () => invoke<HubView>('hub_view'),
-  approve: (requestId: string, remember: boolean) =>
-    invoke<void>('approve_device', { requestId, remember }),
+  approve: (requestId: string, remember: boolean, replace: boolean) =>
+    invoke<void>('approve_device', { requestId, remember, replace }),
   reject: (requestId: string) => invoke<void>('reject_device', { requestId }),
   disconnect: (clientId: string) => invoke<void>('disconnect_device', { clientId }),
   disconnectAll: () => invoke<void>('disconnect_all_devices'),

@@ -133,6 +133,10 @@ pub struct RememberedDevice {
     pub created_at: u64,
     /// Unix seconds of the last pairing or reconnect.
     pub last_seen_at: u64,
+    /// LAN address of the last pairing or reconnect: with the name, how a re-paired phone (a
+    /// new key after its storage was cleared) is matched to its old entry, for the PC to replace.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_ip: Option<String>,
 }
 
 impl RememberedDevice {
@@ -169,7 +173,7 @@ impl DeviceStore {
 
     /// Remembers a device (the same public key again updates its name), forgetting the device
     /// seen longest ago when full. Returns its id.
-    pub fn remember(&mut self, name: &str, public_key_hex: &str, now: u64) -> String {
+    pub fn remember(&mut self, name: &str, public_key_hex: &str, now: u64, ip: &str) -> String {
         if let Some(d) = self
             .devices
             .iter_mut()
@@ -177,6 +181,7 @@ impl DeviceStore {
         {
             d.name = name.to_string();
             d.last_seen_at = now;
+            d.last_ip = Some(ip.to_string());
             return d.device_id.clone();
         }
         let device_id = new_device_id();
@@ -186,6 +191,7 @@ impl DeviceStore {
             public_key: public_key_hex.to_string(),
             created_at: now,
             last_seen_at: now,
+            last_ip: Some(ip.to_string()),
         });
         while self.devices.len() > MAX_REMEMBERED_DEVICES {
             if let Some((i, _)) = self
@@ -203,10 +209,27 @@ impl DeviceStore {
         device_id
     }
 
-    pub fn touch(&mut self, device_id: &str, now: u64) {
+    pub fn touch(&mut self, device_id: &str, now: u64, ip: &str) {
         if let Some(d) = self.devices.iter_mut().find(|d| d.device_id == device_id) {
             d.last_seen_at = now;
+            d.last_ip = Some(ip.to_string());
         }
+    }
+
+    /// Entries a phone pairing now probably replaces: the same name from the same address, with
+    /// another key (its storage was cleared, e.g. the Home Screen icon was added again).
+    pub fn replace_candidates(
+        &self,
+        name: &str,
+        ip: &str,
+        public_key_hex: &str,
+    ) -> Vec<&RememberedDevice> {
+        self.devices
+            .iter()
+            .filter(|d| {
+                d.name == name && d.last_ip.as_deref() == Some(ip) && d.public_key != public_key_hex
+            })
+            .collect()
     }
 
     pub fn forget(&mut self, device_id: &str) -> bool {
@@ -340,14 +363,14 @@ mod tests {
     fn remember_reuses_a_known_key_and_caps_the_list() {
         let mut store = DeviceStore::default();
         let key = |i: usize| format!("{i:064x}");
-        let a = store.remember("Phone", &key(1), 10);
+        let a = store.remember("Phone", &key(1), 10, "10.0.0.2");
         assert!(valid_device_id(&a));
-        assert_eq!(store.remember("Renamed", &key(1), 20), a);
+        assert_eq!(store.remember("Renamed", &key(1), 20, "10.0.0.2"), a);
         assert_eq!(store.get(&a).unwrap().name, "Renamed");
         assert_eq!(store.get(&a).unwrap().last_seen_at, 20);
 
         for i in 2..=MAX_REMEMBERED_DEVICES + 1 {
-            store.remember("P", &key(i), 100 + i as u64);
+            store.remember("P", &key(i), 100 + i as u64, "10.0.0.2");
         }
         assert_eq!(store.devices().len(), MAX_REMEMBERED_DEVICES);
         // The one seen longest ago (a, at 20) went.
@@ -355,9 +378,28 @@ mod tests {
     }
 
     #[test]
+    fn replace_candidates_are_the_same_name_from_the_same_address_with_another_key() {
+        let mut store = DeviceStore::default();
+        let key = |i: usize| format!("{i:064x}");
+        let old = store.remember("iPhone (Home Screen)", &key(1), 10, "10.0.0.2");
+        store.remember("iPhone (Safari)", &key(2), 10, "10.0.0.2");
+        store.remember("iPhone (Home Screen)", &key(3), 10, "10.0.0.9");
+        let found: Vec<&str> = store
+            .replace_candidates("iPhone (Home Screen)", "10.0.0.2", &key(4))
+            .iter()
+            .map(|d| d.device_id.as_str())
+            .collect();
+        assert_eq!(found, [old.as_str()]);
+        // The same key is the same entry, not a replacement.
+        assert!(store
+            .replace_candidates("iPhone (Home Screen)", "10.0.0.2", &key(1))
+            .is_empty());
+    }
+
+    #[test]
     fn devices_unseen_for_30_days_are_forgotten() {
         let mut store = DeviceStore::default();
-        let id = store.remember("Phone", &format!("{:064x}", 7), 1_000);
+        let id = store.remember("Phone", &format!("{:064x}", 7), 1_000, "10.0.0.2");
         assert!(!store.expire(1_000 + FORGET_AFTER_SECS));
         assert!(store.expire(1_001 + FORGET_AFTER_SECS));
         assert!(store.get(&id).is_none());
@@ -373,7 +415,7 @@ mod tests {
         assert_eq!(DeviceStore::load(&path), DeviceStore::default());
 
         let mut store = DeviceStore::default();
-        let id = store.remember("Phone", &format!("{:064x}", 9), now_unix());
+        let id = store.remember("Phone", &format!("{:064x}", 9), now_unix(), "10.0.0.2");
         store.save(&path).expect("save");
         let loaded = DeviceStore::load(&path);
         assert_eq!(loaded, store);

@@ -35,6 +35,13 @@ let pending: PendingApproval[] = [
     deviceName: 'iPhone (Safari)',
     peerIp: '192.168.11.24',
     canRemember: true,
+    replaces: [
+      {
+        deviceId: 'dev-fedcba9876543210fedcba9876543210',
+        name: 'iPhone (Safari)',
+        lastSeenAt: Math.floor(Date.now() / 1000) - 3 * 86_400,
+      },
+    ],
   },
 ];
 
@@ -160,9 +167,13 @@ function changed() {
 
 const commands: Record<string, (args: Record<string, unknown>) => unknown> = {
   hub_view: () => structuredClone(view),
-  approve_device: ({ requestId, remember }) => {
+  approve_device: ({ requestId, remember, replace }) => {
     const p = pending.find((x) => x.requestId === requestId);
     pending = pending.filter((x) => x.requestId !== requestId);
+    if (p && view.status && replace) {
+      const gone = new Set(p.replaces.map((r) => r.deviceId));
+      view.status.rememberedDevices = view.status.rememberedDevices.filter((d) => !gone.has(d.deviceId));
+    }
     if (p && view.status) {
       const deviceId = remember ? `dev-${Date.now().toString(16).padStart(32, '0')}` : null;
       view.status.connectedClients.push({

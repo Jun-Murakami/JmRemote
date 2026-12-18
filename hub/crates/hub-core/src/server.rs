@@ -7,7 +7,7 @@ use crate::protocol::{
 };
 use crate::security::{verify_client_origin, verify_exact_host};
 use crate::state::{
-    build_instances_list_text, ApprovalDecision, HubState, OutboundMsg, PairSecret, UnauthSlot,
+    build_instances_list_text, HubState, OutboundMsg, PairSecret, PairingVerdict, UnauthSlot,
     MAX_CLIENT_QUEUE,
 };
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
@@ -331,12 +331,13 @@ async fn handle_client_socket(
                 });
                 let _ = out_tx.send(OutboundMsg::Text(encode(&pending, None))).await;
                 match tokio::time::timeout(timings.approval_timeout, decision_rx).await {
-                    Ok(Ok(ApprovalDecision::Approve { remember })) => Ok(state
+                    Ok(Ok(PairingVerdict::Approved { remember, replace })) => Ok(state
                         .finalize_pairing(
                             &hello.device_name,
                             peer_ip,
                             out_tx.clone(),
                             device_key.filter(|_| remember),
+                            &replace,
                         )
                         .await),
                     _ => Err(ErrorCode::AuthRejected),

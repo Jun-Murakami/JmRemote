@@ -7,7 +7,8 @@
 //! management functions.
 //!
 //! A connection request is answered with `y` (approve and remember the device, so it reconnects
-//! without the QR code), `o` (approve once) or anything else (reject).
+//! without the QR code, replacing the older entries listed for the same phone), `o` (approve
+//! once) or anything else (reject).
 //!
 //! Commands while running:
 //!   r      renew the QR code (needed again after a phone has paired)
@@ -156,6 +157,9 @@ async fn run_console(state: &HubState) {
                         asking = Some(p.request_id.clone());
                         println!("\n*** Connection request from {} ({})", p.device_name, p.peer_ip);
                         println!("    Code shown on the device: {}", p.approval_code);
+                        for old in &p.replaces {
+                            println!("    Replaces the older entry of this device: {}", old.name);
+                        }
                         if p.can_remember {
                             print!("    Approve only if the codes match. Approve and remember (y), approve once (o), reject (N)? ");
                         } else {
@@ -177,8 +181,14 @@ async fn run_console(state: &HubState) {
                 let text = text.trim();
                 if let Some(request_id) = asking.take() {
                     let decision = match text {
-                        "y" | "Y" | "yes" | "Yes" => ApprovalDecision::Approve { remember: true },
-                        "o" | "O" | "once" => ApprovalDecision::Approve { remember: false },
+                        "y" | "Y" | "yes" | "Yes" => ApprovalDecision::Approve {
+                            remember: true,
+                            replace: true,
+                        },
+                        "o" | "O" | "once" => ApprovalDecision::Approve {
+                            remember: false,
+                            replace: false,
+                        },
                         _ => ApprovalDecision::Reject,
                     };
                     let approve = decision != ApprovalDecision::Reject;

@@ -36,6 +36,7 @@ import {
   saveStoredDevice,
   signChallenge,
 } from '../deviceAuth';
+import { describeDevice } from '../homeScreen';
 import { orderInstances } from '../instanceOrder';
 
 export type ConnectionPhase =
@@ -452,13 +453,7 @@ function handleHubMessage(msg: HubToClientMessage) {
 }
 
 function deviceName(): string {
-  return navigator.userAgent.includes('iPhone')
-    ? 'iPhone (Safari)'
-    : navigator.userAgent.includes('iPad')
-      ? 'iPad (Safari)'
-      : navigator.userAgent.includes('Android')
-        ? 'Android (Chrome)'
-        : 'Mobile Browser';
+  return describeDevice();
 }
 
 /** Closes the socket for good and shows `message` on the pairing screen. */

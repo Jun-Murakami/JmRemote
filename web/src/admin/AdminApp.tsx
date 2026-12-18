@@ -177,6 +177,8 @@ function ApprovalCard({ request }: { request: PendingApproval }) {
   const busy = useAdminStore((s) => s.busy);
   const run = useAdminStore((s) => s.run);
   const [remember, setRemember] = useState(true);
+  const [replace, setReplace] = useState(true);
+  const replaces = request.replaces;
   return (
     <Panel
       label={<Box component="span" sx={{ color: 'secondary.main' }}>Connection request</Box>}
@@ -196,8 +198,8 @@ function ApprovalCard({ request }: { request: PendingApproval }) {
       <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
         Approve only if this code matches the one shown on the device.
       </Typography>
-      <Stack direction="row" spacing={1} alignItems="center">
-        {request.canRemember ? (
+      {(() => {
+        const rememberBox = request.canRemember ? (
           <FormControlLabel
             sx={{ flex: 1, minWidth: 0, mr: 0 }}
             control={
@@ -216,18 +218,66 @@ function ApprovalCard({ request }: { request: PendingApproval }) {
           />
         ) : (
           <Box sx={{ flex: 1 }} />
-        )}
-        <Button disabled={busy} onClick={() => run(() => hubApi.reject(request.requestId))}>
-          Reject
-        </Button>
-        <Button
-          variant="contained"
-          disabled={busy}
-          onClick={() => run(() => hubApi.approve(request.requestId, request.canRemember && remember))}
-        >
-          Approve
-        </Button>
-      </Stack>
+        );
+        const buttons = (
+          <>
+            <Button disabled={busy} onClick={() => run(() => hubApi.reject(request.requestId))}>
+              Reject
+            </Button>
+            <Button
+              variant="contained"
+              disabled={busy}
+              onClick={() =>
+                run(() =>
+                  hubApi.approve(
+                    request.requestId,
+                    request.canRemember && remember,
+                    replaces.length > 0 && remember && replace,
+                  ),
+                )
+              }
+            >
+              Approve
+            </Button>
+          </>
+        );
+        if (!request.canRemember || replaces.length === 0) {
+          return (
+            <Stack direction="row" spacing={1} alignItems="center">
+              {rememberBox}
+              {buttons}
+            </Stack>
+          );
+        }
+        // An older entry of this phone: Remember, then (only with it) Replace, then the buttons.
+        return (
+          <Stack>
+            {rememberBox}
+            <FormControlLabel
+              sx={{ ml: 3, mr: 0, alignItems: 'flex-start' }}
+              control={
+                <Checkbox
+                  size="small"
+                  checked={remember && replace}
+                  disabled={busy || !remember}
+                  onChange={(e) => setReplace(e.target.checked)}
+                  sx={{ pt: 0.25 }}
+                />
+              }
+              label={
+                <Typography variant="body2" color={remember ? 'text.primary' : 'text.disabled'} sx={{ pt: 0.5 }}>
+                  {replaces.length === 1
+                    ? `Replace its older entry (${lastSeenText(replaces[0].lastSeenAt, Date.now()).toLowerCase()})`
+                    : `Replace its ${replaces.length} older entries`}
+                </Typography>
+              }
+            />
+            <Stack direction="row" spacing={1} justifyContent="flex-end" sx={{ mt: 0.5 }}>
+              {buttons}
+            </Stack>
+          </Stack>
+        );
+      })()}
     </Panel>
   );
 }

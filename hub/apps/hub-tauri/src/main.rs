@@ -172,15 +172,20 @@ async fn hub_view(app: State<'_, AppState>) -> CmdResult<HubView> {
 }
 
 /// Approves a pairing request. With `remember`, the device reconnects later without the QR
-/// code (it must have sent a key; older phone pages cannot be remembered).
+/// code (it must have sent a key; older phone pages cannot be remembered). With `replace`, the
+/// older entries the request lists for this phone are forgotten.
 #[tauri::command]
 async fn approve_device(
     app: State<'_, AppState>,
     request_id: String,
     remember: Option<bool>,
+    replace: Option<bool>,
 ) -> CmdResult {
-    let remember = remember.unwrap_or(true);
-    decide(&app, &request_id, ApprovalDecision::Approve { remember }).await
+    let decision = ApprovalDecision::Approve {
+        remember: remember.unwrap_or(true),
+        replace: replace.unwrap_or(true),
+    };
+    decide(&app, &request_id, decision).await
 }
 
 #[tauri::command]
