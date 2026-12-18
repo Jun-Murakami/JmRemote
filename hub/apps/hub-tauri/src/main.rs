@@ -368,7 +368,18 @@ async fn fingerprint(
         .collect();
     clients.sort();
     let g = hub.inner.read().await;
-    let mut instances: Vec<&str> = g.plugins.keys().map(String::as_str).collect();
+    // Track name and colour are part of it: a rename in the DAW refreshes the Plugins panel.
+    let mut instances: Vec<(&str, &str, &str)> = g
+        .plugins
+        .values()
+        .map(|p| {
+            (
+                p.instance_id.as_str(),
+                p.track_name.as_str(),
+                p.track_color.as_str(),
+            )
+        })
+        .collect();
     instances.sort();
     let mut pending_ids: Vec<&String> = known_requests.iter().collect();
     pending_ids.sort();

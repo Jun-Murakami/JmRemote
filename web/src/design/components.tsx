@@ -7,13 +7,27 @@ import type { SxProps, Theme } from '@mui/material/styles';
 import Typography from '@mui/material/Typography';
 import type { ReactNode } from 'react';
 
-/** Product name (primary, left) and author (right), as at the top of every Zero plugin. */
-export function ProductHeader({ name, right }: { name: string; right?: ReactNode }) {
+/**
+ * Product name (primary, left) and author (right), as at the top of every Zero plugin. `detail`
+ * sits right after the name (the phone puts the DAW track there).
+ */
+export function ProductHeader({
+  name,
+  detail,
+  right,
+}: {
+  name: string;
+  detail?: ReactNode;
+  right?: ReactNode;
+}) {
   return (
     <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', px: 1, py: 0.5 }}>
-      <Typography variant="body2" component="div" sx={{ flexGrow: 1, color: 'primary.main', fontWeight: 600 }}>
-        {name}
-      </Typography>
+      <Box sx={{ flexGrow: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 1 }}>
+        <Typography variant="body2" component="div" sx={{ flexShrink: 0, color: 'primary.main', fontWeight: 600 }}>
+          {name}
+        </Typography>
+        {detail}
+      </Box>
       {right ?? (
         <Typography variant="caption" color="text.secondary">
           by Jun Murakami

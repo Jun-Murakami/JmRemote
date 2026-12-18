@@ -62,6 +62,7 @@
     "schemaHash": "sha256-prefix-or-version",
     "format": "VST3",
     "trackName": "Master",
+    "trackColor": "#3e63dd",
     "nickname": "Master Ref",
     "capabilities": ["params", "meters", "commands", "identify"],
     "meterLayout": {
@@ -109,6 +110,7 @@
 ```
 
 - `instanceShortId`: ハブが `1` から単調増加で採番する `uint32`（**非再利用**）。プラグインが直接 Binary Frame ヘッダへ書き込むことで、ハブはゼロコピー転送できる。
+- `trackName` / `trackColor`: DAW が伝えたトラック名（不明なら空文字列、最大 128 文字）と色（小文字の `#rrggbb`、色がなければフィールドごと省く）。スマホのインスタンス一覧で、同じプラグインの複数インスタンスを見分けるために使う。どの形式で何が届くかは [04 §3「DAW のトラック名・色」](04-plugin-integration.md) を参照。
 
 ### 3.2 メーター配信制御（Hub → Plugin）
 購読中のスマホが `0→1` になったときに `enabled: true`、`1→0` になったときに `enabled: false` を送信する。
@@ -157,6 +159,20 @@
   }
 }
 ```
+
+```json
+// トラック情報の更新（DAW でトラック名・色が変わったとき。全置き換え、trackColor 省略は「色なし」）
+{
+  "v": 1,
+  "type": "track.update",
+  "payload": { "instanceId": "uuid-v4", "trackName": "Lead Vocal", "trackColor": "#30a46c" }
+}
+```
+
+- ハブは `track.update` を受けると保持しているトラック情報を置き換え、全スマホに `instances.list` を送り直す。内容が変わらなければ送らない（ホストは同じ情報を何度も送ってくる）。
+- 他のインスタンスの `instanceId` を名乗る `track.update` は無視する（`param.update` / `state.update` と同じ）。
+- ハブはトラック名から制御文字と BiDi 制御文字を取り除いてからスマホに見せる。色が `#rrggbb` の形でないメッセージは不正として捨てる。
+- 知らないハブは `track.update` を無視する（§7）。古いハブではトラック名が登録時のまま変わらないだけで、他の機能には影響しない。
 
 ---
 
@@ -215,6 +231,7 @@
         "pluginType": "mixcompare",
         "pluginName": "MixCompare",
         "trackName": "Master",
+        "trackColor": "#3e63dd",
         "nickname": "Master Ref",
         "format": "VST3",
         "schemaHash": "sha256-prefix-or-version"
@@ -223,6 +240,8 @@
   }
 }
 ```
+
+- `trackColor` は DAW が色を伝えたときだけ付く。スマホは `#rrggbb` 以外の値を CSS に渡さない。
 
 ```json
 // Client → Hub（購読開始）

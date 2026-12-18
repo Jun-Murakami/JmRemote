@@ -11,6 +11,7 @@ const INFO: PublicInstanceInfo = {
   pluginType: 'demo-generic',
   pluginName: 'Generic Demo',
   trackName: 'Bus 1',
+  trackColor: '#30a46c',
   nickname: '',
   format: 'Demo',
   schemaHash: 'demo-generic-v1',

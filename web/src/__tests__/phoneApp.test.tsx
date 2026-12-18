@@ -79,6 +79,7 @@ const instancesList: InstancesListMessage = {
         pluginType: 'mixcompare',
         pluginName: 'MixCompare',
         trackName: 'Master',
+        trackColor: '#3e63dd',
         nickname: '',
         format: 'VST3',
         schemaHash: 'mixcompare-3.0.10',
@@ -182,7 +183,10 @@ describe('phone app', () => {
       sock.serverSend(fixture('auth.ok.json'));
       sock.serverSend(instancesList);
     });
-    expect(container.textContent).toContain('FutureVerb');
+    // The DAW track names the card; the plugin and format go under it.
+    expect(container.textContent).toContain('Master');
+    expect(container.textContent).toContain('MixCompare ・ VST3');
+    expect(container.textContent).toContain('FutureVerb ・ CLAP');
 
     act(() => useRemoteStore.getState().selectInstance(GENERIC_ID));
     act(() => sock.serverSend(genericSnapshot));
@@ -193,6 +197,17 @@ describe('phone app', () => {
     expect(button(container, 'Off')).toBeDefined();
     for (const label of ['Hall', 'Plate', 'Spring']) expect(button(container, label)).toBeDefined();
     expect(container.textContent).not.toContain('HOST (DAW)');
+    // The control screen header says which track this instance sits on.
+    expect(container.textContent).toContain('Vocal');
+  });
+
+  it('follows a track rename while the control screen is open', () => {
+    const sock = MockWebSocket.last;
+    if (!sock) throw new Error('no socket');
+    const renamed: InstancesListMessage = structuredClone(instancesList);
+    renamed.payload.instances[1].trackName = 'Lead Vocal';
+    act(() => sock.serverSend(renamed));
+    expect(container.textContent).toContain('Lead Vocal');
   });
 
   it('sends begin → set → end for a choice and a toggle', () => {

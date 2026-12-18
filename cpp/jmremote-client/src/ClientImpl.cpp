@@ -124,6 +124,9 @@ bool discoverLocalHub(HubDiscoveryInfo& outInfo) {
 }
 
 struct Client::Impl {
+    // reg is written by start() before the worker exists; afterwards only trackName /
+    // trackColor change (setTrackInfo), under regMutex. Lock order: regMutex, then sendMutex.
+    std::mutex regMutex;
     PluginRegistration reg;
     ClientCallbacks callbacks;
 
@@ -250,7 +253,11 @@ struct Client::Impl {
                 continue;
             }
 
-            const auto registerJson = detail::encodePluginRegister(reg, info.localSecret);
+            std::optional<std::string> registerJson;
+            {
+                std::lock_guard<std::mutex> rl(regMutex);
+                registerJson = detail::encodePluginRegister(reg, info.localSecret);
+            }
             if (!registerJson) {
                 if (callbacks.onConnectionState) {
                     callbacks.onConnectionState(false, "Cannot register with JmRemote Hub (invalid registration data)");
@@ -289,13 +296,17 @@ struct Client::Impl {
                 sock = s;
             }
 
-            // Clear stale queued messages and send plugin.register
+            // Clear stale queued messages and send plugin.register. The registration is encoded
+            // again under regMutex: a setTrackInfo() before this point is in it, one after it is
+            // queued behind it as track.update.
             {
+                std::lock_guard<std::mutex> rl(regMutex);
+                if (auto latest = detail::encodePluginRegister(reg, info.localSecret)) registerJson = std::move(latest);
                 std::lock_guard<std::mutex> lk(sendMutex);
                 std::queue<std::pair<uint8_t, std::vector<uint8_t>>> empty;
                 std::swap(sendQueue, empty);
+                sendQueue.emplace(static_cast<uint8_t>(0x1), std::vector<uint8_t>(registerJson->begin(), registerJson->end()));
             }
-            enqueueText(*registerJson);
 
             auto lastPing = std::chrono::steady_clock::now();
 
@@ -391,7 +402,10 @@ Client::~Client() = default;
 
 void Client::start(PluginRegistration registration, ClientCallbacks callbacks) {
     impl_->stop();
-    impl_->reg = std::move(registration);
+    {
+        std::lock_guard<std::mutex> rl(impl_->regMutex);
+        impl_->reg = std::move(registration);
+    }
     impl_->callbacks = std::move(callbacks);
     impl_->running.store(true);
     impl_->workerThread = std::thread([this]() { impl_->runLoop(); });
@@ -427,6 +441,19 @@ void Client::sendStateUpdateJson(const std::string& patchJson) {
 void Client::sendCommandResult(const std::string& cmdId, bool ok, const std::string& dataJson, const std::string& error) {
     if (!impl_->connected.load()) return;
     if (auto text = detail::encodeCommandResult(cmdId, ok, dataJson, error)) {
+        impl_->enqueueText(*text);
+    }
+}
+
+void Client::setTrackInfo(const std::string& trackName, const std::string& trackColor) {
+    std::lock_guard<std::mutex> rl(impl_->regMutex);
+    if (impl_->reg.trackName == trackName && impl_->reg.trackColor == trackColor) return;
+    impl_->reg.trackName = trackName;
+    impl_->reg.trackColor = trackColor;
+    // Queued while running; a connection that is not up yet clears the queue and registers
+    // with the new values instead.
+    if (!impl_->running.load()) return;
+    if (auto text = detail::encodeTrackUpdate(impl_->reg.instanceId, trackName, trackColor)) {
         impl_->enqueueText(*text);
     }
 }

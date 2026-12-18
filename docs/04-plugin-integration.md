@@ -76,11 +76,29 @@ JmRemote/cpp/
   - `param.end` → `param->endChangeGesture()`
 - 操作元の `clientId` を記録し、直後の変更通知へ `originClientId` を付与する。
 
+### DAW のトラック名・色
+スマホのインスタンス一覧で、同じプラグインの複数インスタンスを見分けるために使う（`plugin.register` の `trackName` / `trackColor` と `track.update`、[02 §3.1・§3.3](02-protocol.md)）。
+
+- JUCE は DAW から知らせがあると `AudioProcessor::updateTrackProperties(const TrackProperties&)` を呼ぶ。製品はこれを上書きし、`JuceRemoteBridge::setTrackProperties` に渡す。アダプタは `AudioProcessor` の仮想関数を横取りできないため、この 1 行は製品側に必要。
+- アダプタは受け取った名前と色を以後の登録すべてに載せ、リモート ON の間は `track.update` で即座に送る。色は `colourARGB` から `#rrggbb` に直す（アルファは捨てる。`0` は「色なし」とみなす）。C++ クライアントは `setTrackInfo` と登録の送信を同じロックで順序付けるので、再接続の直前に名前が変わっても取りこぼさない。
+- `updateTrackProperties` はリモートを ON にする前（プラグインの読み込み時）に届くことが多い。製品は最新の値を保持しておき、`RemoteBinding` を作った直後、最初の登録より前に渡す。
+- 何が届くかはフォーマットで異なる（JUCE 8.0.13 と clap-juce-extensions のラッパーで確認）。実際に送るかどうかは DAW 次第で、未確認（2-E で確認する）。
+
+| フォーマット | トラック名 | 色 | DAW からの知らせ |
+| :--- | :---: | :---: | :--- |
+| VST3 | ○ | ○ | `IInfoListener::setChannelContextInfos`（チャンネル名・色） |
+| CLAP | ○ | ○ | `clap.track-info` 拡張 |
+| AU | ○ | × | `kAudioUnitProperty_ContextName` |
+| AAX | ○ | × | `AAX_eNotificationEvent_TrackNameChanged` |
+
+- インサートの何番目に挿さっているかは、どの規格でも分からない。VST3 はトラック番号とフェーダー前後の位置も定義しているが、JUCE はプラグインに渡さない。CLAP はリターン・バス・マスターのどれかを伝えるが、今は使っていない。
+
 ### MixCompare 実コード整合（第 1 ターゲット・JUCE 継続 — ADR-07）
 実コード（`MixCompare/plugin/src/ParameterIDs.h`, `PluginEditor.cpp`）に合わせて以下を整備する：
 - **公開パラメータ（Phase 2-C で実装）**: `SOURCE_SELECT`, `HOST_GAIN`, `PLAYLIST_GAIN`, `LPF_ENABLED`, `LPF_FREQ`, `TRANSPORT_PLAYING`, `TRANSPORT_LOOP_ENABLED`, `TRANSPORT_SEEK_NORM`, `LOOP_START_NORM`, `LOOP_END_NORM`。`HOST_SYNC_*`・`METERING_MODE`・`PLAYLIST_CURRENT_INDEX_NORM` などの内部用は出さない（選曲は `mixcompare.selectTrack` コマンド）。
 - **共有メータースナップショット（Phase 2-A で実装）**: `MeteringService::getTruePeakLevelAndDecay` は読むたびに減衰を進めるため、Processor の 60Hz タイマー（`juce::TimedCallback`）だけが呼び、結果を Editor とリモートで共有する。タイマーは読み手がいる間だけ動く（`acquireMeterSnapshot` / `releaseMeterSnapshot` の参照カウント）。メータリングのリセットも `PluginProcessor::resetMetering(type)` に集約した。`handlePlaylistAction` はファイルダイアログ以外すでに Processor 呼び出しだったため、選曲だけを製品結線層から `selectPlaylistItem` で行う。
 - **製品結線層 `plugin/src/remote/RemoteBinding`（Phase 2-C で実装）**: コマンド `ui.identify` / `mixcompare.selectTrack` / `mixcompare.meteringReset`、状態 `MixCompareState`（`PlaylistManager::Listener` で変化を拾い 10Hz 以下にまとめて `state.update`。ハブへ再接続したときも今の状態を送り直す）、メーター（購読中だけスナップショットを要求 Hz で送る。並びは `hostPeakL, hostPeakR, playlistPeakL, playlistPeakR, lufsM`）。Processor は最初の Remote ON で作り、デストラクタの最初に破棄する。"Remote ON" とインスタンス ID はプラグイン状態の `Remote` 子ノードに保存し、セッション読込時はメッセージスレッドで復元する。ビルドは `MIXCOMPARE_ENABLE_REMOTE`（既定 OFF。JmRemote の公開までは OSS ビルドに影響させない）。
+- **トラック名・色**: `PluginProcessor::updateTrackProperties` で最新の値を保持し（`remotePersistLock`）、`RemoteBinding` があれば渡す。メッセージスレッド以外から届いたときは既存の 20Hz タイマーで渡す。Remote ON で `RemoteBinding` を作った直後にも渡すので、最初の登録からトラック名が載る。
 - **識別（OQ-02）**: 任意ニックネーム（ValueTree / セッション保存）と、`ui.identify` 受信時の PC エディタ枠点滅（Editor 開時のみ）をサポート。
 
 ### ZeroEQ / ZeroComp / ZeroLimit（Phase 3）

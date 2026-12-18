@@ -5,9 +5,11 @@
 #include <cmath>
 #include <csignal>
 #include <cstdio>
+#include <cstdlib>
 #include <iostream>
 #include <mutex>
 #include <sstream>
+#include <string>
 #include <thread>
 #include <unordered_map>
 
@@ -42,7 +44,13 @@ std::string formatDisplay(const std::string& id, double norm) {
 }
 } // namespace
 
-int main() {
+// --rename-after-ms <n>: n ms after start, behave as if the DAW renamed and recoloured the
+// track (Client::setTrackInfo -> track.update).
+int main(int argc, char** argv) {
+    long renameAfterMs = -1;
+    for (int i = 1; i + 1 < argc; ++i) {
+        if (std::string(argv[i]) == "--rename-after-ms") renameAfterMs = std::strtol(argv[i + 1], nullptr, 10);
+    }
     std::signal(SIGINT, handleSigInt);
     std::cout << "=== Mock MixCompare C++ Plugin (JmRemote PoV) ===\n";
 
@@ -66,7 +74,8 @@ int main() {
     reg.schemaHash = "mixcompare-3.0.10";
     reg.format = "VST3 (Mock)";
     reg.trackName = "Master";
-    reg.nickname = "Master Bus";
+    reg.trackColor = "#3e63dd";
+    reg.nickname = "";
     reg.capabilities = { "params", "meters", "commands", "identify" };
     reg.meterLayout.levelFields = { "hostPeakL", "hostPeakR", "playlistPeakL", "playlistPeakR", "lufsM" };
     reg.initialStateJson =
@@ -156,7 +165,14 @@ int main() {
     std::cout << "Running... Press Ctrl+C to stop.\n";
 
     auto t0 = std::chrono::steady_clock::now();
+    bool renamed = false;
     while (gRunning.load()) {
+        if (!renamed && renameAfterMs >= 0 &&
+            std::chrono::steady_clock::now() - t0 >= std::chrono::milliseconds(renameAfterMs)) {
+            renamed = true;
+            client.setTrackInfo("Master (renamed)", "#30A46C");
+            std::cout << "Track renamed to \"Master (renamed)\" #30a46c\n";
+        }
         if (metersOn.load() && client.isConnected()) {
             double t = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
             bool playing = false;

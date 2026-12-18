@@ -18,7 +18,14 @@ import { ThemeProvider } from '@mui/material/styles';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import { useState } from 'react';
-import { monoFontFamily, Panel, ProductHeader, SectionLabel, zeroTheme } from '../design';
+import {
+  monoFontFamily,
+  Panel,
+  ProductHeader,
+  SectionLabel,
+  TrackColorMark,
+  zeroTheme,
+} from '../design';
 import { useAdminStore } from './adminStore';
 import { type AdminStatus, type HostPlatform, hubApi, type HubView, type PendingApproval } from './hubApi';
 
@@ -319,6 +326,7 @@ function PluginsPanel({ status }: { status: AdminStatus }) {
         <Stack spacing={1}>
           {instances.map((i) => (
             <Stack key={i.instanceId} direction="row" alignItems="center" spacing={1}>
+              <TrackColorMark color={i.trackColor} />
               <Box sx={{ flex: 1, minWidth: 0 }}>
                 <Typography variant="body2" noWrap>
                   {i.pluginName}

@@ -217,8 +217,13 @@ async fn print_status(state: &HubState) {
             } else {
                 &i.track_name
             };
+            let color = if i.track_color.is_empty() {
+                String::new()
+            } else {
+                format!(" {}", i.track_color)
+            };
             println!(
-                "  #{} {} {} [{}]",
+                "  #{} {} {}{color} [{}]",
                 i.instance_short_id, i.plugin_name, name, i.format
             );
         }

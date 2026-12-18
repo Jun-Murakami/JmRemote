@@ -5,6 +5,7 @@ import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import { ProductHeader } from '../../design';
 import { StatusChip } from '../components/StatusChip';
+import { instanceLabel } from '../instanceLabel';
 import { useRemoteStore } from '../store/remoteStore';
 
 export function InstanceListView() {
@@ -51,52 +52,59 @@ export function InstanceListView() {
           </Paper>
         ) : (
           <Stack spacing={1.5}>
-            {instances.map((inst) => (
-              <Paper
-                key={inst.instanceId}
-                elevation={2}
-                sx={{
-                  p: 2,
-                  borderRadius: 2,
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  gap: 1.5,
-                }}
-              >
-                <Box
-                  onClick={() => selectInstance(inst.instanceId)}
-                  sx={{ flex: 1, minWidth: 0, cursor: 'pointer', touchAction: 'manipulation' }}
+            {instances.map((inst) => {
+              const label = instanceLabel(inst);
+              return (
+                <Paper
+                  key={inst.instanceId}
+                  elevation={2}
+                  sx={{
+                    p: 2,
+                    borderRadius: 2,
+                    // DAW track colour as a stripe on the left (kept transparent without one, so
+                    // every card lines up).
+                    borderLeft: '4px solid',
+                    borderLeftColor: label.trackColor ?? 'transparent',
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    gap: 1.5,
+                  }}
                 >
-                  <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
-                    {inst.pluginName}
-                  </Typography>
-                  <Typography variant="caption" color="text.secondary">
-                    {inst.nickname || inst.trackName || inst.instanceId} ・ {inst.format}
-                  </Typography>
-                </Box>
-                <Stack direction="row" spacing={1}>
-                  <Button
-                    size="small"
-                    variant="outlined"
-                    onClick={() =>
-                      invokeCommand({ command: 'ui.identify', args: {} }, inst.instanceId)
-                    }
-                    sx={{ minWidth: 72, touchAction: 'manipulation' }}
-                  >
-                    Identify
-                  </Button>
-                  <Button
-                    size="small"
-                    variant="contained"
+                  <Box
                     onClick={() => selectInstance(inst.instanceId)}
-                    sx={{ fontWeight: 700, touchAction: 'manipulation' }}
+                    sx={{ flex: 1, minWidth: 0, cursor: 'pointer', touchAction: 'manipulation' }}
                   >
-                    開く
-                  </Button>
-                </Stack>
-              </Paper>
-            ))}
+                    <Typography variant="subtitle1" noWrap sx={{ fontWeight: 700 }}>
+                      {label.primary}
+                    </Typography>
+                    <Typography variant="caption" color="text.secondary" noWrap component="div">
+                      {label.secondary}
+                    </Typography>
+                  </Box>
+                  <Stack direction="row" spacing={1}>
+                    <Button
+                      size="small"
+                      variant="outlined"
+                      onClick={() =>
+                        invokeCommand({ command: 'ui.identify', args: {} }, inst.instanceId)
+                      }
+                      sx={{ minWidth: 72, touchAction: 'manipulation' }}
+                    >
+                      Identify
+                    </Button>
+                    <Button
+                      size="small"
+                      variant="contained"
+                      onClick={() => selectInstance(inst.instanceId)}
+                      sx={{ fontWeight: 700, touchAction: 'manipulation' }}
+                    >
+                      開く
+                    </Button>
+                  </Stack>
+                </Paper>
+              );
+            })}
           </Stack>
         )}
       </Box>

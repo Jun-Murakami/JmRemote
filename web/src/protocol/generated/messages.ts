@@ -15,6 +15,7 @@ export type PluginToHubMessage =
   | PluginRegisterMessage
   | ParamUpdateMessage
   | StateUpdateMessage
+  | TrackUpdateMessage
   | CommandResultMessage
   | SysPingMessage;
 /**
@@ -37,6 +38,10 @@ export type Token256 = string;
  * プラグインインスタンスの UUID（プラグインが生成）。
  */
 export type InstanceId = string;
+/**
+ * DAW のトラック色。小文字 16 進の #rrggbb（アルファは持たない）。DAW が色を伝えないときはフィールドごと省く。
+ */
+export type TrackColor = string;
 /**
  * パラメータ ID（JUCE の paramID / iPlug2 の固定 ID 文字列）。
  */
@@ -140,7 +145,11 @@ export interface PluginRegisterPayload {
   pluginVersion: string;
   schemaHash: string;
   format: string;
+  /**
+   * DAW のトラック名。不明なら空文字列。登録後の変化は track.update で伝える。
+   */
   trackName: string;
+  trackColor?: TrackColor;
   nickname: string;
   /**
    * @maxItems 32
@@ -238,6 +247,24 @@ export interface StateUpdateMessage {
 export interface StateUpdatePayload {
   instanceId: InstanceId;
   patch: JsonObject;
+}
+/**
+ * Plugin → Hub。トラック名・色が変わったとき（DAW での名前変更など）に送る。ハブは instances.list を配り直す。知らないハブは無視する（docs/02 §7）。
+ */
+export interface TrackUpdateMessage {
+  v: ProtocolVersion;
+  type: 'track.update';
+  id?: MessageId;
+  ts?: Timestamp;
+  payload: TrackUpdatePayload;
+}
+/**
+ * DAW から届いたトラック情報（名前・色）の全置き換え。省いた trackColor は「色なし」を意味する。
+ */
+export interface TrackUpdatePayload {
+  instanceId: InstanceId;
+  trackName: string;
+  trackColor?: TrackColor;
 }
 /**
  * Plugin → Hub → Client。id は command.invoke と同じ。
@@ -529,7 +556,11 @@ export interface PublicInstanceInfo {
   instanceShortId: InstanceShortId;
   pluginType: string;
   pluginName: string;
+  /**
+   * DAW のトラック名。不明なら空文字列。
+   */
   trackName: string;
+  trackColor?: TrackColor;
   nickname: string;
   format: string;
   schemaHash: string;

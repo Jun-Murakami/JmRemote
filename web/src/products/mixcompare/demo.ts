@@ -18,7 +18,8 @@ export const DEMO_INFO: PublicInstanceInfo = {
   pluginType: 'mixcompare',
   pluginName: 'MixCompare',
   trackName: 'Master',
-  nickname: 'Demo Master Ref',
+  trackColor: '#3e63dd',
+  nickname: '',
   format: 'Demo',
   schemaHash: 'demo-mc-v1',
 };

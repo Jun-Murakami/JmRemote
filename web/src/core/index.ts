@@ -19,5 +19,6 @@ export {
   useParam,
   useParamIds,
 } from './hooks';
+export { type InstanceLabel, instanceLabel } from './instanceLabel';
 export { enumIndex, enumNorm, isOn } from './params';
 export { GenericView } from './views/GenericView';

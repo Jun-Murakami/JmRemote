@@ -193,6 +193,12 @@
         }
       }
     },
+    "TrackColor": {
+      "title": "TrackColor",
+      "description": "DAW のトラック色。小文字 16 進の #rrggbb（アルファは持たない）。DAW が色を伝えないときはフィールドごと省く。",
+      "type": "string",
+      "pattern": "^#[0-9a-f]{6}$"
+    },
     "MeterLayout": {
       "title": "MeterLayout",
       "type": "object",
@@ -252,7 +258,11 @@
         },
         "trackName": {
           "type": "string",
-          "maxLength": 128
+          "maxLength": 128,
+          "description": "DAW のトラック名。不明なら空文字列。"
+        },
+        "trackColor": {
+          "$ref": "#/definitions/TrackColor"
         },
         "nickname": {
           "type": "string",
@@ -493,7 +503,11 @@
         },
         "trackName": {
           "type": "string",
-          "maxLength": 128
+          "maxLength": 128,
+          "description": "DAW のトラック名。不明なら空文字列。登録後の変化は track.update で伝える。"
+        },
+        "trackColor": {
+          "$ref": "#/definitions/TrackColor"
         },
         "nickname": {
           "type": "string",
@@ -611,6 +625,28 @@
         },
         "patch": {
           "$ref": "#/definitions/JsonObject"
+        }
+      }
+    },
+    "TrackUpdatePayload": {
+      "title": "TrackUpdatePayload",
+      "description": "DAW から届いたトラック情報（名前・色）の全置き換え。省いた trackColor は「色なし」を意味する。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "instanceId",
+        "trackName"
+      ],
+      "properties": {
+        "instanceId": {
+          "$ref": "#/definitions/InstanceId"
+        },
+        "trackName": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "trackColor": {
+          "$ref": "#/definitions/TrackColor"
         }
       }
     },
@@ -1043,6 +1079,35 @@
         },
         "payload": {
           "$ref": "#/definitions/StateUpdatePayload"
+        }
+      }
+    },
+    "TrackUpdateMessage": {
+      "title": "TrackUpdateMessage",
+      "description": "Plugin → Hub。トラック名・色が変わったとき（DAW での名前変更など）に送る。ハブは instances.list を配り直す。知らないハブは無視する（docs/02 §7）。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "v",
+        "type",
+        "payload"
+      ],
+      "properties": {
+        "v": {
+          "$ref": "#/definitions/ProtocolVersion"
+        },
+        "type": {
+          "type": "string",
+          "const": "track.update"
+        },
+        "id": {
+          "$ref": "#/definitions/MessageId"
+        },
+        "ts": {
+          "$ref": "#/definitions/Timestamp"
+        },
+        "payload": {
+          "$ref": "#/definitions/TrackUpdatePayload"
         }
       }
     },
@@ -1524,6 +1589,9 @@
         },
         {
           "$ref": "#/definitions/StateUpdateMessage"
+        },
+        {
+          "$ref": "#/definitions/TrackUpdateMessage"
         },
         {
           "$ref": "#/definitions/CommandResultMessage"

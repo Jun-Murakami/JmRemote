@@ -167,6 +167,11 @@ async fn handle_plugin_socket(socket: WebSocket, state: HubState) {
                     PluginToHub::StateUpdate(st) if st.instance_id == instance_id => {
                         state.broadcast_state_update(st.instance_id, st.patch).await;
                     }
+                    PluginToHub::TrackUpdate(t) if t.instance_id == instance_id => {
+                        state
+                            .update_track(&t.instance_id, &t.track_name, t.track_color.as_deref())
+                            .await;
+                    }
                     PluginToHub::CommandResult(result) => {
                         if let Some(hub_command_id) = id {
                             state.route_command_result(&hub_command_id, result).await;

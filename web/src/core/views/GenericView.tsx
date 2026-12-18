@@ -16,12 +16,11 @@ import { controlForParam } from './genericControls';
 export function GenericView() {
   const { info } = useActiveInstance();
   const paramIds = useParamIds();
-  const subtitle = info ? info.nickname || info.trackName : '';
 
   return (
     <ControlScreen title={info?.pluginName || info?.pluginType || 'Plugin'}>
       <Panel
-        label={subtitle ? `${subtitle} ・ パラメータ` : 'パラメータ'}
+        label="パラメータ"
         sx={{
           flex: 1,
           minHeight: 0,

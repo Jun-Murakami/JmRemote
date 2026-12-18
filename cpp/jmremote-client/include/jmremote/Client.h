@@ -44,6 +44,12 @@ public:
     /// Not sent if count * 4 exceeds the 4096-byte binary payload limit.
     void sendLevelMeter(const float* values, size_t count);
 
+    /// The DAW's track name and colour ("#rrggbb", any case; anything else means no colour).
+    /// Thread-safe. Used by every later (re)registration and, while running, sent as
+    /// track.update so phones see a rename at once. start() replaces it with the
+    /// registration's trackName / trackColor.
+    void setTrackInfo(const std::string& trackName, const std::string& trackColor);
+
 private:
     struct Impl;
     std::unique_ptr<Impl> impl_;

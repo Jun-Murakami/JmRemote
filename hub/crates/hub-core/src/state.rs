@@ -2,10 +2,11 @@ use crate::protocol::{
     encode, CommandInvokePayload, CommandResultPayload, ErrorCode, HubParamSetPayload, HubToClient,
     HubToPlugin, InstanceSnapshotPayload, InstancesListPayload, MeterControlPayload, MeterLayout,
     ParamDescriptor, ParamGesturePayload, ParamUpdatePayload, ParamValue, PluginRegisterPayload,
-    PublicInstanceInfo, SnapshotParam, StateUpdatePayload,
+    PublicInstanceInfo, SnapshotParam, StateUpdatePayload, MAX_TRACK_NAME_CHARS,
 };
 use crate::security::{
-    ct_eq, generate_approval_code, generate_token_256, sanitize_device_name, LanInterface,
+    ct_eq, generate_approval_code, generate_token_256, sanitize_device_name, sanitize_track_name,
+    LanInterface,
 };
 use axum::extract::ws::Message;
 use serde::Serialize;
@@ -131,6 +132,8 @@ pub struct PluginEntry {
     pub schema_hash: String,
     pub format: String,
     pub track_name: String,
+    /// `#rrggbb` or empty.
+    pub track_color: String,
     pub nickname: String,
     pub capabilities: Vec<String>,
     pub meter_layout: MeterLayout,
@@ -149,6 +152,7 @@ impl PluginEntry {
             plugin_type: self.plugin_type.clone(),
             plugin_name: self.plugin_name.clone(),
             track_name: self.track_name.clone(),
+            track_color: self.track_color.clone(),
             nickname: self.nickname.clone(),
             format: self.format.clone(),
             schema_hash: self.schema_hash.clone(),
@@ -508,7 +512,8 @@ impl HubState {
                 plugin_version: reg.plugin_version,
                 schema_hash: reg.schema_hash,
                 format: reg.format,
-                track_name: reg.track_name,
+                track_name: sanitize_track_name(&reg.track_name, MAX_TRACK_NAME_CHARS),
+                track_color: reg.track_color.unwrap_or_default(),
                 nickname: reg.nickname,
                 capabilities: reg.capabilities,
                 meter_layout: reg.meter_layout,
@@ -534,6 +539,40 @@ impl HubState {
             let _ = ctx.try_send(OutboundMsg::Text(list_msg.clone()));
         }
         Ok((short_id, hub_id))
+    }
+
+    /// `track.update` from the plugin connection that owns `instance_id`: replaces the track name
+    /// and colour and sends every phone a new `instances.list`. Nothing is sent when nothing
+    /// changed (hosts repeat the same information).
+    pub async fn update_track(
+        &self,
+        instance_id: &str,
+        track_name: &str,
+        track_color: Option<&str>,
+    ) {
+        let (list_msg, client_txs) = {
+            let mut g = self.inner.write().await;
+            let Some(entry) = g.plugins.get_mut(instance_id) else {
+                return;
+            };
+            let name = sanitize_track_name(track_name, MAX_TRACK_NAME_CHARS);
+            let color = track_color.unwrap_or_default().to_string();
+            if entry.track_name == name && entry.track_color == color {
+                return;
+            }
+            entry.track_name = name;
+            entry.track_color = color;
+            let list_msg = build_instances_list_text(&g);
+            let client_txs: Vec<_> = g
+                .sessions
+                .values()
+                .filter_map(|s| s.active_tx.clone())
+                .collect();
+            (list_msg, client_txs)
+        };
+        for ctx in client_txs {
+            let _ = ctx.try_send(OutboundMsg::Text(list_msg.clone()));
+        }
     }
 
     pub async fn unregister_plugin(&self, instance_id: &str) {

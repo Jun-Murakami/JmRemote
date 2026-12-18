@@ -10,6 +10,7 @@
         "pluginType": "mixcompare",
         "pluginName": "MixCompare",
         "trackName": "Master",
+        "trackColor": "#3e63dd",
         "nickname": "Master Ref",
         "format": "VST3",
         "schemaHash": "mixcompare-3.0.10"

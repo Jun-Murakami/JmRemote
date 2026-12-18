@@ -328,6 +328,24 @@ std::set<std::string> checkAllPluginToHubEncoders() {
         if (encoded) expectSameJson(fixture("plugin.register.mixcompare.json"), *encoded);
     }
     {
+        auto reg = mixCompareRegistration();
+        reg.trackName = "Vocal";
+        reg.trackColor = "#E5484D"; // any case in, lower case out
+        const auto encoded = encodePluginRegister(reg, kLocalSecret);
+        CHECK(encoded.has_value());
+        if (encoded) expectSameJson(fixture("plugin.register.with-track.json"), *encoded);
+    }
+    {
+        const auto encoded = encodeTrackUpdate(kInstanceId, "Lead Vocal", "#30a46c");
+        CHECK(encoded.has_value());
+        if (encoded) expectSameJson(fixture("track.update.json"), *encoded);
+    }
+    {
+        const auto encoded = encodeTrackUpdate(kInstanceId, "Bus 2", "");
+        CHECK(encoded.has_value());
+        if (encoded) expectSameJson(fixture("track.update.no-color.json"), *encoded);
+    }
+    {
         const auto encoded = encodeParamUpdates(
             kInstanceId, { { "HOST_GAIN", 0.85, "-3.9 dB" }, { "LPF_ENABLED", 0.0, "Off" } }, "");
         CHECK_EQ(encoded.size(), 1u);
@@ -579,6 +597,44 @@ TEST_CASE(encoders_cannot_produce_invalid_plugin_to_hub_shapes) {
         CHECK_EQ(changes[1].find("value")->asNumber(), 0.0);
     }
     // invalid/plugin-to-hub/param.update.decimal-comma.json: see the comma-locale test above.
+
+    // invalid/plugin-to-hub/track.update.color-uppercase.json: colours go out in lower case.
+    {
+        const auto out = encodeTrackUpdate(kInstanceId, "Vocal", "#E5484D");
+        REQUIRE(out.has_value());
+        CHECK(out->find("\"trackColor\":\"#e5484d\"") != std::string::npos);
+    }
+    // Anything that is not #rrggbb means "no colour": the field is left out, never invalid.
+    for (const std::string& bad : { std::string("red"), std::string("#e5484"), std::string("#e5484d00"),
+                                    std::string("e5484d"), std::string("#gg0000"), std::string(" #e5484d") }) {
+        const auto out = encodeTrackUpdate(kInstanceId, "Vocal", bad);
+        REQUIRE(out.has_value());
+        CHECK_MSG(out->find("trackColor") == std::string::npos, bad);
+        auto reg = mixCompareRegistration();
+        reg.trackColor = bad;
+        const auto regOut = encodePluginRegister(reg, kLocalSecret);
+        REQUIRE(regOut.has_value());
+        CHECK_MSG(regOut->find("trackColor") == std::string::npos, bad);
+    }
+    // invalid/plugin-to-hub/track.update.name-too-long.json: names are cut to 128 code points.
+    {
+        const auto out = encodeTrackUpdate(kInstanceId, std::string(129, 'x'), "");
+        REQUIRE(out.has_value());
+        const auto doc = parseJson(*out);
+        REQUIRE(doc.has_value());
+        CHECK_EQ(doc->find("payload")->find("trackName")->asString().size(), 128u);
+    }
+    // invalid/plugin-to-hub/track.update.missing-track-name.json: trackName is always present.
+    {
+        const auto out = encodeTrackUpdate(kInstanceId, "", "#e5484d");
+        REQUIRE(out.has_value());
+        const auto doc = parseJson(*out);
+        REQUIRE(doc.has_value());
+        const auto* name = doc->find("payload")->find("trackName");
+        REQUIRE(name != nullptr);
+        CHECK_EQ(name->asString(), std::string());
+    }
+    CHECK(!encodeTrackUpdate("", "Vocal", "#e5484d").has_value());
 
     // Every invalid/plugin-to-hub fixture must be one the hub rejects; make sure none of them
     // is byte-identical to something our encoders produce for the matching input.

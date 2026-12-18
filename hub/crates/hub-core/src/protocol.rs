@@ -275,6 +275,23 @@ fn valid_id(s: &str) -> bool {
     !s.is_empty() && s.chars().count() <= MAX_ID_CHARS
 }
 
+/// Longest `trackName` the schema allows (code points).
+pub const MAX_TRACK_NAME_CHARS: usize = 128;
+
+/// `TrackColor`: lower-case `#rrggbb`.
+pub fn valid_track_color(s: &str) -> bool {
+    let b = s.as_bytes();
+    b.len() == 7
+        && b[0] == b'#'
+        && b[1..]
+            .iter()
+            .all(|c| matches!(c, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+fn valid_track(name: &str, color: Option<&str>) -> bool {
+    name.chars().count() <= MAX_TRACK_NAME_CHARS && color.is_none_or(valid_track_color)
+}
+
 // ---------------------------------------------------------------------------------------------
 // Channel unions
 // ---------------------------------------------------------------------------------------------
@@ -346,6 +363,8 @@ pub enum PluginToHub {
     ParamUpdate(ParamUpdatePayload),
     #[serde(rename = "state.update")]
     StateUpdate(StateUpdatePayload),
+    #[serde(rename = "track.update")]
+    TrackUpdate(TrackUpdatePayload),
     #[serde(rename = "command.result")]
     CommandResult(CommandResultPayload),
     #[serde(rename = "sys.ping")]
@@ -357,6 +376,7 @@ impl PluginToHub {
         "plugin.register",
         "param.update",
         "state.update",
+        "track.update",
         "command.result",
         "sys.ping",
     ];
@@ -366,6 +386,7 @@ impl PluginToHub {
             PluginToHub::PluginRegister(p) => {
                 require(p.min_v >= 1 && p.min_v <= p.max_v)?;
                 require(valid_id(&p.instance_id) && !p.plugin_type.is_empty())?;
+                require(valid_track(&p.track_name, p.track_color.as_deref()))?;
                 require(p.params.len() <= 512)?;
                 for d in &p.params {
                     require(valid_id(&d.id))?;
@@ -386,6 +407,10 @@ impl PluginToHub {
             PluginToHub::StateUpdate(p) => {
                 require(valid_id(&p.instance_id))?;
                 require(p.patch.is_object())
+            }
+            PluginToHub::TrackUpdate(p) => {
+                require(valid_id(&p.instance_id))?;
+                require(valid_track(&p.track_name, p.track_color.as_deref()))
             }
             PluginToHub::CommandResult(p) => {
                 require(id.is_some())?;
@@ -533,6 +558,9 @@ pub struct PublicInstanceInfo {
     pub plugin_type: String,
     pub plugin_name: String,
     pub track_name: String,
+    /// `#rrggbb`; omitted when the DAW gave no colour.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub track_color: String,
     pub nickname: String,
     pub format: String,
     pub schema_hash: String,
@@ -579,6 +607,8 @@ pub struct PluginRegisterPayload {
     #[serde(default)]
     pub track_name: String,
     #[serde(default)]
+    pub track_color: Option<String>,
+    #[serde(default)]
     pub nickname: String,
     #[serde(default)]
     pub capabilities: Vec<String>,
@@ -620,6 +650,17 @@ pub struct ParamUpdatePayload {
 pub struct StateUpdatePayload {
     pub instance_id: String,
     pub patch: Value,
+}
+
+/// `track.update`: the DAW's track name and colour, replacing what the hub holds. A missing
+/// `trackColor` means "no colour".
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TrackUpdatePayload {
+    pub instance_id: String,
+    pub track_name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub track_color: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

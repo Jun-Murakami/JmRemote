@@ -33,7 +33,8 @@ struct PluginRegistration {
     std::string pluginVersion;
     std::string schemaHash;
     std::string format;
-    std::string trackName;
+    std::string trackName;  // DAW track name, empty if unknown
+    std::string trackColor; // DAW track colour "#rrggbb" (any case), empty if none
     std::string nickname;
     std::vector<std::string> capabilities;
     MeterLayout meterLayout;

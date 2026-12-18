@@ -2,9 +2,11 @@ import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Stack from '@mui/material/Stack';
+import Typography from '@mui/material/Typography';
 import type { ReactNode } from 'react';
-import { ProductHeader } from '../../design';
+import { ProductHeader, TrackColorMark } from '../../design';
 import { useActiveInstance, useConnectionPhase } from '../hooks';
+import { instanceLabel } from '../instanceLabel';
 import { StatusChip } from './StatusChip';
 
 interface ControlScreenProps {
@@ -19,8 +21,9 @@ interface ControlScreenProps {
  * "plugin was closed" banner when the instance disappears. Product views fill in the rest.
  */
 export function ControlScreen({ title, children }: ControlScreenProps) {
-  const { missing, leave, identify } = useActiveInstance();
+  const { info, missing, leave, identify } = useActiveInstance();
   const phase = useConnectionPhase();
+  const label = info ? instanceLabel(info) : undefined;
   return (
     <Box
       sx={{
@@ -46,6 +49,16 @@ export function ControlScreen({ title, children }: ControlScreenProps) {
         <Box sx={{ flex: 1, minWidth: 0 }}>
           <ProductHeader
             name={title}
+            detail={
+              label && (
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0 }}>
+                  <TrackColorMark color={label.trackColor} size={8} />
+                  <Typography variant="caption" color="text.secondary" noWrap>
+                    {label.track ?? `#${info?.instanceShortId}`}
+                  </Typography>
+                </Box>
+              )
+            }
             right={
               <Stack direction="row" spacing={0.75} alignItems="center">
                 <Button

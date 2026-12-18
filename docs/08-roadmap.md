@@ -15,7 +15,7 @@ PoV（[07](07-pov-report.md)）を受けて本開発へ移行する。メンテ�
 | :--- | :--- | :--- | :--- |
 | 0 | PoV の保全 | JmRemote / MixCompare | 完了 |
 | 1 | 土台：プロトコル単一ソース・ハブの Tauri 化・ハブ統合テスト・CI | JmRemote | 1-A・1-B（署名パイプライン除く）・1-C 完了、1-D 定義のみ |
-| 2 | MixCompare の製品化（JUCE） | MixCompare / JmRemote | 2-A〜2-D 実装済み（未コミット）、2-E（実機確認・配布）待ち |
+| 2 | MixCompare の製品化（JUCE） | MixCompare / JmRemote | 2-A〜2-D 実装済み、2-E（実機確認・配布）中。トラック名・色の表示を追加（2-C 追補） |
 | 3 | Zero シリーズ統合（ZeroEQ / ZeroComp / ZeroLimit、JUCE） | 各製品 / JmRemote | 未着手 |
 | 4 | Synth-80 / Synth81Z 統合（iPlug2） | 各製品 / JmRemote | 未着手 |
 | 5（任意） | Capacitor アプリ化（mDNS・証明書ピニング `wss://`） | JmRemote | 未定 |
@@ -97,6 +97,10 @@ PoV（[07](07-pov-report.md)）を受けて本開発へ移行する。メンテ�
 - `src/core/` と `src/products/mixcompare/` に分割。生成型を使用。Biome 導入。
 - 専用ビューのない製品向けの汎用フォールバックビュー。
 
+### 2-C 追補：DAW のトラック名・色 — 実装済み（DAW ごとの対応は 2-E で確認）
+
+> 同じプラグインを複数挿したとき、スマホの一覧で Identify なしに見分けるため。プロトコルに任意の `trackColor` と新メッセージ `track.update` を追加（`v` は上げない、[02](02-protocol.md) §3.1・§3.3）。ハブは名前を無害化して保持し、変化したときだけ `instances.list` を配り直す（統合テスト 4 件）。C++ クライアントに `setTrackInfo`、JUCE アダプタに `setTrackProperties`、MixCompare は `updateTrackProperties` を上書きして渡す（[04](04-plugin-integration.md) §3「DAW のトラック名・色」）。スマホは一覧カードをトラック名・色の帯で表示し、操作画面のヘッダーにもトラックを出す（[05](05-frontend-pov.md) §2）。C++ のモックプラグインから CLI のハブまでの名前変更の伝達を確認済み。2026-12-18 のテストビルドには入っていない。
+
 ### 2-E 計測と配布
 - [07](07-pov-report.md) §4 の項目を計測して記録する。
 - ハブの配布方法（OQ-08）を決めて、MixCompare のリリースに合わせて公開する。
@@ -143,6 +147,8 @@ PoV（[07](07-pov-report.md)）を受けて本開発へ移行する。メンテ�
 | Web | 一覧へ戻った後に届いたコンパクトなスナップショットでパラメータ定義が失われる（`schemaHash` ごとのキャッシュがない）。戻った後に届いたスナップショットで画面が開き直る | 次にストアを触るとき |
 | Web | 汎用ビューはメーターを表示しない（`levelFields` の意味が製品ごとに違うため）。スクロールするリストでフェーダーの上から縦スクロールできない | 必要になったら |
 | MixCompare | JUCE アダプタ単体のテスト（JUCE を含むテストハーネス）がない | 2-C の残り |
+| MixCompare | どの DAW がトラック名・色を送るかは未確認（JUCE のラッパーが受け取ることまではソースで確認） | 2-E の実機確認 |
+| MixCompare | VST3 をビルドすると `COPY_PLUGIN_AFTER_BUILD` でシステムの VST3 フォルダへ必ずコピーされる。DAW が読み込み中だと失敗し、インストール済みの版を開発ビルドで上書きしうる | 必要なら CMake オプション化 |
 
 ## 未決事項（v1.2 で新たに出たもの）
 

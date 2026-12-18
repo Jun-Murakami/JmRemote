@@ -343,6 +343,7 @@ std::optional<std::string> encodePluginRegister(const PluginRegistration& reg, c
     payload.set("schemaHash", boundedText(reg.schemaHash, kSchemaHashMaxLength));
     payload.set("format", boundedText(reg.format, kFormatMaxLength));
     payload.set("trackName", boundedText(reg.trackName, kTrackNameMaxLength));
+    if (auto color = normalizeTrackColor(reg.trackColor)) payload.set("trackColor", JsonValue::makeString(*color));
     payload.set("nickname", boundedText(reg.nickname, kNicknameMaxLength));
     payload.set("capabilities", stringArray(reg.capabilities, kCapabilitiesMaxItems, kCapabilityMaxLength));
 
@@ -417,6 +418,32 @@ std::optional<std::string> encodeStateUpdate(const std::string& instanceId, cons
     payload.set("instanceId", JsonValue::makeString(instanceId));
     payload.set("patch", std::move(*patch));
     JsonValue msg = envelope("state.update");
+    msg.set("payload", std::move(payload));
+    return finish(msg);
+}
+
+std::optional<std::string> normalizeTrackColor(const std::string& color) {
+    if (color.size() != 7 || color[0] != '#') return std::nullopt;
+    std::string out = "#";
+    for (std::size_t i = 1; i < 7; ++i) {
+        const char c = color[i];
+        if (c >= '0' && c <= '9') out += c;
+        else if (c >= 'a' && c <= 'f') out += c;
+        else if (c >= 'A' && c <= 'F') out += static_cast<char>(c - 'A' + 'a'); // locale-independent
+        else return std::nullopt;
+    }
+    return out;
+}
+
+std::optional<std::string> encodeTrackUpdate(const std::string& instanceId,
+                                             const std::string& trackName,
+                                             const std::string& trackColor) {
+    if (!isValidId(instanceId)) return std::nullopt;
+    JsonValue payload = JsonValue::makeObject();
+    payload.set("instanceId", JsonValue::makeString(instanceId));
+    payload.set("trackName", boundedText(trackName, kTrackNameMaxLength));
+    if (auto color = normalizeTrackColor(trackColor)) payload.set("trackColor", JsonValue::makeString(*color));
+    JsonValue msg = envelope("track.update");
     msg.set("payload", std::move(payload));
     return finish(msg);
 }

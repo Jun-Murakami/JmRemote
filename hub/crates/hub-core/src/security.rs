@@ -31,17 +31,27 @@ pub fn ct_eq(a: &str, b: &str) -> bool {
 
 /// Sanitizes untrusted deviceName: strips control & BiDi characters, caps at 64 chars.
 pub fn sanitize_device_name(raw: &str) -> String {
+    let label = sanitize_label(raw, 64);
+    if label.is_empty() {
+        "Unknown Device".to_string()
+    } else {
+        label
+    }
+}
+
+/// Sanitizes a DAW track name before phones see it: strips control & BiDi characters (a name
+/// cannot reorder the text around it), caps at `max_chars`, trims. Empty means "unknown".
+pub fn sanitize_track_name(raw: &str, max_chars: usize) -> String {
+    sanitize_label(raw, max_chars)
+}
+
+fn sanitize_label(raw: &str, max_chars: usize) -> String {
     let cleaned: String = raw
         .chars()
         .filter(|&c| !c.is_control() && !is_bidi_control(c))
-        .take(64)
+        .take(max_chars)
         .collect();
-    let trimmed = cleaned.trim();
-    if trimmed.is_empty() {
-        "Unknown Device".to_string()
-    } else {
-        trimmed.to_string()
-    }
+    cleaned.trim().to_string()
 }
 
 fn is_bidi_control(c: char) -> bool {

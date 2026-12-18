@@ -95,6 +95,25 @@ public:
     void setMeterLayout(MeterLayout layout) { meterLayout_ = std::move(layout); }
     void setNickname(std::string name) { nickname_ = std::move(name); }
 
+    /// Forward AudioProcessor::updateTrackProperties here (message thread). The name and colour
+    /// go into every later registration and, while the remote is on, reach the phones at once
+    /// (track.update). Hosts that tell nothing leave both empty.
+    void setTrackProperties(const juce::AudioProcessor::TrackProperties& props) {
+        trackName_ = props.name.has_value() ? props.name->toStdString() : std::string();
+        trackColor_ = props.colourARGB.has_value() ? trackColourToHex(*props.colourARGB) : std::string();
+        client_.setTrackInfo(trackName_, trackColor_);
+    }
+
+    /// TrackProperties::colourARGB -> "#rrggbb" (alpha dropped). 0 is "no colour": some hosts
+    /// send it when the track has none.
+    static std::string trackColourToHex(juce::uint32 argb) {
+        if (argb == 0) return {};
+        static const char* digits = "0123456789abcdef";
+        std::string out = "#";
+        for (int shift = 20; shift >= 0; shift -= 4) out += digits[(argb >> shift) & 0xF];
+        return out;
+    }
+
     /// Starts remote connection lazily (never call from AudioProcessor constructor to avoid DAW scan overhead).
     void setEnabled(bool enabled, const std::string& initialStateJson = "{}") {
         if (enabled == enabled_.load()) return;
@@ -114,6 +133,8 @@ public:
         reg.pluginVersion = pluginVersion_;
         reg.schemaHash = pluginType_ + "-" + pluginVersion_;
         reg.format = formatName_;
+        reg.trackName = trackName_;
+        reg.trackColor = trackColor_;
         reg.nickname = nickname_;
         reg.capabilities = { "params", "meters", "commands", "identify" };
         reg.meterLayout = meterLayout_;
@@ -258,6 +279,8 @@ private:
     std::string pluginVersion_;
     std::string formatName_;
     std::string nickname_;
+    std::string trackName_;
+    std::string trackColor_;
     MeterLayout meterLayout_;
 
     std::vector<juce::AudioProcessorParameterWithID*> paramList_;

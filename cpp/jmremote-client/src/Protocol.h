@@ -26,6 +26,8 @@
 //   - caller-provided raw JSON (initialState, state patch, command result data) is parsed and
 //     must be an object nested at most kJsonMaxDepth - 2 levels (it is embedded two levels
 //     deep); otherwise initialState / data fall back to {} and a state.update is not sent;
+//   - trackColor is accepted as "#rrggbb" in any case and sent in lower case; anything else is
+//     treated as "no colour" (the field is omitted);
 //   - array maxItems: capabilities 32, levelFields 64, labels 128, params 512 (extra items
 //     are dropped); param.update changes are split into messages of at most 512;
 //   - a command.result error code that is not one of the schema's ErrorCode values is sent
@@ -140,6 +142,14 @@ std::vector<std::string> encodeParamUpdates(const std::string& instanceId,
 
 /// state.update. nullopt if patchJson is not a JSON object (nothing should be sent).
 std::optional<std::string> encodeStateUpdate(const std::string& instanceId, const std::string& patchJson);
+
+/// track.update. nullopt if instanceId is invalid. trackColor follows normalizeTrackColor.
+std::optional<std::string> encodeTrackUpdate(const std::string& instanceId,
+                                             const std::string& trackName,
+                                             const std::string& trackColor);
+
+/// "#RRGGBB" / "#rrggbb" -> "#rrggbb"; anything else -> nullopt (no colour).
+std::optional<std::string> normalizeTrackColor(const std::string& color);
 
 /// command.result. nullopt if cmdId is not a valid message id.
 std::optional<std::string> encodeCommandResult(const std::string& cmdId,
