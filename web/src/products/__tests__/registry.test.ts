@@ -11,16 +11,19 @@ import {
 import { MixCompareView } from '../mixcompare/MixCompareView';
 import { demoInstances, PRODUCTS, resolveProductView } from '../registry';
 import { TinyVuView } from '../tinyvu/TinyVuView';
+import { ZeroLimitView } from '../zerolimit/ZeroLimitView';
 
 describe('resolveProductView', () => {
   it('returns the product view for a registered pluginType', () => {
     expect(resolveProductView('mixcompare')).toBe(MixCompareView);
     expect(resolveProductView('tinyvu')).toBe(TinyVuView);
+    expect(resolveProductView('zerolimit')).toBe(ZeroLimitView);
   });
 
   it('falls back to the generic view for anything else', () => {
     for (const pluginType of [
       'zeroeq',
+      'ZeroLimit',
       'MixCompare', // pluginType is matched exactly
       '',
       null,
