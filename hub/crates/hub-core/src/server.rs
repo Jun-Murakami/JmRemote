@@ -2,7 +2,7 @@ use crate::protocol::{
     decode_client_text, decode_plugin_text, encode, parse_bounded_json, AuthOkPayload,
     AuthPendingPayload, BinaryHeader, ClientToHub, EmptyPayload, ErrorCode, HubToClient,
     HubToPlugin, Inbound, PluginRegisterAckPayload, PluginToHub, SysErrorPayload,
-    MAX_CLIENT_JSON_BYTES, MAX_PLUGIN_JSON_BYTES,
+    MAX_CLIENT_JSON_BYTES, MAX_CLIENT_JSON_DEPTH, MAX_PLUGIN_JSON_BYTES,
 };
 use crate::security::{verify_client_origin, verify_exact_host};
 use crate::state::{build_instances_list_text, HubState, OutboundMsg, MAX_CLIENT_QUEUE};
@@ -26,8 +26,10 @@ fn queue_text(tx: &mpsc::Sender<OutboundMsg>, text: String) {
 
 /// Best-effort extraction of the envelope id from a frame that failed to decode, so that the
 /// error can be correlated by the sender.
-fn id_of(text: &str, max_bytes: usize) -> Option<String> {
-    parse_bounded_json(text, max_bytes).ok().and_then(|e| e.id)
+fn id_of_client_frame(text: &str) -> Option<String> {
+    parse_bounded_json(text, MAX_CLIENT_JSON_BYTES, MAX_CLIENT_JSON_DEPTH)
+        .ok()
+        .and_then(|e| e.id)
 }
 
 #[derive(Embed)]
@@ -319,7 +321,7 @@ async fn handle_client_socket(socket: WebSocket, state: HubState, peer_ip: std::
                     Ok(m) => m,
                     Err(e) => {
                         let err = HubToClient::error(e.code(), "Invalid message");
-                        let id = id_of(&txt, MAX_CLIENT_JSON_BYTES);
+                        let id = id_of_client_frame(&txt);
                         queue_text(&out_tx, encode(&err, id.as_deref()));
                         continue;
                     }

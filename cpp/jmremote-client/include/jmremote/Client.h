@@ -29,9 +29,19 @@ public:
     bool isConnected() const;
     uint32_t instanceShortId() const;
 
+    // Outgoing messages always conform to protocol/schema (see src/Protocol.h for the exact rules):
+    // text is truncated to the schema limits, non-finite values are never sent, and raw JSON
+    // arguments must be JSON objects.
+
+    /// Non-finite values are dropped, others clamped to [0, 1]; more than 512 changes are split
+    /// into several messages. originClientId is omitted when empty.
     void sendParamUpdates(const std::vector<ParamChange>& changes, const std::string& originClientId = "");
+    /// Not sent unless patchJson is a JSON object.
     void sendStateUpdateJson(const std::string& patchJson);
+    /// dataJson that is not a JSON object is sent as {}; an error that is not a protocol ErrorCode
+    /// is sent as "INVALID_PAYLOAD".
     void sendCommandResult(const std::string& cmdId, bool ok, const std::string& dataJson = "{}", const std::string& error = "");
+    /// Not sent if count * 4 exceeds the 4096-byte binary payload limit.
     void sendLevelMeter(const float* values, size_t count);
 
 private:

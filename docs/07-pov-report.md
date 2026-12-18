@@ -44,9 +44,9 @@ PoV では体感で評価したため、次の数値は記録していない。P
 | # | 課題 | 対応 |
 | :--- | :--- | :--- |
 | 1 | JmRemote が git 管理されていなかった | 解消済み（`pov-0.1` タグ） |
-| 2 | プロトコルを Rust / TypeScript / C++ で別々に手書き。C++ はキー名の文字列検索で JSON を読んでおり、入れ子に同名キーがあると誤読する | ADR-06。`protocol/` を正とし、3 言語を同じフィクスチャでテストする（Phase 1） |
+| 2 | プロトコルを Rust / TypeScript / C++ で別々に手書き。C++ はキー名の文字列検索で JSON を読んでおり、入れ子に同名キーがあると誤読する | 解消済み（Phase 1-A）。`protocol/` を正とし、3 言語を同じフィクスチャでテストする |
 | 3 | MixCompare が `../JmRemote` を `add_subdirectory` で参照（設計書の FetchContent 方針と不一致） | ADR-08。FetchContent（タグ固定）＋ `FETCHCONTENT_SOURCE_DIR_JMREMOTE` で差し替え（Phase 2） |
-| 4 | テストが少ない（Rust 4 件、Web 1 ファイル、C++ は RFC 6455 のみ）。06 のセキュリティ要件がテストで守られていない | 06 の Blocker / Major を 1 件ずつハブの統合テストにする（Phase 1〜2） |
+| 4 | テストが少ない（Rust 4 件、Web 1 ファイル、C++ は RFC 6455 のみ）。06 のセキュリティ要件がテストで守られていない | プロトコル面は解消（Phase 1-A 後: Rust 19 件 / Web 134 件 / C++ 3 実行ファイル・JSON 256 + フィクスチャ 500 チェック）。06 のセキュリティ要件の統合テスト化は Phase 1-C |
 | 5 | ハブの二重起動防止（Named Mutex / flock）がない | Tauri 化と合わせて実装（Phase 1） |
 | 6 | Web に Biome（Secure Context API 禁止ルール）がない | Web のコア/製品分割と合わせて導入（Phase 2） |
 | 7 | MixCompare 専用ビューが Web 側に直書きで、製品非依存の部分と混ざっている | `core/` と `products/<pluginType>/` に分割（Phase 2） |

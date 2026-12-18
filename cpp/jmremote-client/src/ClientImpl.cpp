@@ -1,5 +1,8 @@
 #include "jmremote/Client.h"
 
+#include "Json.h"
+#include "Protocol.h"
+
 #include <array>
 #include <atomic>
 #include <chrono>
@@ -7,10 +10,12 @@
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
+#include <locale>
 #include <mutex>
 #include <queue>
 #include <random>
 #include <sstream>
+#include <string_view>
 #include <thread>
 
 #ifdef _WIN32
@@ -68,154 +73,6 @@ bool recvExact(SocketFd s, uint8_t* buf, size_t len) {
     return true;
 }
 
-// Minimal JSON string field extractor (sufficient for flat protocol-v1 messages)
-bool extractJsonString(const std::string& json, const std::string& key, std::string& out) {
-    const std::string needle = "\"" + key + "\"";
-    size_t pos = json.find(needle);
-    if (pos == std::string::npos) return false;
-    pos = json.find(':', pos + needle.size());
-    if (pos == std::string::npos) return false;
-    pos = json.find('"', pos + 1);
-    if (pos == std::string::npos) return false;
-    ++pos;
-    std::string res;
-    while (pos < json.size()) {
-        char c = json[pos++];
-        if (c == '\\' && pos < json.size()) {
-            char next = json[pos++];
-            switch (next) {
-                case '"': res.push_back('"'); break;
-                case '\\': res.push_back('\\'); break;
-                case 'n': res.push_back('\n'); break;
-                case 'r': res.push_back('\r'); break;
-                case 't': res.push_back('\t'); break;
-                default: res.push_back(next); break;
-            }
-        } else if (c == '"') {
-            out = std::move(res);
-            return true;
-        } else {
-            res.push_back(c);
-        }
-    }
-    return false;
-}
-
-bool extractJsonNumber(const std::string& json, const std::string& key, double& out) {
-    const std::string needle = "\"" + key + "\"";
-    size_t pos = json.find(needle);
-    if (pos == std::string::npos) return false;
-    pos = json.find(':', pos + needle.size());
-    if (pos == std::string::npos) return false;
-    ++pos;
-    while (pos < json.size() && (json[pos] == ' ' || json[pos] == '\t')) ++pos;
-    char* endPtr = nullptr;
-    double v = std::strtod(json.c_str() + pos, &endPtr);
-    if (endPtr == json.c_str() + pos) return false;
-    out = v;
-    return true;
-}
-
-bool extractJsonBool(const std::string& json, const std::string& key, bool& out) {
-    const std::string needle = "\"" + key + "\"";
-    size_t pos = json.find(needle);
-    if (pos == std::string::npos) return false;
-    pos = json.find(':', pos + needle.size());
-    if (pos == std::string::npos) return false;
-    ++pos;
-    while (pos < json.size() && (json[pos] == ' ' || json[pos] == '\t')) ++pos;
-    if (json.compare(pos, 4, "true") == 0) {
-        out = true;
-        return true;
-    }
-    if (json.compare(pos, 5, "false") == 0) {
-        out = false;
-        return true;
-    }
-    return false;
-}
-
-bool extractJsonObjectRaw(const std::string& json, const std::string& key, std::string& out) {
-    const std::string needle = "\"" + key + "\"";
-    size_t pos = json.find(needle);
-    if (pos == std::string::npos) return false;
-    pos = json.find(':', pos + needle.size());
-    if (pos == std::string::npos) return false;
-    pos = json.find('{', pos + 1);
-    if (pos == std::string::npos) return false;
-    int depth = 0;
-    bool inStr = false;
-    size_t start = pos;
-    for (; pos < json.size(); ++pos) {
-        char c = json[pos];
-        if (c == '"' && (pos == 0 || json[pos - 1] != '\\')) inStr = !inStr;
-        if (inStr) continue;
-        if (c == '{') ++depth;
-        else if (c == '}') {
-            --depth;
-            if (depth == 0) {
-                out = json.substr(start, pos - start + 1);
-                return true;
-            }
-        }
-    }
-    return false;
-}
-
-std::string buildRegisterJson(const PluginRegistration& reg, const std::string& localSecret) {
-    std::ostringstream oss;
-    oss << "{\"v\":1,\"type\":\"plugin.register\",\"payload\":{"
-        << "\"minV\":1,\"maxV\":1,"
-        << "\"localSecret\":\"" << escapeJsonString(localSecret) << "\","
-        << "\"instanceId\":\"" << escapeJsonString(reg.instanceId) << "\","
-        << "\"pluginType\":\"" << escapeJsonString(reg.pluginType) << "\","
-        << "\"pluginName\":\"" << escapeJsonString(reg.pluginName) << "\","
-        << "\"pluginVersion\":\"" << escapeJsonString(reg.pluginVersion) << "\","
-        << "\"schemaHash\":\"" << escapeJsonString(reg.schemaHash) << "\","
-        << "\"format\":\"" << escapeJsonString(reg.format) << "\","
-        << "\"trackName\":\"" << escapeJsonString(reg.trackName) << "\","
-        << "\"nickname\":\"" << escapeJsonString(reg.nickname) << "\","
-        << "\"capabilities\":[";
-    for (size_t i = 0; i < reg.capabilities.size(); ++i) {
-        if (i > 0) oss << ",";
-        oss << "\"" << escapeJsonString(reg.capabilities[i]) << "\"";
-    }
-    oss << "],\"meterLayout\":{\"levelFields\":[";
-    for (size_t i = 0; i < reg.meterLayout.levelFields.size(); ++i) {
-        if (i > 0) oss << ",";
-        oss << "\"" << escapeJsonString(reg.meterLayout.levelFields[i]) << "\"";
-    }
-    oss << "],\"spectrumBins\":" << reg.meterLayout.spectrumBins << "},\"params\":[";
-    for (size_t i = 0; i < reg.params.size(); ++i) {
-        const auto& p = reg.params[i];
-        if (i > 0) oss << ",";
-        oss << "{\"id\":\"" << escapeJsonString(p.id) << "\","
-            << "\"name\":\"" << escapeJsonString(p.name) << "\","
-            << "\"kind\":\"" << escapeJsonString(p.kind) << "\",";
-        if (p.hasRealRange) {
-            oss << "\"minReal\":" << p.minReal << ",\"maxReal\":" << p.maxReal << ",";
-        }
-        oss << "\"defaultNorm\":" << p.defaultNorm << ","
-            << "\"value\":" << p.value << ","
-            << "\"displayText\":\"" << escapeJsonString(p.displayText) << "\"";
-        if (!p.unit.empty()) {
-            oss << ",\"unit\":\"" << escapeJsonString(p.unit) << "\"";
-        }
-        if (!p.labels.empty()) {
-            oss << ",\"labels\":[";
-            for (size_t j = 0; j < p.labels.size(); ++j) {
-                if (j > 0) oss << ",";
-                oss << "\"" << escapeJsonString(p.labels[j]) << "\"";
-            }
-            oss << "]";
-        }
-        oss << "}";
-    }
-    oss << "],\"initialState\":" << (reg.initialStateJson.empty() ? "{}" : reg.initialStateJson)
-        << "}}";
-    return oss.str();
-}
-
 } // namespace
 
 bool discoverLocalHub(HubDiscoveryInfo& outInfo) {
@@ -239,23 +96,30 @@ bool discoverLocalHub(HubDiscoveryInfo& outInfo) {
     }
 #endif
     if (path.empty()) return false;
-    std::ifstream ifs(path);
+    std::ifstream ifs(path, std::ios::binary);
     if (!ifs.is_open()) return false;
     std::ostringstream ss;
     ss << ifs.rdbuf();
-    const std::string content = ss.str();
+    const std::string fileText = ss.str();
+    std::string_view content = fileText;
+    // Tolerate a UTF-8 BOM in case the file was touched by an editor.
+    const std::string_view bom = "\xEF\xBB\xBF";
+    if (content.substr(0, bom.size()) == bom) content.remove_prefix(bom.size());
 
-    double portNum = 0;
-    std::string secret;
-    std::string lanUrl;
-    if (!extractJsonNumber(content, "loopbackPort", portNum) ||
-        !extractJsonString(content, "localSecret", secret)) {
+    const auto doc = detail::parseJson(content);
+    if (!doc || !doc->isObject()) return false;
+    const detail::JsonValue* port = doc->find("loopbackPort");
+    const detail::JsonValue* secret = doc->find("localSecret");
+    const detail::JsonValue* lanUrl = doc->find("lanUrl");
+    if (port == nullptr || !port->isNumber() || secret == nullptr || !secret->isString() || secret->asString().empty()) {
         return false;
     }
-    extractJsonString(content, "lanUrl", lanUrl);
+    const double portNum = port->asNumber();
+    if (!(portNum >= 1.0 && portNum <= 65535.0) || std::floor(portNum) != portNum) return false;
+
     outInfo.loopbackPort = static_cast<uint16_t>(portNum);
-    outInfo.localSecret = std::move(secret);
-    outInfo.lanUrl = std::move(lanUrl);
+    outInfo.localSecret = secret->asString();
+    outInfo.lanUrl = (lanUrl != nullptr && lanUrl->isString()) ? lanUrl->asString() : std::string();
     return true;
 }
 
@@ -333,6 +197,7 @@ struct Client::Impl {
         }
         const std::string keyB64 = detail::base64Encode(keyBytes, 16);
         std::ostringstream req;
+        req.imbue(std::locale::classic()); // no digit grouping in the port, whatever the host's locale
         req << "GET /plugin HTTP/1.1\r\n"
             << "Host: 127.0.0.1:" << port << "\r\n"
             << "Upgrade: websocket\r\n"
@@ -365,55 +230,11 @@ struct Client::Impl {
     }
 
     void handleIncomingText(const std::string& txt) {
-        std::string msgType;
-        if (!extractJsonString(txt, "type", msgType)) return;
-
-        if (msgType == "plugin.register.ack") {
-            double sid = 0;
-            if (extractJsonNumber(txt, "instanceShortId", sid)) {
-                shortId.store(static_cast<uint32_t>(sid));
-            }
+        // Invalid messages and unknown types are dropped without invoking any callback.
+        detail::dispatchHubMessage(txt, callbacks, [this](uint32_t sid) {
+            shortId.store(sid);
             connected.store(true);
-            if (callbacks.onConnectionState) {
-                callbacks.onConnectionState(true, "Connected to JmRemote Hub");
-            }
-        } else if (msgType == "param.begin") {
-            std::string paramId;
-            if (extractJsonString(txt, "paramId", paramId) && callbacks.onParamBegin) {
-                callbacks.onParamBegin(paramId);
-            }
-        } else if (msgType == "param.set") {
-            std::string paramId;
-            std::string origin;
-            double val = 0.0;
-            extractJsonString(txt, "originClientId", origin);
-            if (extractJsonString(txt, "paramId", paramId) && extractJsonNumber(txt, "value", val)) {
-                if (std::isfinite(val) && val >= 0.0 && val <= 1.0 && callbacks.onParamSet) {
-                    callbacks.onParamSet(paramId, val, origin);
-                }
-            }
-        } else if (msgType == "param.end") {
-            std::string paramId;
-            if (extractJsonString(txt, "paramId", paramId) && callbacks.onParamEnd) {
-                callbacks.onParamEnd(paramId);
-            }
-        } else if (msgType == "meter.control") {
-            bool enabled = false;
-            double hz = 30.0;
-            extractJsonNumber(txt, "hz", hz);
-            if (extractJsonBool(txt, "enabled", enabled) && callbacks.onMeterControl) {
-                callbacks.onMeterControl(enabled, static_cast<uint32_t>(hz));
-            }
-        } else if (msgType == "command.invoke") {
-            std::string cmdId;
-            std::string command;
-            std::string argsJson = "{}";
-            extractJsonString(txt, "id", cmdId);
-            extractJsonObjectRaw(txt, "args", argsJson);
-            if (extractJsonString(txt, "command", command) && callbacks.onCommand) {
-                callbacks.onCommand(cmdId, command, argsJson);
-            }
-        }
+        });
     }
 
     void runLoop() {
@@ -422,6 +243,17 @@ struct Client::Impl {
             if (!discoverLocalHub(info)) {
                 if (callbacks.onConnectionState) {
                     callbacks.onConnectionState(false, "JmRemote Hub is not running");
+                }
+                for (int i = 0; i < 20 && running.load(); ++i) {
+                    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+                }
+                continue;
+            }
+
+            const auto registerJson = detail::encodePluginRegister(reg, info.localSecret);
+            if (!registerJson) {
+                if (callbacks.onConnectionState) {
+                    callbacks.onConnectionState(false, "Cannot register with JmRemote Hub (invalid registration data)");
                 }
                 for (int i = 0; i < 20 && running.load(); ++i) {
                     std::this_thread::sleep_for(std::chrono::milliseconds(100));
@@ -463,7 +295,7 @@ struct Client::Impl {
                 std::queue<std::pair<uint8_t, std::vector<uint8_t>>> empty;
                 std::swap(sendQueue, empty);
             }
-            enqueueText(buildRegisterJson(reg, info.localSecret));
+            enqueueText(*registerJson);
 
             auto lastPing = std::chrono::steady_clock::now();
 
@@ -472,7 +304,7 @@ struct Client::Impl {
 
                 auto now = std::chrono::steady_clock::now();
                 if (now - lastPing >= std::chrono::seconds(5)) {
-                    enqueueText("{\"v\":1,\"type\":\"sys.ping\",\"payload\":{}}");
+                    enqueueText(detail::encodeSysPing());
                     lastPing = now;
                 }
 
@@ -579,50 +411,30 @@ uint32_t Client::instanceShortId() const {
 
 void Client::sendParamUpdates(const std::vector<ParamChange>& changes, const std::string& originClientId) {
     if (!impl_->connected.load() || changes.empty()) return;
-    std::ostringstream oss;
-    oss << "{\"v\":1,\"type\":\"param.update\",\"payload\":{"
-        << "\"instanceId\":\"" << escapeJsonString(impl_->reg.instanceId) << "\",";
-    if (originClientId.empty()) {
-        oss << "\"originClientId\":null,";
-    } else {
-        oss << "\"originClientId\":\"" << escapeJsonString(originClientId) << "\",";
+    for (auto& text : detail::encodeParamUpdates(impl_->reg.instanceId, changes, originClientId)) {
+        impl_->enqueueText(text);
     }
-    oss << "\"changes\":[";
-    for (size_t i = 0; i < changes.size(); ++i) {
-        if (i > 0) oss << ",";
-        oss << "{\"id\":\"" << escapeJsonString(changes[i].id) << "\","
-            << "\"value\":" << changes[i].value << ","
-            << "\"displayText\":\"" << escapeJsonString(changes[i].displayText) << "\"}";
-    }
-    oss << "]}}";
-    impl_->enqueueText(oss.str());
 }
 
 void Client::sendStateUpdateJson(const std::string& patchJson) {
     if (!impl_->connected.load()) return;
-    std::ostringstream oss;
-    oss << "{\"v\":1,\"type\":\"state.update\",\"payload\":{"
-        << "\"instanceId\":\"" << escapeJsonString(impl_->reg.instanceId) << "\","
-        << "\"patch\":" << (patchJson.empty() ? "{}" : patchJson) << "}}";
-    impl_->enqueueText(oss.str());
+    // A patch that is not a JSON object is not sent.
+    if (auto text = detail::encodeStateUpdate(impl_->reg.instanceId, patchJson)) {
+        impl_->enqueueText(*text);
+    }
 }
 
 void Client::sendCommandResult(const std::string& cmdId, bool ok, const std::string& dataJson, const std::string& error) {
     if (!impl_->connected.load()) return;
-    std::ostringstream oss;
-    oss << "{\"v\":1,\"type\":\"command.result\",\"id\":\"" << escapeJsonString(cmdId) << "\",\"payload\":{"
-        << "\"ok\":" << (ok ? "true" : "false") << ","
-        << "\"data\":" << (dataJson.empty() ? "{}" : dataJson);
-    if (!error.empty()) {
-        oss << ",\"error\":\"" << escapeJsonString(error) << "\"";
+    if (auto text = detail::encodeCommandResult(cmdId, ok, dataJson, error)) {
+        impl_->enqueueText(*text);
     }
-    oss << "}}";
-    impl_->enqueueText(oss.str());
 }
 
 void Client::sendLevelMeter(const float* values, size_t count) {
     const uint32_t sid = impl_->shortId.load();
     if (!impl_->connected.load() || sid == 0 || values == nullptr || count == 0) return;
+    if (count * sizeof(float) > detail::kMaxBinaryPayloadBytes) return; // the hub drops larger frames
     const uint32_t seq = ++impl_->meterSeq;
     impl_->enqueueFrame(0x2, encodeLevelMeterFrame(sid, seq, values, count));
 }

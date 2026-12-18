@@ -68,7 +68,8 @@ bool discoverLocalHub(HubDiscoveryInfo& outInfo);
 /// Encodes a protocol-v1 binary meter frame (FrameType 1: float32 levels).
 std::vector<uint8_t> encodeLevelMeterFrame(uint32_t instanceShortId, uint32_t seq, const float* values, size_t count);
 
-/// Minimal JSON string escaping utility.
+/// Escapes s for use inside a JSON string literal (without the surrounding quotes): '"', '\\' and
+/// control characters are escaped, ill-formed UTF-8 is replaced with U+FFFD. Locale-independent.
 std::string escapeJsonString(const std::string& s);
 
 } // namespace jmremote

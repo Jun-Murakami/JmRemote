@@ -1,7 +1,12 @@
 #include "jmremote/Types.h"
 
-#include <array>
+// Keep assert() active in Release builds too: this file is a test.
+#ifdef NDEBUG
+#undef NDEBUG
+#endif
 #include <cassert>
+
+#include <array>
 #include <cstring>
 #include <iostream>
 #include <string>

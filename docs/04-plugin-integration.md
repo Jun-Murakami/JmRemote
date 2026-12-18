@@ -19,9 +19,11 @@ JmRemote/cpp/
       Client.h                # PIMPL 公開インタフェース
       Types.h
     src/
-      WsSocket_win.cpp / WsSocket_posix.cpp
-      Rfc6455.cpp
-      ClientImpl.cpp
+      Rfc6455.cpp             # HTTP Upgrade / フレーム処理 / SHA-1・Base64 / メーター用バイナリ符号化
+      Json.h / Json.cpp       # jmremote::detail の最小 JSON パーサ・ライタ（ロケール非依存、重複キー拒否）
+      Protocol.h / Protocol.cpp  # hub→plugin の復号と検証、plugin→hub の符号化（protocol/ のフィクスチャでテスト）
+      ClientImpl.cpp          # 接続・再接続・送信キュー・ハブ発見（hub.json）
+    tests/                    # CTest。protocol/fixtures を直接読む
   adapters/
     juce/                     # MixCompare / ZeroEQ / ZeroComp / ZeroLimit 用
       JuceRemoteBridge.h/.cpp

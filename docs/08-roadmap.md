@@ -14,7 +14,7 @@ PoV（[07](07-pov-report.md)）を受けて本開発へ移行する。メンテ�
 | Phase | 内容 | 主な作業場所 | 状態 |
 | :--- | :--- | :--- | :--- |
 | 0 | PoV の保全 | JmRemote / MixCompare | 完了 |
-| 1 | 土台：プロトコル単一ソース・ハブの Tauri 化・ハブ統合テスト・CI | JmRemote | 着手 |
+| 1 | 土台：プロトコル単一ソース・ハブの Tauri 化・ハブ統合テスト・CI | JmRemote | 1-A 完了・1-D 定義のみ |
 | 2 | MixCompare の製品化（JUCE） | MixCompare / JmRemote | 未着手 |
 | 3 | Zero シリーズ統合（ZeroEQ / ZeroComp / ZeroLimit、JUCE） | 各製品 / JmRemote | 未着手 |
 | 4 | Synth-80 / Synth81Z 統合（iPlug2） | 各製品 / JmRemote | 未着手 |
@@ -30,7 +30,10 @@ PoV（[07](07-pov-report.md)）を受けて本開発へ移行する。メンテ�
 
 ## Phase 1：土台（JmRemote 内で完結）
 
-### 1-A プロトコル単一ソース（ADR-06）
+### 1-A プロトコル単一ソース（ADR-06）— 完了（2026-12-18）
+
+> 結果: `protocol/` にスキーマ（65 定義）とフィクスチャ（正常系 45・異常系 30・バイナリ 10）。Rust 19 件、Web 134 件、C++ 3 実行ファイルがすべて同じフィクスチャで通る。途中で見つかった不具合（ハブのコマンド ID の端末間衝突、`meter.control` の `hz: 0`、`null` の送出、Web のコンパクトスナップショットの取り扱い、C++ の WebSocket ハンドシェイクのロケール依存など）も修正済み。
+
 - `protocol/schema/` に全メッセージの JSON Schema、`protocol/fixtures/` に正常系・異常系のフィクスチャ（JSON メッセージ、メーター用バイナリフレーム）を置く。
 - Web: フィクスチャがスキーマに適合することを検査し、TypeScript の型をスキーマから生成する。
 - Rust: 送受信する全メッセージを型付き struct で扱い、フィクスチャの読み込みと、ハブが組み立てたメッセージのスキーマ適合をテストする。
@@ -48,7 +51,10 @@ PoV（[07](07-pov-report.md)）を受けて本開発へ移行する。メンテ�
 ### 1-C ハブ統合テスト
 - [06](06-review-checklist.md) の Blocker / Major 指摘を 1 件ずつテストにする: ペアリング承認、`pairToken` の 1 回限り・有効期限、`sessionToken` のローテーションと重複接続の遮断、Origin / Host の拒否、ジェスチャー参照カウント（2 台同時操作）、10 秒無更新での `param.end` 補完、レート制限、JSON サイズ・深さ上限、`/client` からのバイナリ拒否。
 
-### 1-D CI（GitHub Actions）
+### 1-D CI（GitHub Actions）— 定義済み・未実行
+
+> `.github/workflows/ci.yml` を作成済み。JmRemote にはまだ GitHub のリモートがないため、一度も実行していない。リモートを作った最初の push で動作確認する。
+
 - Rust: `cargo test`、`cargo clippy -D warnings`（`web/dist` を先にビルド）。
 - Web: 型チェック・テスト（スキーマ適合と生成型の最新性を含む）。
 - C++: `jmremote-client` を Windows / macOS / Linux でビルドして CTest。
@@ -96,6 +102,20 @@ PoV（[07](07-pov-report.md)）を受けて本開発へ移行する。メンテ�
 - [03](03-security.md) §4 の暗号化拡張（証明書ピニング `wss://`）、mDNS 自動検出、KeepAwake、ハプティクス。PoV の評価と利用状況を見て判断する。
 
 ---
+
+## 既知の課題（Phase 1-A で見つかり、まだ直していないもの）
+
+| 場所 | 内容 | 対応予定 |
+| :--- | :--- | :--- |
+| ハブ | `hubId` が起動ごとに変わる（設計は永続 ID）。スマホ側の再接続判定や将来の証明書ピニングに影響する | 1-B（Tauri 化で設定保存先ができるとき） |
+| ハブ | 二重起動防止がない | 1-B |
+| C++ | 分割（fragmented）された WebSocket フレームを扱えない（現在は安全に捨てる） | 2-C |
+| C++ | 送信キューが 128 件で溢れると、テキスト（`command.result` 等）でも古いものから捨てる。メーターを優先して捨てるべき | 2-C |
+| C++ | `sys.ping` を送るが `sys.pong` 無応答のタイムアウトがない | 2-C |
+| C++ | `discoverLocalHub` が Windows で ANSI の環境変数・パス API を使う。ANSI コードページ外の文字を含むユーザープロファイルで `hub.json` を読めない | 2-C |
+| スキーマ | `auth.hello` の「`pairToken` か `sessionToken` のどちらか一方」がスキーマで表現されていない（ハブは検査している） | 次にスキーマを触るとき |
+| スキーマ | `instance.snapshot` の `compact` と `params` の形、`command.result` の `ok` と `error` の組み合わせが条件付きで縛られていない | 同上 |
+| Web | QR の `pairToken` を送信前に形式チェックしていない（ハブが拒否する） | 2-D |
 
 ## 未決事項（v1.2 で新たに出たもの）
 

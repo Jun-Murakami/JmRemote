@@ -1,0 +1,9 @@
+{
+  "v": 1,
+  "type": "plugin.register.ack",
+  "payload": {
+    "instanceId": "6f1d2c3b-4a59-4e8d-9c7b-1a2b3c4d5e6f",
+    "instanceShortId": 0,
+    "hubId": "4c2a1f0e-9d8c-4b7a-8695-a4b3c2d1e0f9"
+  }
+}

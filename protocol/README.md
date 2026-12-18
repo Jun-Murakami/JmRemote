@@ -29,7 +29,7 @@ protocol/
 | :--- | :--- | :--- |
 | Web（`web/`） | Vitest | 全フィクスチャがスキーマどおり（valid は適合、invalid は不適合）。TypeScript の型がスキーマから生成された最新のものである。バイナリデコーダが `binary/` の期待どおりに動く |
 | ハブ（`hub/`） | `cargo test` | `client-to-hub` / `plugin-to-hub` の valid をすべて受理し、invalid をすべて拒否する。ハブが組み立てる送信メッセージの型が `hub-to-client` / `hub-to-plugin` のフィクスチャと一致し、スキーマに適合する。バイナリヘッダ検査が `rejectedBy` に `hub` を含むものを拒否する |
-| C++（`cpp/jmremote-client/`） | CTest | `hub-to-plugin` の valid をすべて正しく復号し、invalid ではコールバックを呼ばない。送信メッセージ（`plugin-to-hub`）とバイナリフレームの符号化結果がフィクスチャと一致する |
+| C++（`cpp/jmremote-client/`） | CTest | `hub-to-plugin` の valid をすべて正しく復号し、invalid ではコールバックを呼ばない。送信メッセージ（`plugin-to-hub`）の符号化結果がフィクスチャと一致する。C++ が作る FrameType 1（Level）の符号化結果が `binary/valid/level-*.json` とバイト単位で一致する（FrameType 2 は Phase 3 の ZeroEQ で対応、`binary/invalid/` はプラグインが受信しないので対象外） |
 
 3 つの実装が同じフィクスチャで検査されるので、どこか 1 か所だけ形を変えると他の実装のテストが落ちる。
 
@@ -38,6 +38,8 @@ protocol/
 詳細は [docs/02-protocol.md §7](../docs/02-protocol.md)。
 
 - スキーマは送信側を厳密に検査する（`additionalProperties: false`）。受信側の実装は知らないフィールド・知らないメッセージ型を無視する。
+- 送信側は**重複キーを出さない**。受信側は重複キーを含むメッセージを拒否してよい（C++ クライアントは拒否する。JSON Schema では表現できないためフィクスチャはない）。
+- 受信上限: `/client` は 64 KiB・ネスト深さ 16、`/plugin` は 512 KiB・ネスト深さ 32（製品の状態 JSON を 2 段下に埋め込むため）。
 - 任意フィールド・新しいメッセージ型・新しいコマンドの追加では `v` を上げない。既存フィールドの意味・単位・必須性を変えるときだけ上げる。
 
 ## 変更の手順

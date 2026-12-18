@@ -1,0 +1,69 @@
+# JmRemote CI (docs/08-roadmap.md Phase 1-D).
+# Each implementation is checked against protocol/ (schema + fixtures), so a change to the
+# protocol that is not followed by all three implementations fails here.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  web:
+    name: Web (types, schema conformance, build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - run: bun run typecheck
+      - run: bun run test:run
+      - run: bun run build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web-dist
+          path: web/dist
+          if-no-files-found: error
+
+  hub:
+    name: Hub (fmt, clippy, tests)
+    needs: web # the hub embeds web/dist
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: hub
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: web-dist
+          path: web/dist
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: hub
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets -- -D warnings
+      - run: cargo test
+
+  cpp:
+    name: C++ client (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: cmake -S cpp/jmremote-client -B cpp/jmremote-client/build-ci -DJMREMOTE_BUILD_TESTS=ON -DCMAKE_BUILD_TYPE=Debug
+      - run: cmake --build cpp/jmremote-client/build-ci --config Debug
+      - run: ctest --test-dir cpp/jmremote-client/build-ci -C Debug --output-on-failure

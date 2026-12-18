@@ -10,7 +10,7 @@ use futures_util::{SinkExt, StreamExt};
 use jmremote_hub_core::protocol::{
     body_from_envelope, decode_client_text, decode_plugin_text, encode, parse_bounded_json,
     BinaryHeader, ClientToHub, Envelope, ErrorCode, HubToClient, HubToPlugin, PluginToHub,
-    ALLOWED_COMMANDS,
+    ALLOWED_COMMANDS, MAX_CLIENT_JSON_DEPTH, MAX_PLUGIN_JSON_DEPTH,
 };
 use jmremote_hub_core::security::LanInterface;
 use jmremote_hub_core::{start_hub, HubConfig};
@@ -613,14 +613,35 @@ async fn running_hub_sends_only_schema_valid_messages() {
     hub.shutdown().await;
 }
 
+fn nested_state(levels: usize) -> String {
+    format!("{}0{}", "{\"n\":".repeat(levels), "}".repeat(levels))
+}
+
 #[test]
 fn parse_bounded_json_enforces_limits() {
     let deep = format!("{}{}", "[".repeat(40), "]".repeat(40));
     let msg = format!(r#"{{"v":1,"type":"sys.ping","payload":{{"x":{deep}}}}}"#);
-    assert!(parse_bounded_json(&msg, 64 * 1024).is_err());
+    assert!(parse_bounded_json(&msg, 64 * 1024, MAX_CLIENT_JSON_DEPTH).is_err());
+    assert!(parse_bounded_json(&msg, 64 * 1024, MAX_PLUGIN_JSON_DEPTH).is_err());
     let big = format!(
         r#"{{"v":1,"type":"sys.ping","payload":{{"x":"{}"}}}}"#,
         "a".repeat(70 * 1024)
     );
-    assert!(parse_bounded_json(&big, 64 * 1024).is_err());
+    assert!(parse_bounded_json(&big, 64 * 1024, MAX_CLIENT_JSON_DEPTH).is_err());
+}
+
+/// The C++ client accepts product state nested up to 30 levels and embeds it two levels down
+/// (`payload.patch`), so the hub must accept that on /plugin while /client stays at 16.
+#[test]
+fn plugin_channel_accepts_state_nested_like_the_cpp_client() {
+    let patch = nested_state(29); // 29 objects + the innermost value = what C++ allows
+    let msg = format!(
+        r#"{{"v":1,"type":"state.update","payload":{{"instanceId":"i","patch":{patch}}}}}"#
+    );
+    assert!(decode_plugin_text(&msg).is_ok());
+    let too_deep = format!(
+        r#"{{"v":1,"type":"state.update","payload":{{"instanceId":"i","patch":{}}}}}"#,
+        nested_state(40)
+    );
+    assert!(decode_plugin_text(&too_deep).is_err());
 }

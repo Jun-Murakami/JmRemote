@@ -2,7 +2,6 @@
 
 #include <array>
 #include <cstring>
-#include <sstream>
 
 namespace jmremote {
 namespace detail {
@@ -141,35 +140,13 @@ std::vector<uint8_t> encodeLevelMeterFrame(uint32_t instanceShortId, uint32_t se
     writeU32(4, instanceShortId);
     writeU32(8, seq);
     writeU32(12, payloadBytes);
-    if (count > 0 && values != nullptr) {
-        std::memcpy(buf.data() + 16, values, payloadBytes);
+    // float32 little-endian regardless of host byte order
+    for (size_t i = 0; values != nullptr && i < count; ++i) {
+        uint32_t bits = 0;
+        std::memcpy(&bits, &values[i], sizeof(bits));
+        writeU32(16 + i * 4, bits);
     }
     return buf;
-}
-
-std::string escapeJsonString(const std::string& s) {
-    std::string out;
-    out.reserve(s.size() + 8);
-    for (unsigned char c : s) {
-        switch (c) {
-            case '"':  out += "\\\""; break;
-            case '\\': out += "\\\\"; break;
-            case '\b': out += "\\b"; break;
-            case '\f': out += "\\f"; break;
-            case '\n': out += "\\n"; break;
-            case '\r': out += "\\r"; break;
-            case '\t': out += "\\t"; break;
-            default:
-                if (c < 0x20) {
-                    char buf[8];
-                    std::snprintf(buf, sizeof(buf), "\\u%04x", c);
-                    out += buf;
-                } else {
-                    out.push_back(static_cast<char>(c));
-                }
-        }
-    }
-    return out;
 }
 
 } // namespace jmremote

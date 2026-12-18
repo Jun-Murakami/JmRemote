@@ -22,7 +22,11 @@ use serde_json::{json, Map, Value};
 pub const PROTOCOL_VERSION: u8 = 1;
 pub const MAX_CLIENT_JSON_BYTES: usize = 64 * 1024;
 pub const MAX_PLUGIN_JSON_BYTES: usize = 512 * 1024;
-pub const MAX_JSON_DEPTH: usize = 16;
+/// Nesting limit on `/client` (outermost value = depth 0).
+pub const MAX_CLIENT_JSON_DEPTH: usize = 16;
+/// Nesting limit on `/plugin`. Plugins embed product state (`initialState`, `patch`) two levels
+/// down; the C++ client lets that state nest up to 30 levels, so the hub must accept 32.
+pub const MAX_PLUGIN_JSON_DEPTH: usize = 32;
 pub const BINARY_MAGIC: [u8; 2] = [0x4A, 0x4D]; // "JM"
 pub const BINARY_HEADER_BYTES: usize = 16;
 pub const MAX_BINARY_PAYLOAD_BYTES: usize = 4096;
@@ -123,12 +127,16 @@ pub fn now_ms() -> u64 {
 
 /// Parses a text frame into an [`Envelope`], enforcing the byte limit, the nesting limit and the
 /// protocol version.
-pub fn parse_bounded_json(text: &str, max_bytes: usize) -> Result<Envelope, ErrorCode> {
+pub fn parse_bounded_json(
+    text: &str,
+    max_bytes: usize,
+    max_depth: usize,
+) -> Result<Envelope, ErrorCode> {
     if text.len() > max_bytes {
         return Err(ErrorCode::InvalidPayload);
     }
     let val: Value = serde_json::from_str(text).map_err(|_| ErrorCode::InvalidPayload)?;
-    if !check_depth(&val, 0, MAX_JSON_DEPTH) {
+    if !check_depth(&val, 0, max_depth) {
         return Err(ErrorCode::InvalidPayload);
     }
     let env: Envelope = serde_json::from_value(val).map_err(|_| ErrorCode::InvalidPayload)?;
@@ -239,7 +247,8 @@ pub fn body_from_envelope<B: DeserializeOwned>(
 
 /// Decodes and validates a text frame received on `/client`.
 pub fn decode_client_text(text: &str) -> Result<Inbound<ClientToHub>, DecodeError> {
-    let env = parse_bounded_json(text, MAX_CLIENT_JSON_BYTES).map_err(|_| DecodeError::Invalid)?;
+    let env = parse_bounded_json(text, MAX_CLIENT_JSON_BYTES, MAX_CLIENT_JSON_DEPTH)
+        .map_err(|_| DecodeError::Invalid)?;
     let body: ClientToHub = body_from_envelope(&env, ClientToHub::TYPES)?;
     body.validate(env.id.as_deref())?;
     Ok(Inbound { id: env.id, body })
@@ -247,7 +256,8 @@ pub fn decode_client_text(text: &str) -> Result<Inbound<ClientToHub>, DecodeErro
 
 /// Decodes and validates a text frame received on `/plugin`.
 pub fn decode_plugin_text(text: &str) -> Result<Inbound<PluginToHub>, DecodeError> {
-    let env = parse_bounded_json(text, MAX_PLUGIN_JSON_BYTES).map_err(|_| DecodeError::Invalid)?;
+    let env = parse_bounded_json(text, MAX_PLUGIN_JSON_BYTES, MAX_PLUGIN_JSON_DEPTH)
+        .map_err(|_| DecodeError::Invalid)?;
     let body: PluginToHub = body_from_envelope(&env, PluginToHub::TYPES)?;
     body.validate(env.id.as_deref())?;
     Ok(Inbound { id: env.id, body })

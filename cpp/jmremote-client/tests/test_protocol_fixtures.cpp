@@ -1,0 +1,894 @@
+// Conformance tests against protocol/fixtures (the single source of truth, ADR-06).
+//
+//  - every valid/hub-to-plugin fixture decodes, with each decoded field checked;
+//  - every invalid/hub-to-plugin fixture is rejected and invokes no callback;
+//  - the plugin -> hub encoders reproduce every valid/plugin-to-hub fixture (compared as parsed
+//    JSON) and cannot produce the shapes in invalid/plugin-to-hub;
+//  - encodeLevelMeterFrame reproduces binary/valid level frames byte for byte.
+//
+// New fixtures must be accompanied by expectations here: a fixture without one fails the test.
+
+#include "Json.h"
+#include "Protocol.h"
+#include "TestHarness.h"
+#include "TestLocale.h"
+
+#include "jmremote/Client.h"
+#include "jmremote/Types.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <functional>
+#include <limits>
+#include <map>
+#include <set>
+#include <sstream>
+#include <string>
+#include <vector>
+
+#ifndef JMREMOTE_PROTOCOL_DIR
+#error "JMREMOTE_PROTOCOL_DIR must point at the JmRemote protocol/ directory"
+#endif
+
+namespace fs = std::filesystem;
+using namespace jmremote::detail;
+
+namespace {
+
+const std::string kInstanceId = "6f1d2c3b-4a59-4e8d-9c7b-1a2b3c4d5e6f";
+
+fs::path protocolDir() { return fs::u8path(JMREMOTE_PROTOCOL_DIR); }
+
+std::string readFile(const fs::path& path) {
+    std::ifstream in(path, std::ios::binary);
+    std::ostringstream ss;
+    ss << in.rdbuf();
+    return ss.str();
+}
+
+/// Sorted *.json files of a fixture directory.
+std::vector<fs::path> listFixtures(const std::string& relativeDir) {
+    std::vector<fs::path> files;
+    const fs::path dir = protocolDir() / fs::u8path(relativeDir);
+    if (!fs::is_directory(dir)) return files;
+    for (const auto& entry : fs::directory_iterator(dir)) {
+        if (entry.is_regular_file() && entry.path().extension() == ".json") files.push_back(entry.path());
+    }
+    std::sort(files.begin(), files.end());
+    return files;
+}
+
+JsonValue parseFixtureJson(const fs::path& path) {
+    auto v = parseJson(readFile(path));
+    if (!v) {
+        testharness::reportFailure(__FILE__, __LINE__, "fixture is not valid JSON: " + path.u8string());
+        return JsonValue();
+    }
+    return *v;
+}
+
+JsonValue withoutTs(const JsonValue& message) {
+    if (!message.isObject()) return message;
+    JsonValue copy = JsonValue::makeObject();
+    for (const auto& m : message.members()) {
+        if (m.first != "ts") copy.set(m.first, m.second);
+    }
+    return copy;
+}
+
+/// Records callback invocations made through dispatchHubMessage.
+struct CallbackRecorder {
+    std::vector<std::string> calls;
+    jmremote::ClientCallbacks callbacks;
+    std::function<void(uint32_t)> onRegistered;
+
+    CallbackRecorder() {
+        callbacks.onConnectionState = [this](bool connected, const std::string& status) {
+            calls.push_back(std::string("connection:") + (connected ? "1:" : "0:") + status);
+        };
+        callbacks.onParamBegin = [this](const std::string& id) { calls.push_back("begin:" + id); };
+        callbacks.onParamSet = [this](const std::string& id, double v, const std::string& origin) {
+            std::ostringstream os;
+            os.imbue(std::locale::classic());
+            os.precision(17);
+            os << "set:" << id << ":" << v << ":" << origin;
+            calls.push_back(os.str());
+        };
+        callbacks.onParamEnd = [this](const std::string& id) { calls.push_back("end:" + id); };
+        callbacks.onMeterControl = [this](bool enabled, uint32_t hz) {
+            calls.push_back(std::string("meter:") + (enabled ? "1:" : "0:") + std::to_string(hz));
+        };
+        callbacks.onCommand = [this](const std::string& id, const std::string& cmd, const std::string& args) {
+            calls.push_back("command:" + id + ":" + cmd + ":" + args);
+        };
+        onRegistered = [this](uint32_t sid) { calls.push_back("registered:" + std::to_string(sid)); };
+    }
+
+    bool dispatch(const std::string& text) { return dispatchHubMessage(text, callbacks, onRegistered); }
+};
+
+// The selectTrack fixture's trackId, as UTF-8: the JSON escapes \" \\ \u65e5 \u672c and the
+// surrogate pair \ud83c\udfa7 (U+1F3A7 HEADPHONE) decoded by hand.
+const std::string kTrickyTrackId =
+    "trk-\"type\":\"param.set\",\"id\":\"x\"-\\-"
+    "\xE6\x97\xA5"           // U+65E5
+    "\xE6\x9C\xAC"           // U+672C
+    "-"
+    "\xF0\x9F\x8E\xA7";      // U+1F3A7
+
+template <typename T>
+const T* as(const HubToPluginMessage& msg) {
+    return std::get_if<T>(&msg);
+}
+
+using HubExpectation = std::function<void(const HubToPluginMessage&)>;
+
+std::map<std::string, HubExpectation> hubToPluginExpectations() {
+    std::map<std::string, HubExpectation> e;
+    e["command.invoke.identify.json"] = [](const HubToPluginMessage& msg) {
+        const auto* m = as<CommandInvokeMessage>(msg);
+        REQUIRE(m != nullptr);
+        CHECK_EQ(m->id, std::string("cmd-1"));
+        CHECK_EQ(m->instanceId, kInstanceId);
+        CHECK_EQ(m->command, std::string("ui.identify"));
+        CHECK_EQ(m->argsJson, std::string("{}"));
+    };
+    e["command.invoke.metering-reset.json"] = [](const HubToPluginMessage& msg) {
+        const auto* m = as<CommandInvokeMessage>(msg);
+        REQUIRE(m != nullptr);
+        CHECK_EQ(m->id, std::string("cmd-5"));
+        CHECK_EQ(m->instanceId, kInstanceId);
+        CHECK_EQ(m->command, std::string("mixcompare.meteringReset"));
+        CHECK_EQ(m->argsJson, std::string(R"({"type":"peak"})"));
+    };
+    e["command.invoke.select-track-tricky.json"] = [](const HubToPluginMessage& msg) {
+        const auto* m = as<CommandInvokeMessage>(msg);
+        REQUIRE(m != nullptr);
+        CHECK_EQ(m->id, std::string("cmd-2")); // not the "x" inside the trackId string
+        CHECK_EQ(m->instanceId, kInstanceId);
+        CHECK_EQ(m->command, std::string("mixcompare.selectTrack"));
+        const auto args = parseJson(m->argsJson);
+        REQUIRE(args.has_value() && args->isObject());
+        CHECK_EQ(args->members().size(), 1u);
+        const JsonValue* trackId = args->find("trackId");
+        REQUIRE(trackId != nullptr && trackId->isString());
+        CHECK_EQ(trackId->asString(), kTrickyTrackId);
+        // argsJson is the canonical re-serialization: escapes only where JSON requires them.
+        CHECK_EQ(m->argsJson,
+                 std::string("{\"trackId\":\"trk-\\\"type\\\":\\\"param.set\\\",\\\"id\\\":\\\"x\\\"-\\\\-"
+                             "\xE6\x97\xA5\xE6\x9C\xAC-\xF0\x9F\x8E\xA7\"}"));
+    };
+    e["meter.control.disable.json"] = [](const HubToPluginMessage& msg) {
+        const auto* m = as<MeterControlMessage>(msg);
+        REQUIRE(m != nullptr);
+        CHECK_EQ(m->instanceId, kInstanceId);
+        CHECK_EQ(m->enabled, false);
+        CHECK_EQ(m->hz, 30u);
+    };
+    e["meter.control.enable.json"] = [](const HubToPluginMessage& msg) {
+        const auto* m = as<MeterControlMessage>(msg);
+        REQUIRE(m != nullptr);
+        CHECK_EQ(m->instanceId, kInstanceId);
+        CHECK_EQ(m->enabled, true);
+        CHECK_EQ(m->hz, 30u);
+    };
+    e["param.begin.json"] = [](const HubToPluginMessage& msg) {
+        const auto* m = as<ParamBeginMessage>(msg);
+        REQUIRE(m != nullptr);
+        CHECK_EQ(m->instanceId, kInstanceId);
+        CHECK_EQ(m->paramId, std::string("HOST_GAIN"));
+    };
+    e["param.end.json"] = [](const HubToPluginMessage& msg) {
+        const auto* m = as<ParamEndMessage>(msg);
+        REQUIRE(m != nullptr);
+        CHECK_EQ(m->instanceId, kInstanceId);
+        CHECK_EQ(m->paramId, std::string("HOST_GAIN"));
+    };
+    e["param.set.json"] = [](const HubToPluginMessage& msg) {
+        const auto* m = as<ParamSetMessage>(msg);
+        REQUIRE(m != nullptr);
+        CHECK_EQ(m->instanceId, kInstanceId);
+        CHECK_EQ(m->paramId, std::string("HOST_GAIN"));
+        CHECK_EQ(m->value, 0.85);
+        CHECK_EQ(m->originClientId, std::string("client-1"));
+    };
+    e["plugin.register.ack.json"] = [](const HubToPluginMessage& msg) {
+        const auto* m = as<RegisterAckMessage>(msg);
+        REQUIRE(m != nullptr);
+        CHECK_EQ(m->instanceId, kInstanceId);
+        CHECK_EQ(m->instanceShortId, 7u);
+        CHECK_EQ(m->hubId, std::string("4c2a1f0e-9d8c-4b7a-8695-a4b3c2d1e0f9"));
+    };
+    e["sys.error.registration.json"] = [](const HubToPluginMessage& msg) {
+        const auto* m = as<SysErrorMessage>(msg);
+        REQUIRE(m != nullptr);
+        CHECK_EQ(m->code, std::string("AUTH_INVALID"));
+        CHECK_EQ(m->message, std::string("Registration rejected"));
+    };
+    e["sys.pong.json"] = [](const HubToPluginMessage& msg) {
+        const auto* m = as<SysPongMessage>(msg);
+        REQUIRE(m != nullptr);
+        CHECK(m->id.empty());
+    };
+    return e;
+}
+
+/// The single callback each valid fixture must trigger through dispatchHubMessage.
+std::map<std::string, std::vector<std::string>> hubToPluginCallbackExpectations() {
+    std::map<std::string, std::vector<std::string>> e;
+    e["command.invoke.identify.json"] = { "command:cmd-1:ui.identify:{}" };
+    e["command.invoke.metering-reset.json"] = { R"(command:cmd-5:mixcompare.meteringReset:{"type":"peak"})" };
+    e["command.invoke.select-track-tricky.json"] = {
+        "command:cmd-2:mixcompare.selectTrack:{\"trackId\":\"trk-\\\"type\\\":\\\"param.set\\\",\\\"id\\\":\\\"x\\\"-\\\\-"
+        "\xE6\x97\xA5\xE6\x9C\xAC-\xF0\x9F\x8E\xA7\"}"
+    };
+    e["meter.control.disable.json"] = { "meter:0:30" };
+    e["meter.control.enable.json"] = { "meter:1:30" };
+    e["param.begin.json"] = { "begin:HOST_GAIN" };
+    e["param.end.json"] = { "end:HOST_GAIN" };
+    e["param.set.json"] = { "set:HOST_GAIN:0.84999999999999998:client-1" };
+    e["plugin.register.ack.json"] = { "registered:7", "connection:1:Connected to JmRemote Hub" };
+    e["sys.error.registration.json"] = {};
+    e["sys.pong.json"] = {};
+    return e;
+}
+
+void expectSameJson(const std::string& fixtureRelPath, const std::string& encoded) {
+    const JsonValue expected = withoutTs(parseFixtureJson(protocolDir() / fs::u8path(fixtureRelPath)));
+    std::string error;
+    const auto actualDoc = parseJson(encoded, JsonParseLimits{}, &error);
+    CHECK_MSG(actualDoc.has_value(), "encoder output is not valid JSON (" + error + "): " + encoded);
+    if (!actualDoc) return;
+    const JsonValue actual = withoutTs(*actualDoc);
+    CHECK_MSG(jsonEquals(actual, expected),
+              fixtureRelPath + "\n      encoded:  " + toJsonText(actual).value_or("?") +
+                  "\n      fixture:  " + toJsonText(expected).value_or("?"));
+}
+
+// The MixCompare state used by the register / state.update fixtures, written with \u escapes
+// (as juce::JSON emits them) so this source file stays ASCII.
+std::string kMixCompareStateJson() {
+    return R"({"activeTrackId":"trk_01","durationSec":215.5,"playlist":[)"
+           R"({"id":"trk_01","title":"Reference_A.wav","durationSec":215.5},)"
+           R"({"id":"trk_02","title":"\u30ea\u30d5\u30a1\u30ec\u30f3\u30b9 B \ud83c\udfa7.flac","durationSec":187.25}]})";
+}
+
+jmremote::PluginRegistration mixCompareRegistration() {
+    jmremote::PluginRegistration reg;
+    reg.instanceId = kInstanceId;
+    reg.pluginType = "mixcompare";
+    reg.pluginName = "MixCompare";
+    reg.pluginVersion = "3.0.10";
+    reg.schemaHash = "mixcompare-3.0.10";
+    reg.format = "VST3";
+    reg.trackName = "";
+    reg.nickname = "Master Ref";
+    reg.capabilities = { "params", "meters", "commands", "identify" };
+    reg.meterLayout.levelFields = { "hostPeakL", "hostPeakR", "playlistPeakL", "playlistPeakR", "lufsM" };
+    reg.meterLayout.spectrumBins = 0;
+
+    jmremote::ParamDescriptor source;
+    source.id = "SOURCE_SELECT";
+    source.name = "Source";
+    source.kind = "enum";
+    source.defaultNorm = 0.0;
+    source.value = 0.0;
+    source.labels = { "HOST", "WAV" };
+    source.displayText = "HOST";
+    source.minReal = -1.0; // ignored: hasRealRange is false
+    source.maxReal = 99.0;
+    reg.params.push_back(source);
+
+    jmremote::ParamDescriptor gain;
+    gain.id = "HOST_GAIN";
+    gain.name = "Host Gain";
+    gain.kind = "float";
+    gain.hasRealRange = true;
+    gain.minReal = -60.0;
+    gain.maxReal = 6.0;
+    gain.defaultNorm = 60.0 / 66.0;
+    gain.value = 60.0 / 66.0;
+    gain.unit = "dB";
+    gain.displayText = "0.0 dB";
+    reg.params.push_back(gain);
+
+    jmremote::ParamDescriptor lpf;
+    lpf.id = "LPF_ENABLED";
+    lpf.name = "LPF";
+    lpf.kind = "bool";
+    lpf.defaultNorm = 0.0;
+    lpf.value = 1.0;
+    lpf.displayText = "On";
+    reg.params.push_back(lpf);
+
+    reg.initialStateJson = kMixCompareStateJson();
+    return reg;
+}
+
+} // namespace
+
+namespace {
+
+const std::string kLocalSecret = "3f9a1c0e7b2d4f6a8c1e3b5d7f9a2c4e6b8d0f1a3c5e7b9d2f4a6c8e0b1d3f5a";
+
+/// Encodes every plugin -> hub fixture and returns the fixture file names that were covered.
+std::set<std::string> checkAllPluginToHubEncoders() {
+    std::set<std::string> covered;
+    auto fixture = [&](const std::string& name) {
+        covered.insert(name);
+        return "fixtures/valid/plugin-to-hub/" + name;
+    };
+
+    {
+        const auto encoded = encodePluginRegister(mixCompareRegistration(), kLocalSecret);
+        CHECK(encoded.has_value());
+        if (encoded) expectSameJson(fixture("plugin.register.mixcompare.json"), *encoded);
+    }
+    {
+        const auto encoded = encodeParamUpdates(
+            kInstanceId, { { "HOST_GAIN", 0.85, "-3.9 dB" }, { "LPF_ENABLED", 0.0, "Off" } }, "");
+        CHECK_EQ(encoded.size(), 1u);
+        if (encoded.size() == 1) {
+            expectSameJson(fixture("param.update.daw.json"), encoded[0]);
+            CHECK(encoded[0].find("originClientId") == std::string::npos); // omitted, never null
+        }
+    }
+    {
+        const auto encoded = encodeParamUpdates(kInstanceId, { { "HOST_GAIN", 0.5, "-27.0 dB" } }, "client-1");
+        CHECK_EQ(encoded.size(), 1u);
+        if (encoded.size() == 1) expectSameJson(fixture("param.update.remote-origin.json"), encoded[0]);
+    }
+    {
+        const auto encoded = encodeStateUpdate(kInstanceId, kMixCompareStateJson());
+        CHECK(encoded.has_value());
+        if (encoded) expectSameJson(fixture("state.update.mixcompare.json"), *encoded);
+    }
+    {
+        const auto encoded = encodeCommandResult("cmd-3", true, R"({"selected":true})", "");
+        CHECK(encoded.has_value());
+        if (encoded) expectSameJson(fixture("command.result.ok.json"), *encoded);
+    }
+    {
+        const auto encoded = encodeCommandResult("cmd-4", false, "{}", "INVALID_PAYLOAD");
+        CHECK(encoded.has_value());
+        if (encoded) expectSameJson(fixture("command.result.error.json"), *encoded);
+    }
+    expectSameJson(fixture("sys.ping.json"), encodeSysPing());
+    return covered;
+}
+
+std::vector<uint8_t> hexToBytes(const std::string& hex) {
+    std::vector<uint8_t> out;
+    for (size_t i = 0; i + 1 < hex.size(); i += 2) {
+        out.push_back(static_cast<uint8_t>(std::stoul(hex.substr(i, 2), nullptr, 16)));
+    }
+    return out;
+}
+
+} // namespace
+
+// ---- hub -> plugin ----------------------------------------------------------------------------
+
+TEST_CASE(hub_to_plugin_valid_fixtures_decode) {
+    const auto files = listFixtures("fixtures/valid/hub-to-plugin");
+    REQUIRE(!files.empty());
+    auto expectations = hubToPluginExpectations();
+    std::set<std::string> seen;
+    for (const auto& file : files) {
+        const std::string name = file.filename().u8string();
+        seen.insert(name);
+        HubDecodeStatus status = HubDecodeStatus::Invalid;
+        const auto msg = decodeHubMessage(readFile(file), &status);
+        CHECK_MSG(msg.has_value() && status == HubDecodeStatus::Ok, "failed to decode " + name);
+        if (!msg) continue;
+        const auto it = expectations.find(name);
+        CHECK_MSG(it != expectations.end(), "no expectation for new fixture " + name + " (add one)");
+        if (it != expectations.end()) it->second(*msg);
+    }
+    for (const auto& entry : expectations) {
+        CHECK_MSG(seen.count(entry.first) == 1, "expected fixture is missing: " + entry.first);
+    }
+    testharness::note(std::to_string(files.size()) + " valid hub-to-plugin fixtures");
+}
+
+TEST_CASE(hub_to_plugin_valid_fixtures_invoke_the_right_callback) {
+    const auto files = listFixtures("fixtures/valid/hub-to-plugin");
+    REQUIRE(!files.empty());
+    const auto expectations = hubToPluginCallbackExpectations();
+    for (const auto& file : files) {
+        const std::string name = file.filename().u8string();
+        CallbackRecorder rec;
+        CHECK_MSG(rec.dispatch(readFile(file)), "dispatch rejected " + name);
+        const auto it = expectations.find(name);
+        CHECK_MSG(it != expectations.end(), "no callback expectation for new fixture " + name + " (add one)");
+        if (it == expectations.end()) continue;
+        CHECK_MSG(rec.calls == it->second, name + ": got " + std::to_string(rec.calls.size()) + " call(s)" +
+                                               (rec.calls.empty() ? std::string() : ", first: " + rec.calls[0]));
+    }
+}
+
+TEST_CASE(hub_to_plugin_invalid_fixtures_are_rejected) {
+    const auto files = listFixtures("fixtures/invalid/hub-to-plugin");
+    REQUIRE(!files.empty());
+    for (const auto& file : files) {
+        const std::string name = file.filename().u8string();
+        const std::string text = readFile(file);
+        HubDecodeStatus status = HubDecodeStatus::Ok;
+        CHECK_MSG(!decodeHubMessage(text, &status).has_value(), "accepted invalid fixture " + name);
+        CHECK_MSG(status == HubDecodeStatus::Invalid, name + " should be Invalid, not ignored as unknown");
+        CallbackRecorder rec;
+        CHECK_MSG(!rec.dispatch(text), "dispatch accepted " + name);
+        CHECK_MSG(rec.calls.empty(), "callback invoked for invalid fixture " + name + ": " +
+                                         (rec.calls.empty() ? std::string() : rec.calls[0]));
+    }
+    testharness::note(std::to_string(files.size()) + " invalid hub-to-plugin fixtures");
+}
+
+TEST_CASE(hub_decoder_tolerates_unknown_types_and_fields) {
+    HubDecodeStatus status = HubDecodeStatus::Ok;
+    CHECK(!decodeHubMessage(R"({"v":1,"type":"future.message","payload":{"x":1}})", &status).has_value());
+    CHECK(status == HubDecodeStatus::UnknownType);
+    CallbackRecorder rec;
+    CHECK(!rec.dispatch(R"({"v":1,"type":"future.message","payload":{}})"));
+    CHECK(rec.calls.empty());
+
+    // Unknown envelope and payload fields are ignored.
+    const auto msg = decodeHubMessage(
+        R"({"v":1,"type":"param.set","extra":[1,{"a":null}],"payload":{"instanceId":"i","paramId":"P",)"
+        R"("value":1,"originClientId":"c","future":"x"}})");
+    REQUIRE(msg.has_value());
+    const auto* set = std::get_if<ParamSetMessage>(&*msg);
+    REQUIRE(set != nullptr);
+    CHECK_EQ(set->value, 1.0);
+
+    // Integer-valued numbers written with a fraction are integers in JSON Schema terms.
+    const auto meter = decodeHubMessage(R"({"v":1.0,"type":"meter.control","payload":{"instanceId":"i","enabled":true,"hz":3e1}})");
+    REQUIRE(meter.has_value());
+    CHECK_EQ(std::get<MeterControlMessage>(*meter).hz, 30u);
+}
+
+TEST_CASE(hub_decoder_rejects_schema_violations) {
+    const std::string base = R"({"v":1,"type":"param.set","payload":{"instanceId":"i","paramId":"P","value":0.5,"originClientId":"c"}})";
+    CHECK(decodeHubMessage(base).has_value());
+
+    const char* const bad[] = {
+        // envelope
+        R"([])",
+        R"("param.set")",
+        R"({"type":"param.begin","payload":{"instanceId":"i","paramId":"P"}})",
+        R"({"v":"1","type":"param.begin","payload":{"instanceId":"i","paramId":"P"}})",
+        R"({"v":1.5,"type":"param.begin","payload":{"instanceId":"i","paramId":"P"}})",
+        R"({"v":1,"payload":{"instanceId":"i","paramId":"P"}})",
+        R"({"v":1,"type":7,"payload":{"instanceId":"i","paramId":"P"}})",
+        R"({"v":1,"type":"param.begin"})",
+        R"({"v":1,"type":"param.begin","payload":[]})",
+        R"({"v":1,"type":"param.begin","id":"","payload":{"instanceId":"i","paramId":"P"}})",
+        R"({"v":1,"type":"param.begin","id":7,"payload":{"instanceId":"i","paramId":"P"}})",
+        R"({"v":1,"type":"param.begin","id":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","payload":{"instanceId":"i","paramId":"P"}})",
+        R"({"v":1,"type":"param.begin","ts":-1,"payload":{"instanceId":"i","paramId":"P"}})",
+        R"({"v":1,"type":"param.begin","ts":1.5,"payload":{"instanceId":"i","paramId":"P"}})",
+        R"({"v":1,"type":"param.begin","ts":"0","payload":{"instanceId":"i","paramId":"P"}})",
+        R"({"v":1,"type":"param.begin","type":"param.end","payload":{"instanceId":"i","paramId":"P"}})",
+        // param.begin / end
+        R"({"v":1,"type":"param.begin","payload":{"instanceId":"i"}})",
+        R"({"v":1,"type":"param.end","payload":{"instanceId":"i","paramId":""}})",
+        R"({"v":1,"type":"param.end","payload":{"paramId":"P"}})",
+        // param.set
+        R"({"v":1,"type":"param.set","payload":{"instanceId":"i","paramId":"P","value":"0.5","originClientId":"c"}})",
+        R"({"v":1,"type":"param.set","payload":{"instanceId":"i","paramId":"P","value":-0.01,"originClientId":"c"}})",
+        R"({"v":1,"type":"param.set","payload":{"instanceId":"i","paramId":"P","value":1.0000001,"originClientId":"c"}})",
+        R"({"v":1,"type":"param.set","payload":{"instanceId":"i","paramId":"P","value":null,"originClientId":"c"}})",
+        R"({"v":1,"type":"param.set","payload":{"instanceId":"i","paramId":"P","value":0.5}})",
+        R"({"v":1,"type":"param.set","payload":{"instanceId":"i","paramId":"P","value":0.5,"originClientId":""}})",
+        R"({"v":1,"type":"param.set","payload":{"instanceId":"i","paramId":"P","value":0.5,"originClientId":null}})",
+        // meter.control
+        R"({"v":1,"type":"meter.control","payload":{"instanceId":"i","enabled":1,"hz":30}})",
+        R"({"v":1,"type":"meter.control","payload":{"instanceId":"i","enabled":true,"hz":0}})",
+        R"({"v":1,"type":"meter.control","payload":{"instanceId":"i","enabled":true,"hz":31}})",
+        R"({"v":1,"type":"meter.control","payload":{"instanceId":"i","enabled":true,"hz":15.5}})",
+        R"({"v":1,"type":"meter.control","payload":{"instanceId":"i","enabled":true}})",
+        // plugin.register.ack
+        R"({"v":1,"type":"plugin.register.ack","payload":{"instanceId":"i","instanceShortId":0,"hubId":"h"}})",
+        R"({"v":1,"type":"plugin.register.ack","payload":{"instanceId":"i","instanceShortId":4294967296,"hubId":"h"}})",
+        R"({"v":1,"type":"plugin.register.ack","payload":{"instanceId":"i","instanceShortId":7}})",
+        // command.invoke
+        R"({"v":1,"type":"command.invoke","payload":{"instanceId":"i","command":"ui.identify","args":{}}})",
+        R"({"v":1,"type":"command.invoke","id":"c","payload":{"instanceId":"i","command":"ui.identify"}})",
+        R"({"v":1,"type":"command.invoke","id":"c","payload":{"instanceId":"i","command":"ui.identify","args":[]}})",
+        R"({"v":1,"type":"command.invoke","id":"c","payload":{"instanceId":"i","command":"","args":{}}})",
+        R"({"v":1,"type":"command.invoke","id":"c","payload":{"command":"ui.identify","args":{}}})",
+        // sys.*
+        R"({"v":1,"type":"sys.pong","payload":null})",
+        R"({"v":1,"type":"sys.error","payload":{"message":"x"}})",
+    };
+    for (const char* text : bad) {
+        HubDecodeStatus status = HubDecodeStatus::Ok;
+        CHECK_MSG(!decodeHubMessage(text, &status).has_value(), std::string("accepted: ") + text);
+        CHECK_MSG(status == HubDecodeStatus::Invalid, std::string("not Invalid: ") + text);
+        CallbackRecorder rec;
+        rec.dispatch(text);
+        CHECK_MSG(rec.calls.empty(), std::string("callback for: ") + text);
+    }
+
+    // Boundaries that are valid.
+    CHECK(decodeHubMessage(R"({"v":1,"type":"param.set","payload":{"instanceId":"i","paramId":"P","value":0,"originClientId":"c"}})").has_value());
+    CHECK(decodeHubMessage(R"({"v":1,"type":"param.set","payload":{"instanceId":"i","paramId":"P","value":1,"originClientId":"c"}})").has_value());
+    CHECK(decodeHubMessage(R"({"v":1,"type":"plugin.register.ack","payload":{"instanceId":"i","instanceShortId":4294967295,"hubId":"h"}})").has_value());
+    CHECK(decodeHubMessage(R"({"v":1,"type":"meter.control","payload":{"instanceId":"i","enabled":false,"hz":1}})").has_value());
+    CHECK(decodeHubMessage(R"({"v":1,"type":"param.begin","id":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","ts":0,"payload":{"instanceId":"i","paramId":"P"}})").has_value());
+}
+
+// ---- plugin -> hub ----------------------------------------------------------------------------
+
+TEST_CASE(plugin_to_hub_encoders_match_fixtures) {
+    const auto covered = checkAllPluginToHubEncoders();
+    const auto files = listFixtures("fixtures/valid/plugin-to-hub");
+    REQUIRE(!files.empty());
+    for (const auto& file : files) {
+        const std::string name = file.filename().u8string();
+        CHECK_MSG(covered.count(name) == 1, "no encoder test for new fixture " + name + " (add one)");
+    }
+}
+
+TEST_CASE(plugin_to_hub_encoders_match_fixtures_under_comma_locale) {
+    std::string localeName;
+    const auto comma = testharness::findCommaDecimalLocale(&localeName);
+    if (!comma) {
+        testharness::note("SKIPPED: no locale with a ',' decimal separator is installed");
+        return;
+    }
+    testharness::note("using global locale " + localeName);
+    testharness::ScopedGlobalLocale scoped(*comma);
+    checkAllPluginToHubEncoders();
+
+    const auto update = encodeParamUpdates(kInstanceId, { { "HOST_GAIN", 0.85, "-3,9 dB" } }, "");
+    REQUIRE(update.size() == 1u);
+    CHECK(update[0].find("\"value\":0.85,") != std::string::npos);
+    CHECK(update[0].find("0,85") == std::string::npos);
+}
+
+TEST_CASE(encoders_cannot_produce_invalid_plugin_to_hub_shapes) {
+    // invalid/plugin-to-hub/param.update.empty-changes.json
+    CHECK(encodeParamUpdates(kInstanceId, {}, "").empty());
+    // invalid/plugin-to-hub/param.update.nan-literal.json
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    const double inf = std::numeric_limits<double>::infinity();
+    CHECK(encodeParamUpdates(kInstanceId, { { "HOST_GAIN", nan, "nan dB" } }, "").empty());
+    CHECK(encodeParamUpdates(kInstanceId, { { "HOST_GAIN", inf, "" }, { "X", -inf, "" } }, "").empty());
+    {
+        const auto mixed = encodeParamUpdates(kInstanceId, { { "A", nan, "" }, { "B", 0.25, "b" } }, "");
+        REQUIRE(mixed.size() == 1u);
+        const auto doc = parseJson(mixed[0]);
+        REQUIRE(doc.has_value());
+        const auto& changes = doc->find("payload")->find("changes")->items();
+        REQUIRE(changes.size() == 1u);
+        CHECK_EQ(changes[0].find("id")->asString(), std::string("B"));
+    }
+    // invalid/plugin-to-hub/param.update.out-of-range.json: values are clamped into [0, 1].
+    {
+        const auto clamped = encodeParamUpdates(kInstanceId, { { "A", 2.0, "" }, { "B", -0.5, "" } }, "");
+        REQUIRE(clamped.size() == 1u);
+        const auto doc = parseJson(clamped[0]);
+        REQUIRE(doc.has_value());
+        const auto& changes = doc->find("payload")->find("changes")->items();
+        REQUIRE(changes.size() == 2u);
+        CHECK_EQ(changes[0].find("value")->asNumber(), 1.0);
+        CHECK_EQ(changes[1].find("value")->asNumber(), 0.0);
+    }
+    // invalid/plugin-to-hub/param.update.decimal-comma.json: see the comma-locale test above.
+
+    // Every invalid/plugin-to-hub fixture must be one the hub rejects; make sure none of them
+    // is byte-identical to something our encoders produce for the matching input.
+    for (const auto& file : listFixtures("fixtures/invalid/plugin-to-hub")) {
+        const std::string text = readFile(file);
+        for (const auto& produced : encodeParamUpdates(kInstanceId, { { "HOST_GAIN", 0.85, "-3.9 dB" } }, "")) {
+            CHECK(produced != text);
+        }
+    }
+}
+
+TEST_CASE(param_update_options_and_splitting) {
+    // originClientId is omitted when empty or not a valid ClientId, never null.
+    for (const std::string& origin : { std::string(), std::string(65, 'c') }) {
+        const auto out = encodeParamUpdates(kInstanceId, { { "A", 0.5, "x" } }, origin);
+        REQUIRE(out.size() == 1u);
+        CHECK(out[0].find("originClientId") == std::string::npos);
+        CHECK(out[0].find("null") == std::string::npos);
+    }
+    // Changes with invalid ids are dropped; an invalid instanceId produces nothing.
+    CHECK(encodeParamUpdates(kInstanceId, { { "", 0.5, "" } }, "").empty());
+    CHECK(encodeParamUpdates(kInstanceId, { { std::string(65, 'p'), 0.5, "" } }, "").empty());
+    CHECK(encodeParamUpdates(kInstanceId, { { "bad\xFF", 0.5, "" } }, "").empty());
+    CHECK(encodeParamUpdates("", { { "A", 0.5, "" } }, "").empty());
+
+    // More than 512 changes are split into several schema-valid messages.
+    std::vector<jmremote::ParamChange> many;
+    for (int i = 0; i < 1000; ++i) many.push_back({ "P" + std::to_string(i), (i % 100) / 100.0, "t" });
+    const auto out = encodeParamUpdates(kInstanceId, many, "client-1");
+    REQUIRE(out.size() == 2u);
+    size_t total = 0;
+    for (const auto& text : out) {
+        const auto doc = parseJson(text);
+        REQUIRE(doc.has_value());
+        const auto& changes = doc->find("payload")->find("changes")->items();
+        CHECK(changes.size() <= kMaxParamChangesPerMessage);
+        CHECK_EQ(doc->find("payload")->find("originClientId")->asString(), std::string("client-1"));
+        total += changes.size();
+    }
+    CHECK_EQ(total, 1000u);
+
+    // displayText is sanitized and truncated to 64 code points.
+    std::string longText;
+    for (int i = 0; i < 70; ++i) longText += "\xE6\x97\xA5";
+    const auto text = encodeParamUpdates(kInstanceId, { { "A", 0.5, longText + "\xFF" } }, "");
+    REQUIRE(text.size() == 1u);
+    const auto doc = parseJson(text[0]);
+    REQUIRE(doc.has_value());
+    const auto& display = doc->find("payload")->find("changes")->items()[0].find("displayText")->asString();
+    CHECK_EQ(utf8Length(display), 64u);
+    CHECK_EQ(display, longText.substr(0, 64 * 3));
+}
+
+TEST_CASE(register_sanitizes_caller_data) {
+    // Required identity fields.
+    {
+        auto reg = mixCompareRegistration();
+        reg.pluginType = "MixCompare"; // pattern ^[a-z0-9][a-z0-9-]*$
+        CHECK(!encodePluginRegister(reg, kLocalSecret).has_value());
+        reg.pluginType = "-mix";
+        CHECK(!encodePluginRegister(reg, kLocalSecret).has_value());
+        reg.pluginType = "mix-compare2";
+        CHECK(encodePluginRegister(reg, kLocalSecret).has_value());
+        reg.instanceId.clear();
+        CHECK(!encodePluginRegister(reg, kLocalSecret).has_value());
+    }
+    CHECK(!encodePluginRegister(mixCompareRegistration(), "not-a-token").has_value());
+    CHECK(!encodePluginRegister(mixCompareRegistration(), std::string(64, 'A')).has_value());
+
+    auto encodeAndParse = [](const jmremote::PluginRegistration& reg) -> JsonValue {
+        const auto text = encodePluginRegister(reg, kLocalSecret);
+        if (!text) return JsonValue();
+        auto doc = parseJson(*text); // must also satisfy the default size / depth limits
+        return doc ? *doc : JsonValue();
+    };
+
+    // initialState must be a JSON object; anything else becomes {}.
+    for (const std::string& bad : { std::string(), std::string("not json"), std::string("[1,2]"),
+                                   std::string("{\"a\":NaN}"), std::string("{\"a\":1,\"a\":2}"),
+                                   std::string("{\"a\":1} trailing"), std::string("\"str\"") }) {
+        auto reg = mixCompareRegistration();
+        reg.initialStateJson = bad;
+        const JsonValue doc = encodeAndParse(reg);
+        REQUIRE(doc.isObject());
+        const JsonValue* state = doc.find("payload")->find("initialState");
+        REQUIRE(state != nullptr);
+        CHECK_MSG(state->isObject() && state->members().empty(), "initialState fallback for: " + bad);
+    }
+
+    // initialState is embedded two levels deep, so it may nest at most 30 levels itself.
+    auto nested = [](int depth) {
+        std::string s;
+        for (int i = 0; i < depth; ++i) s += "{\"a\":";
+        s += "1";
+        for (int i = 0; i < depth; ++i) s += "}";
+        return s;
+    };
+    {
+        auto reg = mixCompareRegistration();
+        reg.initialStateJson = nested(30);
+        const JsonValue doc = encodeAndParse(reg);
+        REQUIRE(doc.isObject());
+        CHECK(!doc.find("payload")->find("initialState")->members().empty());
+        reg.initialStateJson = nested(31);
+        const JsonValue doc2 = encodeAndParse(reg);
+        REQUIRE(doc2.isObject());
+        CHECK(doc2.find("payload")->find("initialState")->members().empty());
+    }
+
+    // Params: invalid ids / kinds are dropped, ranges and numbers sanitized, optional fields omitted.
+    {
+        auto reg = mixCompareRegistration();
+        reg.params.clear();
+        jmremote::ParamDescriptor p;
+        p.id = "OK";
+        p.name = std::string(200, 'n');
+        p.kind = "float";
+        p.hasRealRange = true;
+        p.minReal = std::numeric_limits<double>::quiet_NaN();
+        p.maxReal = 1.0;
+        p.defaultNorm = std::numeric_limits<double>::infinity();
+        p.value = 1.5;
+        p.unit = "";
+        p.displayText = "\xFF";
+        reg.params.push_back(p);
+        jmremote::ParamDescriptor badKind = p;
+        badKind.id = "BAD_KIND";
+        badKind.kind = "int";
+        reg.params.push_back(badKind);
+        jmremote::ParamDescriptor badId = p;
+        badId.id = "";
+        reg.params.push_back(badId);
+        reg.capabilities.assign(40, "c");
+        reg.meterLayout.levelFields = { "L", "", std::string(40, 'f') };
+        reg.meterLayout.spectrumBins = 1000;
+
+        const JsonValue doc = encodeAndParse(reg);
+        REQUIRE(doc.isObject());
+        const JsonValue& payload = *doc.find("payload");
+        const auto& params = payload.find("params")->items();
+        REQUIRE(params.size() == 1u);
+        const JsonValue& d = params[0];
+        CHECK_EQ(d.find("id")->asString(), std::string("OK"));
+        CHECK_EQ(d.find("name")->asString().size(), 128u);
+        CHECK(d.find("minReal") == nullptr);
+        CHECK(d.find("maxReal") == nullptr);
+        CHECK(d.find("unit") == nullptr);
+        CHECK(d.find("labels") == nullptr);
+        CHECK_EQ(d.find("defaultNorm")->asNumber(), 0.0);
+        CHECK_EQ(d.find("value")->asNumber(), 1.0);
+        CHECK_EQ(d.find("displayText")->asString(), std::string("\xEF\xBF\xBD"));
+        CHECK_EQ(payload.find("capabilities")->items().size(), 32u);
+        const auto& fields = payload.find("meterLayout")->find("levelFields")->items();
+        REQUIRE(fields.size() == 3u);
+        CHECK_EQ(fields[0].asString(), std::string("L"));
+        CHECK_EQ(fields[1].asString(), std::string("#1"));
+        CHECK_EQ(fields[2].asString().size(), 32u);
+        CHECK_EQ(payload.find("meterLayout")->find("spectrumBins")->asNumber(), 256.0);
+    }
+}
+
+TEST_CASE(state_update_and_command_result_validate_raw_json) {
+    // state.update is only produced for a JSON object patch.
+    for (const std::string& bad : { std::string(), std::string("null"), std::string("[]"), std::string("{"),
+                                   std::string("{\"a\":0,5}"), std::string("{\"a\":Infinity}") }) {
+        CHECK_MSG(!encodeStateUpdate(kInstanceId, bad).has_value(), "state.update for: " + bad);
+    }
+    CHECK(encodeStateUpdate(kInstanceId, "{}").has_value());
+    CHECK(encodeStateUpdate(kInstanceId, " {\"activeTrackId\":\"t\"} ").has_value());
+    CHECK(!encodeStateUpdate("", "{}").has_value());
+
+    // command.result: data falls back to {}, unknown error codes become INVALID_PAYLOAD.
+    {
+        const auto text = encodeCommandResult("cmd-9", true, "not json", "");
+        REQUIRE(text.has_value());
+        const auto doc = parseJson(*text);
+        REQUIRE(doc.has_value());
+        CHECK(doc->find("payload")->find("data")->isObject());
+        CHECK(doc->find("payload")->find("error") == nullptr);
+    }
+    {
+        const auto text = encodeCommandResult("cmd-9", false, "", "Something went wrong");
+        REQUIRE(text.has_value());
+        const auto doc = parseJson(*text);
+        REQUIRE(doc.has_value());
+        CHECK_EQ(doc->find("payload")->find("error")->asString(), std::string("INVALID_PAYLOAD"));
+        CHECK(doc->find("payload")->find("data")->members().empty());
+    }
+    {
+        const auto text = encodeCommandResult("cmd-9", false, "{}", "COMMAND_FORBIDDEN");
+        REQUIRE(text.has_value());
+        CHECK(text->find("\"error\":\"COMMAND_FORBIDDEN\"") != std::string::npos);
+    }
+    CHECK(!encodeCommandResult("", true, "{}", "").has_value());
+    CHECK(!encodeCommandResult(std::string(65, 'x'), true, "{}", "").has_value());
+}
+
+// ---- binary meter frames ----------------------------------------------------------------------
+
+TEST_CASE(level_meter_frames_match_binary_fixtures) {
+    const auto files = listFixtures("fixtures/binary/valid");
+    REQUIRE(!files.empty());
+    std::set<std::string> checked;
+    for (const auto& file : files) {
+        const std::string name = file.filename().u8string();
+        const JsonValue fixture = parseFixtureJson(file);
+        const JsonValue* expect = fixture.find("expect");
+        const JsonValue* hex = fixture.find("hex");
+        REQUIRE_MSG(expect != nullptr && hex != nullptr && hex->isString(), name);
+        if (expect->find("frameType")->asNumber() != 1.0) continue; // only level frames are produced by the plugin
+
+        std::vector<float> levels;
+        for (const auto& v : expect->find("levels")->items()) levels.push_back(static_cast<float>(v.asNumber()));
+        const auto shortId = static_cast<uint32_t>(expect->find("instanceShortId")->asNumber());
+        const auto seq = static_cast<uint32_t>(expect->find("seq")->asNumber());
+        const auto frame = jmremote::encodeLevelMeterFrame(shortId, seq, levels.data(), levels.size());
+        const auto expected = hexToBytes(hex->asString());
+        CHECK_MSG(frame == expected, "frame bytes differ for " + name);
+        CHECK_EQ(frame.size(), 16u + static_cast<size_t>(expect->find("payloadBytes")->asNumber()));
+        checked.insert(name);
+    }
+    CHECK(checked.count("level-5ch.json") == 1);
+    CHECK(checked.count("level-seq-max.json") == 1);
+}
+
+// ---- hub.json discovery -----------------------------------------------------------------------
+
+namespace {
+
+struct ScopedEnv {
+    std::string name;
+    bool hadValue = false;
+    std::string oldValue;
+
+    ScopedEnv(std::string n, const std::string& value) : name(std::move(n)) {
+        if (const char* old = std::getenv(name.c_str())) {
+            hadValue = true;
+            oldValue = old;
+        }
+        set(value.c_str());
+    }
+    ~ScopedEnv() { set(hadValue ? oldValue.c_str() : nullptr); }
+
+    void set(const char* value) {
+#ifdef _WIN32
+        _putenv_s(name.c_str(), value != nullptr ? value : "");
+#else
+        if (value != nullptr) setenv(name.c_str(), value, 1);
+        else unsetenv(name.c_str());
+#endif
+    }
+};
+
+} // namespace
+
+TEST_CASE(discover_local_hub_parses_hub_json) {
+    const fs::path root = fs::temp_directory_path() / "jmremote-client-tests";
+#ifdef _WIN32
+    const char* envName = "LOCALAPPDATA";
+    const fs::path hubDir = root / "JmRemote";
+#elif defined(__APPLE__)
+    const char* envName = "HOME";
+    const fs::path hubDir = root / "Library" / "Application Support" / "JmRemote";
+#else
+    const char* envName = "XDG_RUNTIME_DIR";
+    const fs::path hubDir = root / "jmremote";
+#endif
+    std::error_code ec;
+    fs::create_directories(hubDir, ec);
+    REQUIRE(!ec);
+    ScopedEnv env(envName, root.string());
+
+    auto writeHubJson = [&](const std::string& content) {
+        std::ofstream out(hubDir / "hub.json", std::ios::binary | std::ios::trunc);
+        out << content;
+    };
+    const std::string secret = std::string(64, 'a');
+
+    {
+        writeHubJson(R"({"pid":123,"loopbackPort":18765,"localSecret":")" + secret +
+                     R"(","lanUrl":"http://192.168.1.10:8765"})");
+        jmremote::HubDiscoveryInfo info;
+        CHECK(jmremote::discoverLocalHub(info));
+        CHECK_EQ(info.loopbackPort, static_cast<uint16_t>(18765));
+        CHECK_EQ(info.localSecret, secret);
+        CHECK_EQ(info.lanUrl, std::string("http://192.168.1.10:8765"));
+    }
+    {
+        // Key order does not matter, a BOM is tolerated, lanUrl is optional.
+        writeHubJson("\xEF\xBB\xBF" R"({"localSecret":")" + secret + R"(","loopbackPort":18770})");
+        jmremote::HubDiscoveryInfo info;
+        CHECK(jmremote::discoverLocalHub(info));
+        CHECK_EQ(info.loopbackPort, static_cast<uint16_t>(18770));
+        CHECK(info.lanUrl.empty());
+    }
+    for (const std::string& bad : {
+             std::string(R"({"loopbackPort":0,"localSecret":"s"})"),
+             std::string(R"({"loopbackPort":65536,"localSecret":"s"})"),
+             std::string(R"({"loopbackPort":18765.5,"localSecret":"s"})"),
+             std::string(R"({"loopbackPort":"18765","localSecret":"s"})"),
+             std::string(R"({"loopbackPort":18765,"localSecret":""})"),
+             std::string(R"({"loopbackPort":18765})"),
+             std::string(R"({"loopbackPort":18765,"localSecret":"s")"),
+             std::string(R"({"note":"\"loopbackPort\":1","localSecret":"s"})"),
+         }) {
+        writeHubJson(bad);
+        jmremote::HubDiscoveryInfo info;
+        CHECK_MSG(!jmremote::discoverLocalHub(info), "accepted hub.json: " + bad);
+    }
+    fs::remove_all(root, ec);
+}
+
+int main() { return testharness::runAll(); }
