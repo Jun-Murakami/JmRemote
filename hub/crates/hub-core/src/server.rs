@@ -5,7 +5,9 @@ use crate::protocol::{
     MAX_CLIENT_JSON_BYTES, MAX_CLIENT_JSON_DEPTH, MAX_PLUGIN_JSON_BYTES,
 };
 use crate::security::{verify_client_origin, verify_exact_host};
-use crate::state::{build_instances_list_text, HubState, OutboundMsg, MAX_CLIENT_QUEUE};
+use crate::state::{
+    build_instances_list_text, HubState, OutboundMsg, UnauthSlot, MAX_CLIENT_QUEUE,
+};
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::extract::{ConnectInfo, Path, State};
 use axum::http::{header, HeaderMap, HeaderValue, StatusCode, Uri};
@@ -18,6 +20,20 @@ use serde_json::json;
 use std::net::SocketAddr;
 use std::time::Duration;
 use tokio::sync::mpsc;
+use tokio::task::JoinHandle;
+
+/// Ends a connection: lets the writer send what is still queued (e.g. a final `sys.error`),
+/// then the socket closes. The hub's state no longer holds a sender for this connection at this
+/// point, so dropping ours ends the writer once the queue is empty.
+async fn finish_writer(out_tx: mpsc::Sender<OutboundMsg>, mut writer: JoinHandle<()>) {
+    drop(out_tx);
+    if tokio::time::timeout(Duration::from_millis(500), &mut writer)
+        .await
+        .is_err()
+    {
+        writer.abort();
+    }
+}
 
 /// Queues a text frame without waiting (frames are dropped if the peer's queue is full).
 fn queue_text(tx: &mpsc::Sender<OutboundMsg>, text: String) {
@@ -46,7 +62,72 @@ pub fn build_loopback_router(state: HubState) -> Router {
         .route("/admin/reject/{id}", post(admin_reject_handler))
         .route("/admin/revoke/{id}", post(admin_revoke_handler))
         .route("/admin/revoke-all", post(admin_revoke_all_handler))
+        .layer(axum::middleware::map_response(loopback_security_headers))
         .with_state(state)
+}
+
+/// Responses on the loopback listener (the CLI management page and its API) are never framed
+/// (clickjacking on the approve button) or cached (they carry the pair token).
+async fn loopback_security_headers(mut res: Response) -> Response {
+    let h = res.headers_mut();
+    h.insert(header::X_FRAME_OPTIONS, HeaderValue::from_static("DENY"));
+    h.insert(
+        header::CONTENT_SECURITY_POLICY,
+        HeaderValue::from_static("frame-ancestors 'none'"),
+    );
+    h.insert(
+        header::X_CONTENT_TYPE_OPTIONS,
+        HeaderValue::from_static("nosniff"),
+    );
+    h.insert(
+        header::REFERRER_POLICY,
+        HeaderValue::from_static("no-referrer"),
+    );
+    h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    res
+}
+
+/// Guards the loopback management page and API (used with the CLI):
+/// - loopback peers only;
+/// - `Host` must be `127.0.0.1:<port>` or `localhost:<port>`. A hostile site that resolves its
+///   own name to 127.0.0.1 (DNS rebinding) sends its own name as Host and is refused;
+/// - browsers must not reach it from another site: `Sec-Fetch-Site` (when sent) must be
+///   `same-origin` or `none`, and requests that change something must carry no `Origin` or this
+///   page's own origin (CSRF on approve / revoke / rotate).
+async fn admin_guard(
+    state: &HubState,
+    headers: &HeaderMap,
+    addr: SocketAddr,
+    mutating: bool,
+) -> Result<(), Response> {
+    let forbidden = || StatusCode::FORBIDDEN.into_response();
+    if !addr.ip().is_loopback() {
+        return Err(forbidden());
+    }
+    let port = state.inner.read().await.loopback_port;
+    let host = headers
+        .get(header::HOST)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("");
+    let allowed_hosts = [format!("127.0.0.1:{port}"), format!("localhost:{port}")];
+    let Some(host) = allowed_hosts.iter().find(|h| host.eq_ignore_ascii_case(h)) else {
+        return Err(forbidden());
+    };
+    if let Some(site) = headers.get("sec-fetch-site") {
+        let site = site.to_str().unwrap_or("");
+        if site != "same-origin" && site != "none" {
+            return Err(forbidden());
+        }
+    }
+    if mutating {
+        if let Some(origin) = headers.get(header::ORIGIN) {
+            let origin = origin.to_str().unwrap_or("");
+            if !origin.eq_ignore_ascii_case(&format!("http://{host}")) {
+                return Err(forbidden());
+            }
+        }
+    }
+    Ok(())
 }
 
 pub fn build_lan_router(state: HubState) -> Router {
@@ -90,8 +171,9 @@ async fn handle_plugin_socket(socket: WebSocket, state: HubState) {
         }
     });
 
-    // Require plugin.register within 5 seconds
-    let first = tokio::time::timeout(Duration::from_secs(5), ws_rx.next()).await;
+    let timings = state.timings().await;
+    // Require plugin.register within the first-message timeout (docs: 5 s)
+    let first = tokio::time::timeout(timings.first_message_timeout, ws_rx.next()).await;
     let Ok(Some(Ok(Message::Text(first_text)))) = first else {
         writer.abort();
         return;
@@ -135,7 +217,7 @@ async fn handle_plugin_socket(socket: WebSocket, state: HubState) {
     loop {
         let msg = tokio::select! {
             _ = stop.wait_for(|stopping| *stopping) => break,
-            next = tokio::time::timeout(Duration::from_secs(15), ws_rx.next()) => match next {
+            next = tokio::time::timeout(timings.idle_timeout, ws_rx.next()) => match next {
                 Ok(Some(Ok(msg))) => msg,
                 _ => break,
             },
@@ -179,7 +261,7 @@ async fn handle_plugin_socket(socket: WebSocket, state: HubState) {
     }
 
     state.unregister_plugin(&instance_id).await;
-    writer.abort();
+    finish_writer(out_tx, writer).await;
 }
 
 async fn client_ws_handler(
@@ -210,15 +292,22 @@ async fn client_ws_handler(
     if state.is_ip_blocked(addr.ip()).await {
         return StatusCode::TOO_MANY_REQUESTS.into_response();
     }
-    if !state.acquire_unauth_slot(addr.ip()).await {
+    let Some(slot) = state.acquire_unauth_slot(addr.ip()).await else {
         return StatusCode::TOO_MANY_REQUESTS.into_response();
-    }
+    };
 
+    // If the upgrade never completes, the callback (and the slot inside it) is dropped, which
+    // releases the slot.
     ws.max_message_size(MAX_CLIENT_JSON_BYTES)
-        .on_upgrade(move |socket| handle_client_socket(socket, state, addr.ip()))
+        .on_upgrade(move |socket| handle_client_socket(socket, state, addr.ip(), slot))
 }
 
-async fn handle_client_socket(socket: WebSocket, state: HubState, peer_ip: std::net::IpAddr) {
+async fn handle_client_socket(
+    socket: WebSocket,
+    state: HubState,
+    peer_ip: std::net::IpAddr,
+    slot: UnauthSlot,
+) {
     let (mut ws_tx, mut ws_rx) = socket.split();
     let (out_tx, mut out_rx) = mpsc::channel::<OutboundMsg>(MAX_CLIENT_QUEUE);
 
@@ -230,12 +319,13 @@ async fn handle_client_socket(socket: WebSocket, state: HubState, peer_ip: std::
         }
     });
 
-    // Must authenticate within 5 seconds
-    let auth_res = tokio::time::timeout(Duration::from_secs(5), ws_rx.next()).await;
+    let timings = state.timings().await;
+    // Must authenticate within the first-message timeout (docs: 5 s)
+    let auth_res = tokio::time::timeout(timings.first_message_timeout, ws_rx.next()).await;
     let first_text = match auth_res {
         Ok(Some(Ok(Message::Text(t)))) => t,
         _ => {
-            state.release_unauth_slot(peer_ip).await;
+            slot.release().await;
             writer.abort();
             return;
         }
@@ -248,7 +338,7 @@ async fn handle_client_socket(socket: WebSocket, state: HubState, peer_ip: std::
         }) => hello,
         _ => {
             state.record_auth_failure(peer_ip).await;
-            state.release_unauth_slot(peer_ip).await;
+            slot.release().await;
             writer.abort();
             return;
         }
@@ -265,7 +355,7 @@ async fn handle_client_socket(socket: WebSocket, state: HubState, peer_ip: std::
                 Ok((_req_id, approval_code, decision_rx)) => {
                     let pending = HubToClient::AuthPending(AuthPendingPayload { approval_code });
                     let _ = out_tx.send(OutboundMsg::Text(encode(&pending, None))).await;
-                    match tokio::time::timeout(Duration::from_secs(60), decision_rx).await {
+                    match tokio::time::timeout(timings.approval_timeout, decision_rx).await {
                         Ok(Ok(true)) => Ok(state
                             .finalize_pairing(&hello.device_name, peer_ip, out_tx.clone())
                             .await),
@@ -278,7 +368,7 @@ async fn handle_client_socket(socket: WebSocket, state: HubState, peer_ip: std::
             Err(ErrorCode::AuthRequired)
         };
 
-    state.release_unauth_slot(peer_ip).await;
+    slot.release().await;
 
     let (client_id, session_token, hub_id) = match auth_outcome {
         Ok(ok) => ok,
@@ -316,7 +406,7 @@ async fn handle_client_socket(socket: WebSocket, state: HubState, peer_ip: std::
     loop {
         let msg = tokio::select! {
             _ = stop.wait_for(|stopping| *stopping) => break,
-            next = tokio::time::timeout(Duration::from_secs(15), ws_rx.next()) => match next {
+            next = tokio::time::timeout(timings.idle_timeout, ws_rx.next()) => match next {
                 Ok(Some(Ok(msg))) => msg,
                 _ => break,
             },
@@ -422,7 +512,7 @@ async fn handle_client_socket(socket: WebSocket, state: HubState, peer_ip: std::
     }
 
     state.on_client_disconnected(&client_id).await;
-    writer.abort();
+    finish_writer(out_tx, writer).await;
 }
 
 async fn static_asset_handler(
@@ -454,12 +544,16 @@ async fn static_asset_handler(
     } else {
         raw_path
     };
-    let file = WebAssets::get(asset_path).or_else(|| WebAssets::get("index.html"));
+    // Unknown paths fall back to the app shell (index.html), served as HTML.
+    let (served_path, file) = match WebAssets::get(asset_path) {
+        Some(f) => (asset_path, Some(f)),
+        None => ("index.html", WebAssets::get("index.html")),
+    };
 
     let Some(content) = file else {
         return StatusCode::NOT_FOUND.into_response();
     };
-    let mime = mime_guess::from_path(asset_path).first_or_octet_stream();
+    let mime = mime_guess::from_path(served_path).first_or_octet_stream();
     let csp = format!(
         "default-src 'self'; connect-src 'self' ws://{}:{}; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'",
         lan_ip, lan_port
@@ -491,20 +585,22 @@ async fn static_asset_handler(
 
 async fn admin_status_handler(
     State(state): State<HubState>,
+    headers: HeaderMap,
     ConnectInfo(addr): ConnectInfo<SocketAddr>,
 ) -> Response {
-    if !addr.ip().is_loopback() {
-        return StatusCode::FORBIDDEN.into_response();
+    if let Err(denied) = admin_guard(&state, &headers, addr, false).await {
+        return denied;
     }
     Json(crate::admin::admin_status(&state).await).into_response()
 }
 
 async fn admin_rotate_qr_handler(
     State(state): State<HubState>,
+    headers: HeaderMap,
     ConnectInfo(addr): ConnectInfo<SocketAddr>,
 ) -> Response {
-    if !addr.ip().is_loopback() {
-        return StatusCode::FORBIDDEN.into_response();
+    if let Err(denied) = admin_guard(&state, &headers, addr, true).await {
+        return denied;
     }
     let url = state.rotate_pair_token().await;
     Json(json!({ "qrUrl": url })).into_response()
@@ -512,11 +608,12 @@ async fn admin_rotate_qr_handler(
 
 async fn admin_approve_handler(
     State(state): State<HubState>,
+    headers: HeaderMap,
     ConnectInfo(addr): ConnectInfo<SocketAddr>,
     Path(id): Path<String>,
 ) -> Response {
-    if !addr.ip().is_loopback() {
-        return StatusCode::FORBIDDEN.into_response();
+    if let Err(denied) = admin_guard(&state, &headers, addr, true).await {
+        return denied;
     }
     let ok = state.decide_approval(&id, true).await;
     Json(json!({ "ok": ok })).into_response()
@@ -524,11 +621,12 @@ async fn admin_approve_handler(
 
 async fn admin_reject_handler(
     State(state): State<HubState>,
+    headers: HeaderMap,
     ConnectInfo(addr): ConnectInfo<SocketAddr>,
     Path(id): Path<String>,
 ) -> Response {
-    if !addr.ip().is_loopback() {
-        return StatusCode::FORBIDDEN.into_response();
+    if let Err(denied) = admin_guard(&state, &headers, addr, true).await {
+        return denied;
     }
     let ok = state.decide_approval(&id, false).await;
     Json(json!({ "ok": ok })).into_response()
@@ -536,11 +634,12 @@ async fn admin_reject_handler(
 
 async fn admin_revoke_handler(
     State(state): State<HubState>,
+    headers: HeaderMap,
     ConnectInfo(addr): ConnectInfo<SocketAddr>,
     Path(id): Path<String>,
 ) -> Response {
-    if !addr.ip().is_loopback() {
-        return StatusCode::FORBIDDEN.into_response();
+    if let Err(denied) = admin_guard(&state, &headers, addr, true).await {
+        return denied;
     }
     let ok = state.revoke_client(&id).await;
     Json(json!({ "ok": ok })).into_response()
@@ -548,18 +647,23 @@ async fn admin_revoke_handler(
 
 async fn admin_revoke_all_handler(
     State(state): State<HubState>,
+    headers: HeaderMap,
     ConnectInfo(addr): ConnectInfo<SocketAddr>,
 ) -> Response {
-    if !addr.ip().is_loopback() {
-        return StatusCode::FORBIDDEN.into_response();
+    if let Err(denied) = admin_guard(&state, &headers, addr, true).await {
+        return denied;
     }
     state.revoke_all_clients().await;
     Json(json!({ "ok": true })).into_response()
 }
 
-async fn admin_page_handler(ConnectInfo(addr): ConnectInfo<SocketAddr>) -> Response {
-    if !addr.ip().is_loopback() {
-        return StatusCode::FORBIDDEN.into_response();
+async fn admin_page_handler(
+    State(state): State<HubState>,
+    headers: HeaderMap,
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
+) -> Response {
+    if let Err(denied) = admin_guard(&state, &headers, addr, false).await {
+        return denied;
     }
     Html(ADMIN_HTML).into_response()
 }

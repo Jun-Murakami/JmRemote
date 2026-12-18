@@ -57,8 +57,7 @@ pub async fn admin_status(state: &HubState) -> AdminStatus {
             g.hub_id.clone(),
             g.lan_iface.clone(),
             format!("http://{}:{}", g.lan_iface.ip, g.lan_port),
-            g.pair_token.consumed
-                || g.pair_token.created_at.elapsed() > crate::state::PAIR_TOKEN_TTL,
+            g.pair_token.consumed || g.pair_token.created_at.elapsed() > g.timings.pair_token_ttl,
             instances,
         )
     };

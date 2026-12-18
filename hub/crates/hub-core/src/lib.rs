@@ -10,6 +10,7 @@ use crate::security::{
 };
 use crate::server::{build_lan_router, build_loopback_router};
 use crate::state::HubState;
+pub use crate::state::HubTimings;
 use std::net::{Ipv4Addr, SocketAddr};
 use std::time::Duration;
 use tokio::net::TcpListener;
@@ -27,6 +28,8 @@ pub struct HubConfig {
     /// Persistent hub id (see [`security::load_or_create_hub_id`]). `None` = a random id for
     /// this run only (tests).
     pub hub_id: Option<String>,
+    /// Timeouts and lifetimes; the default is the documented values.
+    pub timings: HubTimings,
 }
 
 impl Default for HubConfig {
@@ -38,6 +41,7 @@ impl Default for HubConfig {
             write_lock_file: true,
             auto_approve_for_tests: false,
             hub_id: None,
+            timings: HubTimings::default(),
         }
     }
 }
@@ -110,6 +114,18 @@ pub async fn start_hub(cfg: HubConfig) -> std::io::Result<HubHandle> {
             }),
     };
 
+    // Never listen on all interfaces or on a public address (docs/03 §2): only one private
+    // IPv4 interface (or loopback, for tests).
+    let ip = lan_iface.ip;
+    if !(security::is_rfc1918(ip) || ip.is_loopback()) {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            format!(
+                "refusing to listen on {ip}: only a private (RFC 1918) IPv4 address is allowed"
+            ),
+        ));
+    }
+
     let (loopback_listener, loopback_port) =
         bind_in_range(Ipv4Addr::LOCALHOST, cfg.loopback_port_range).await?;
     let (lan_listener, lan_port) = bind_in_range(lan_iface.ip, cfg.lan_port_range).await?;
@@ -120,6 +136,7 @@ pub async fn start_hub(cfg: HubConfig) -> std::io::Result<HubHandle> {
         loopback_port,
         cfg.auto_approve_for_tests,
         cfg.hub_id,
+        cfg.timings,
     );
 
     let qr_url = state.current_qr_url().await;
@@ -145,7 +162,7 @@ pub async fn start_hub(cfg: HubConfig) -> std::io::Result<HubHandle> {
 
     let sweeper_state = state.clone();
     let sweeper = tokio::spawn(async move {
-        let mut interval = tokio::time::interval(Duration::from_secs(2));
+        let mut interval = tokio::time::interval(cfg.timings.sweep_interval);
         loop {
             interval.tick().await;
             sweeper_state.sweep_timeouts().await;
@@ -200,6 +217,7 @@ mod tests {
             write_lock_file: false,
             auto_approve_for_tests: true,
             hub_id: None,
+            timings: Default::default(),
         };
         let hub = start_hub(cfg).await.expect("start hub");
         let local_secret = hub.state.inner.read().await.local_secret.clone();

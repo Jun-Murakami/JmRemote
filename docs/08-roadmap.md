@@ -14,7 +14,7 @@ PoV（[07](07-pov-report.md)）を受けて本開発へ移行する。メンテ�
 | Phase | 内容 | 主な作業場所 | 状態 |
 | :--- | :--- | :--- | :--- |
 | 0 | PoV の保全 | JmRemote / MixCompare | 完了 |
-| 1 | 土台：プロトコル単一ソース・ハブの Tauri 化・ハブ統合テスト・CI | JmRemote | 1-A・1-B 完了（署名パイプライン除く）・1-D 定義のみ |
+| 1 | 土台：プロトコル単一ソース・ハブの Tauri 化・ハブ統合テスト・CI | JmRemote | 1-A・1-B（署名パイプライン除く）・1-C 完了、1-D 定義のみ |
 | 2 | MixCompare の製品化（JUCE） | MixCompare / JmRemote | 未着手 |
 | 3 | Zero シリーズ統合（ZeroEQ / ZeroComp / ZeroLimit、JUCE） | 各製品 / JmRemote | 未着手 |
 | 4 | Synth-80 / Synth81Z 統合（iPlug2） | 各製品 / JmRemote | 未着手 |
@@ -51,7 +51,10 @@ PoV（[07](07-pov-report.md)）を受けて本開発へ移行する。メンテ�
 - 配布: Windows は既存プラグインと同じ Authenticode 署名、macOS は署名＋公証。
 - CLI（`apps/hub-cli`）は開発・統合テスト用に残す。
 
-### 1-C ハブ統合テスト
+### 1-C ハブ統合テスト — 完了（2026-12-18）
+
+> 結果: ハブのテストは 60 件（うちセキュリティ・振る舞いの統合テスト 35 件を新規追加、5 回連続で全件成功）。06 の指摘とテストの対応表は [06](06-review-checklist.md) §4。タイムアウトを `HubTimings` で設定可能にし、テストでは短縮して期限切れを検査している。テストで見つかって直した問題: 管理 API に Host / Origin 検査がなかった（DNS リバインディング・CSRF）、未認証接続の枠が漏れえた、セッションの期限切れを再接続時にしか見ていなかった、拒否理由の `sys.error` が届く前に接続を切っていた、サブネット判定のループバック特例、公開アドレスでの待ち受けを拒否していなかった、存在しないパスに index.html を誤った MIME で返していた。
+
 - [06](06-review-checklist.md) の Blocker / Major 指摘を 1 件ずつテストにする: ペアリング承認、`pairToken` の 1 回限り・有効期限、`sessionToken` のローテーションと重複接続の遮断、Origin / Host の拒否、ジェスチャー参照カウント（2 台同時操作）、10 秒無更新での `param.end` 補完、レート制限、JSON サイズ・深さ上限、`/client` からのバイナリ拒否。
 
 ### 1-D CI（GitHub Actions）— 定義済み・未実行
@@ -120,6 +123,8 @@ PoV（[07](07-pov-report.md)）を受けて本開発へ移行する。メンテ�
 | C++ | 送信キューが 128 件で溢れると、テキスト（`command.result` 等）でも古いものから捨てる。メーターを優先して捨てるべき | 2-C |
 | C++ | `sys.ping` を送るが `sys.pong` 無応答のタイムアウトがない | 2-C |
 | C++ | `discoverLocalHub` が Windows で ANSI の環境変数・パス API を使う。ANSI コードページ外の文字を含むユーザープロファイルで `hub.json` を読めない | 2-C |
+| ハブ | HTTP のヘッダ読み取りタイムアウト（Slowloris 対策）を明示していない | 2-E |
+| ハブ | 重複セッションを検知しても PC の管理画面に警告を出していない（両方の接続は切る） | 2-E |
 | スキーマ | `auth.hello` の「`pairToken` か `sessionToken` のどちらか一方」がスキーマで表現されていない（ハブは検査している） | 次にスキーマを触るとき |
 | スキーマ | `instance.snapshot` の `compact` と `params` の形、`command.result` の `ok` と `error` の組み合わせが条件付きで縛られていない | 同上 |
 | Web | QR の `pairToken` を送信前に形式チェックしていない（ハブが拒否する） | 2-D |

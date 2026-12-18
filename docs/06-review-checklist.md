@@ -107,3 +107,39 @@
 - **[Major] `displayText` 仕様矛盾・150ms 抑制期間中の DAW スナップバック取りこぼし・rAF 最終値落ち**: `displayText` は常時反映し `value` のみ抑制。抑制期間中の最新更新は `pendingUpdate` に退避し期限後に適用（trailing reconciliation）。`pointerup` 時は未送信 `param.set` を同期フラッシュしてから `param.end` を送る。
 - **[Major] QA 異常系テスト追加**: 操作中インスタンス消失時の `/instance/:id` 挙動、ハブ再起動（`AUTH_INVALID`）時の無限再接続防止、複数台同時接続エッジケース、Demo Mode の完全オフライン＋30Hz モックバイナリ検証。
 - **[Minor]** `ws.binaryType = "arraybuffer"` 必須化、Canvas の DPR 上限 `2` クランプ＆非表示時 rAF 停止。
+
+---
+
+## 4. 指摘とハブのテストの対応（Phase 1-C、2026-12-18）
+
+ハブが担う指摘を、`hub/crates/hub-core/tests/` のテストに 1 対 1 で対応させた。テスト名で検索すれば該当箇所に辿れる。タイムアウトは `HubTimings` で短縮して検査している（既定値は設計値のまま）。C++ / Web 側の指摘は各実装のテスト（`protocol/` のフィクスチャ）と Phase 2 で扱う。
+
+| 指摘（レビューログ） | 守っているテスト | 備考 |
+| :--- | :--- | :--- |
+| Architect Blocker: 複数スマホの同時操作でジェスチャーが崩れる | `sec_limits::two_phones_on_one_parameter_make_one_daw_gesture` | |
+| Architect Blocker: プロトコルの必須メッセージ欠落・数値スキーマ不整合 | `protocol_fixtures::*`（Phase 1-A） | |
+| Architect Blocker: 多重起動・ロックファイル | `security::test_instance_lock_is_exclusive_and_released_on_drop`, `lifecycle::*` | Phase 1-B |
+| Architect Major: バイナリフレームのエンディアン・上限 | `protocol_fixtures::binary_fixtures` | |
+| Architect Major: `instanceShortId` を再利用しない | `sec_limits::instance_short_ids_are_never_reused` | |
+| Architect Major: 半開接続のゾンビ化 | `sec_limits::a_silent_plugin_is_dropped_and_phones_see_it_go` | |
+| Architect Major: 将来のネイティブアプリ化に備えた `hubId` / `capabilities` / QR の KV 形式 | `sec_pairing::qr_and_auth_ok_carry_what_a_future_native_app_needs` | |
+| Security Blocker: `0.0.0.0` / 公開アドレスでの待ち受け | `sec_http::hub_never_listens_on_all_interfaces_or_a_public_address`, `sec_http::the_lan_listener_is_bound_to_the_chosen_address_only`, `sec_http::phones_outside_the_lan_subnet_are_refused` | 1-C で起動時の検査を追加。サブネット判定のループバック特例を削除 |
+| Security Blocker: 平文トークンの盗聴・リプレイ | `sec_sessions::reconnecting_rotates_the_session_token`, `sec_sessions::using_a_live_session_twice_revokes_both_connections`, `sec_pairing::pair_token_works_once_even_while_the_first_request_is_pending` | |
+| Security Blocker: 共有 tmp の TOCTOU | `security::test_hub_id_is_created_once_and_reused`（同じ書き込み方式） | `hub.json` の配置はユーザー専用フォルダ（コードレビューで確認） |
+| Security Major: `sessionToken` の寿命（無操作 60 分・絶対 12 時間・個別失効） | `sec_sessions::a_disconnected_session_expires_after_the_idle_lifetime`, `sec_sessions::a_connected_session_ends_at_the_absolute_lifetime`, `sec_sessions::a_revoked_session_cannot_come_back`, `lifecycle::revoking_a_phone_tells_it_and_closes_the_connection_at_once`, `sec_sessions::session_tokens_are_256_bit_and_unique` | 1-C で修正: 期限切れを再接続時にしか見ていなかった（接続中は 12 時間を過ぎても切れず、切断済みのセッションも残っていた） |
+| Security Major: 承認疲労・`deviceName` 偽装 | `sec_pairing::pairing_waits_for_pc_approval_with_a_matching_code`, `sec_pairing::rejected_pairing_is_refused`, `sec_pairing::unanswered_pairing_is_refused_after_the_approval_timeout`, `sec_pairing::pair_token_expires_and_a_renewed_qr_works`, `sec_pairing::device_name_is_sanitized_before_the_pc_shows_it`, `sec_pairing::repeated_failures_block_the_address_for_a_while` | |
+| Security Major: `Host` / `Origin` 検証の抜け道 | `sec_http::phone_websocket_needs_the_exact_origin_and_host`, `sec_http::plugin_websocket_refuses_any_browser_and_foreign_host`, `sec_http::phone_page_is_served_only_for_the_exact_host_with_security_headers`, `sec_http::admin_api_refuses_dns_rebinding_and_cross_site_requests` | **1-C で修正: ループバックの管理 API（`/admin/*`）が Host も Origin も検査していなかった**（DNS リバインディングでペアトークンの読み取り、CSRF で全切断・QR 更新が可能だった） |
+| Security Major: Zombie Gesture DoS | `sec_limits::a_phone_may_hold_at_most_four_gestures`, `sec_limits::a_gesture_left_open_is_ended_by_the_hub` | |
+| Security Major: 入力検証（NaN・範囲外・`meterHz`・`args`・深さ・バイナリ） | `sec_limits::invalid_parameter_values_never_reach_the_plugin`, `sec_limits::meter_rate_requests_are_clamped_to_1_to_30_hz`, `sec_limits::oversized_and_binary_messages_from_a_phone_end_its_connection`, `protocol_fixtures::*_invalid_fixtures_are_rejected` | 1-C で修正: 拒否理由の `sys.error` を送る前に接続を切っていた（送信キューを流してから閉じるように） |
+| Security Minor: `/plugin` の 5 秒認証タイムアウト・`localSecret` | `sec_limits::a_plugin_needs_the_local_secret_and_must_register_in_time` | |
+| Security Minor: 未認証接続の上限（全体 8・同一 IP 2・5 秒） | `sec_limits::unauthenticated_connections_are_limited_per_address_and_never_leak`, `sec_pairing::the_first_message_must_be_a_timely_auth_hello` | 1-C で修正: アップグレードが完了しなかった接続の枠が解放されず、枯渇しえた |
+| Security Minor: HTTP セキュリティヘッダ・クリックジャッキング | `sec_http::phone_page_is_served_only_for_the_exact_host_with_security_headers`, `sec_http::admin_responses_cannot_be_framed_or_cached` | 1-C で管理 API にもヘッダを追加 |
+| QA Major: Wi-Fi 切断時に `param.begin` が開きっぱなし | `sec_limits::a_dropped_phone_releases_its_gestures_and_meters` | |
+| QA Major: インスタンス消失時の一覧更新 | `sec_limits::a_silent_plugin_is_dropped_and_phones_see_it_go`, `lifecycle::shutdown_closes_connections_and_listeners` | |
+| （追加）別インスタンスを名乗る更新 | `sec_limits::a_plugin_cannot_speak_for_another_instance` | Phase 1-A で実装した制限の回帰テスト |
+
+### まだテストで守れていないもの
+
+- **HTTP 読み取りの 5 秒タイムアウト（Slowloris 対策）**: `axum::serve` の既定に任せており、明示的なヘッダ読み取りタイムアウトはない。
+- **重複セッション検知時の PC 側への警告表示**: 両方の接続は切るが、PC の管理画面には何も出ない。
+- **IPv6 リンクローカル・`.local` ホスト名**（将来の mDNS）での `Host` / `Origin` 検証: 未対応（チェックリスト B の論点）。

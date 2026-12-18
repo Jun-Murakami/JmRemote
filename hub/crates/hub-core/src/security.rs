@@ -59,12 +59,10 @@ pub struct LanInterface {
 }
 
 impl LanInterface {
+    /// Whether `peer` is on this interface's IPv4 subnet (by netmask only; no special cases).
     pub fn same_subnet(&self, peer: IpAddr) -> bool {
         match peer {
             IpAddr::V4(v4) => {
-                if v4.is_loopback() && self.ip.is_loopback() {
-                    return true;
-                }
                 let mask = u32::from(self.netmask);
                 (u32::from(self.ip) & mask) == (u32::from(v4) & mask)
             }

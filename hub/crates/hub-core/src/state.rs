@@ -18,16 +18,84 @@ use tokio::sync::{mpsc, oneshot, watch, RwLock};
 use uuid::Uuid;
 
 pub const MAX_CLIENT_CONCURRENT_GESTURES: usize = 4;
-pub const GESTURE_IDLE_TIMEOUT: Duration = Duration::from_secs(10);
-pub const PAIR_TOKEN_TTL: Duration = Duration::from_secs(300);
-pub const APPROVAL_TIMEOUT: Duration = Duration::from_secs(60);
-pub const SESSION_IDLE_TTL: Duration = Duration::from_secs(3600);
-pub const SESSION_ABSOLUTE_TTL: Duration = Duration::from_secs(12 * 3600);
+/// Failed authentications from one IP before it is blocked for `HubTimings::auth_failure_block`.
+pub const MAX_AUTH_FAILURES: u32 = 5;
 pub const MAX_UNAUTH_CONNECTIONS: usize = 8;
 pub const MAX_UNAUTH_PER_IP: usize = 2;
 pub const MAX_PLUGIN_CONNECTIONS: usize = 64;
 pub const MAX_CLIENT_QUEUE: usize = 128;
-pub const COMMAND_RESULT_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// Timeouts and lifetimes from docs/02-protocol.md and docs/03-security.md. The defaults are the
+/// documented values; tests shorten them to exercise expiry without waiting.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct HubTimings {
+    /// First message on a socket (`auth.hello` / `plugin.register`). Docs: 5 s.
+    pub first_message_timeout: Duration,
+    /// A connection with no traffic is dropped (both sides ping every 5 s). Docs: 15 s.
+    pub idle_timeout: Duration,
+    /// Lifetime of the QR pair token. Docs: 5 min.
+    pub pair_token_ttl: Duration,
+    /// How long a pairing waits for the PC-side approval. Docs: 60 s.
+    pub approval_timeout: Duration,
+    /// A gesture with no `param.set` for this long is ended by the hub. Docs: 10 s.
+    pub gesture_idle_timeout: Duration,
+    /// A disconnected session expires after this long without activity. Docs: 60 min.
+    pub session_idle_ttl: Duration,
+    /// Any session expires this long after pairing, connected or not. Docs: 12 h.
+    pub session_absolute_ttl: Duration,
+    /// Block after `MAX_AUTH_FAILURES` failed authentications from one IP. Docs: 60 s.
+    pub auth_failure_block: Duration,
+    /// Unanswered `command.invoke` routes are forgotten after this long.
+    pub command_result_timeout: Duration,
+    /// How often the hub checks the timeouts above.
+    pub sweep_interval: Duration,
+}
+
+impl Default for HubTimings {
+    fn default() -> Self {
+        Self {
+            first_message_timeout: Duration::from_secs(5),
+            idle_timeout: Duration::from_secs(15),
+            pair_token_ttl: Duration::from_secs(300),
+            approval_timeout: Duration::from_secs(60),
+            gesture_idle_timeout: Duration::from_secs(10),
+            session_idle_ttl: Duration::from_secs(3600),
+            session_absolute_ttl: Duration::from_secs(12 * 3600),
+            auth_failure_block: Duration::from_secs(60),
+            command_result_timeout: Duration::from_secs(30),
+            sweep_interval: Duration::from_secs(2),
+        }
+    }
+}
+
+/// A reserved unauthenticated-connection slot. Released when authentication finishes
+/// ([`UnauthSlot::release`]) or, if the connection never gets that far (failed WebSocket
+/// upgrade, early close, panic), when the guard is dropped, so slots cannot leak.
+pub struct UnauthSlot {
+    state: HubState,
+    peer_ip: IpAddr,
+    held: bool,
+}
+
+impl UnauthSlot {
+    pub async fn release(mut self) {
+        self.held = false;
+        self.state.release_unauth_slot(self.peer_ip).await;
+    }
+}
+
+impl Drop for UnauthSlot {
+    fn drop(&mut self) {
+        if !self.held {
+            return;
+        }
+        let state = self.state.clone();
+        let peer_ip = self.peer_ip;
+        if let Ok(runtime) = tokio::runtime::Handle::try_current() {
+            runtime.spawn(async move { state.release_unauth_slot(peer_ip).await });
+        }
+    }
+}
 
 /// (plugin sender, instance id, param id) of a gesture whose last holder went away.
 pub type GestureEnd = (mpsc::Sender<OutboundMsg>, String, String);
@@ -150,6 +218,7 @@ pub struct IpFailureState {
 }
 
 pub struct HubInner {
+    pub timings: HubTimings,
     pub hub_id: String,
     pub local_secret: String,
     pub lan_iface: LanInterface,
@@ -193,6 +262,7 @@ impl HubState {
         loopback_port: u16,
         auto_approve_for_tests: bool,
         hub_id: Option<String>,
+        timings: HubTimings,
     ) -> Self {
         let hub_id = hub_id.unwrap_or_else(|| Uuid::new_v4().to_string());
         let local_secret = generate_token_256();
@@ -203,6 +273,7 @@ impl HubState {
         };
         Self {
             inner: Arc::new(RwLock::new(HubInner {
+                timings,
                 hub_id,
                 local_secret,
                 lan_iface,
@@ -224,6 +295,10 @@ impl HubState {
             })),
             shutdown: Arc::new(watch::channel(false).0),
         }
+    }
+
+    pub async fn timings(&self) -> HubTimings {
+        self.inner.read().await.timings
     }
 
     /// A receiver that turns `true` when the hub begins shutting down.
@@ -344,21 +419,31 @@ impl HubState {
         }
     }
 
-    pub async fn acquire_unauth_slot(&self, peer_ip: IpAddr) -> bool {
+    /// Reserves one of the unauthenticated-connection slots (docs/03: 8 in total, 2 per IP).
+    pub async fn acquire_unauth_slot(&self, peer_ip: IpAddr) -> Option<UnauthSlot> {
         let mut g = self.inner.write().await;
         if g.unauth_total >= MAX_UNAUTH_CONNECTIONS {
-            return false;
+            return None;
         }
         let entry = g.unauth_per_ip.entry(peer_ip).or_insert(0);
         if *entry >= MAX_UNAUTH_PER_IP {
-            return false;
+            return None;
         }
         *entry += 1;
         g.unauth_total += 1;
-        true
+        Some(UnauthSlot {
+            state: self.clone(),
+            peer_ip,
+            held: true,
+        })
     }
 
-    pub async fn release_unauth_slot(&self, peer_ip: IpAddr) {
+    /// Number of reserved unauthenticated slots (for tests and diagnostics).
+    pub async fn unauth_in_use(&self) -> usize {
+        self.inner.read().await.unauth_total
+    }
+
+    async fn release_unauth_slot(&self, peer_ip: IpAddr) {
         let mut g = self.inner.write().await;
         if g.unauth_total > 0 {
             g.unauth_total -= 1;
@@ -388,10 +473,11 @@ impl HubState {
 
     pub async fn record_auth_failure(&self, peer_ip: IpAddr) {
         let mut g = self.inner.write().await;
+        let block = g.timings.auth_failure_block;
         let st = g.ip_failures.entry(peer_ip).or_default();
         st.failures += 1;
-        if st.failures >= 5 {
-            st.blocked_until = Some(Instant::now() + Duration::from_secs(60));
+        if st.failures >= MAX_AUTH_FAILURES {
+            st.blocked_until = Some(Instant::now() + block);
             st.failures = 0;
         }
     }
@@ -493,8 +579,8 @@ impl HubState {
 
         let is_expired = {
             let s = &g.sessions[&client_id];
-            now.duration_since(s.last_active) > SESSION_IDLE_TTL
-                || now.duration_since(s.created_at) > SESSION_ABSOLUTE_TTL
+            now.duration_since(s.last_active) > g.timings.session_idle_ttl
+                || now.duration_since(s.created_at) > g.timings.session_absolute_ttl
         };
         if is_expired {
             g.sessions.remove(&client_id);
@@ -537,7 +623,7 @@ impl HubState {
     ) -> Result<(String, String, oneshot::Receiver<bool>), ErrorCode> {
         let mut g = self.inner.write().await;
         if g.pair_token.consumed
-            || Instant::now().duration_since(g.pair_token.created_at) > PAIR_TOKEN_TTL
+            || Instant::now().duration_since(g.pair_token.created_at) > g.timings.pair_token_ttl
             || !ct_eq(&g.pair_token.token, pair_token)
         {
             return Err(ErrorCode::AuthInvalid);
@@ -732,15 +818,16 @@ impl HubState {
 
     /// Periodic sweeper: auto-closes idle gestures (>10s) and expired pending approvals (>60s).
     pub async fn sweep_timeouts(&self) {
-        let plugin_ends = {
+        let (plugin_ends, meter_stops, expired_connections) = {
             let mut g = self.inner.write().await;
             let now = Instant::now();
+            let t = g.timings;
 
             // Expire pending approvals
             let expired_approvals: Vec<String> = g
                 .pending_approvals
                 .iter()
-                .filter(|(_, p)| now.duration_since(p.created_at) > APPROVAL_TIMEOUT)
+                .filter(|(_, p)| now.duration_since(p.created_at) > t.approval_timeout)
                 .map(|(k, _)| k.clone())
                 .collect();
             for k in expired_approvals {
@@ -751,7 +838,7 @@ impl HubState {
 
             // Forget commands the plugin never answered
             g.pending_commands
-                .retain(|_, c| now.duration_since(c.created_at) <= COMMAND_RESULT_TIMEOUT);
+                .retain(|_, c| now.duration_since(c.created_at) <= t.command_result_timeout);
 
             // Expire idle gestures
             let mut ends = Vec::new();
@@ -761,7 +848,7 @@ impl HubState {
                 if let Some(entry) = g.gestures.get_mut(&key) {
                     entry
                         .clients
-                        .retain(|_, ts| now.duration_since(*ts) <= GESTURE_IDLE_TIMEOUT);
+                        .retain(|_, ts| now.duration_since(*ts) <= t.gesture_idle_timeout);
                     if entry.clients.is_empty() {
                         became_empty = true;
                     }
@@ -773,9 +860,42 @@ impl HubState {
                     }
                 }
             }
-            ends
+
+            // Expire sessions (docs/03 §2): any session past the absolute lifetime, connected or
+            // not, and disconnected sessions idle past the idle lifetime.
+            let expired: Vec<String> = g
+                .sessions
+                .values()
+                .filter(|s| {
+                    now.duration_since(s.created_at) > t.session_absolute_ttl
+                        || (s.active_tx.is_none()
+                            && now.duration_since(s.last_active) > t.session_idle_ttl)
+                })
+                .map(|s| s.client_id.clone())
+                .collect();
+            let mut expired_connections = Vec::new();
+            let mut stops = Vec::new();
+            for client_id in expired {
+                if let Some(rec) = g.sessions.remove(&client_id) {
+                    if let Some(tx) = rec.active_tx {
+                        expired_connections.push(tx);
+                    }
+                }
+                ends.extend(release_client_gestures_locked(&mut g, &client_id));
+                stops.extend(release_client_subscriptions_locked(&mut g, &client_id));
+            }
+            (ends, stops, expired_connections)
         };
+        for tx in expired_connections {
+            let notice = encode(
+                &HubToClient::error(ErrorCode::AuthInvalid, "Session expired"),
+                None,
+            );
+            let _ = tx.try_send(OutboundMsg::Text(notice));
+            let _ = tx.try_send(OutboundMsg::Close("session expired".into()));
+        }
         self.dispatch_gesture_ends(plugin_ends).await;
+        self.dispatch_meter_controls(meter_stops).await;
     }
 
     pub async fn handle_subscribe(

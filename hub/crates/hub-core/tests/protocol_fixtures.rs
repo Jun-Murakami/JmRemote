@@ -443,6 +443,7 @@ async fn running_hub_sends_only_schema_valid_messages() {
         write_lock_file: false,
         auto_approve_for_tests: true,
         hub_id: None,
+        timings: Default::default(),
     })
     .await
     .expect("start hub");
