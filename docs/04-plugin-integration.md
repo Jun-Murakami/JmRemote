@@ -8,7 +8,7 @@
 - **PIMPL 隠蔽**: パブリックヘッダ（`include/jmremote/*.h`）には JSON ライブラリ型や OS ソケットヘッダを一切露出しない（Synth-80 同梱の `nlohmann/json` 等との ODR / バージョン衝突防止）。
 - **ビルド・ライセンス台帳要件**:
   - 各プラグインからは **CMake `FetchContent`（コミット/タグ固定）** で取り込む（`../JmRemote` 相対参照は `Synth80` の `scan-native-licenses.ts` が OS SDK 扱いで除外するため禁止）。
-  - 手元で JmRemote と製品を同時に編集するときは、CMake の標準機能 `-DFETCHCONTENT_SOURCE_DIR_JMREMOTE=<JmRemote のパス>` で取得先をローカルに差し替える（CMakeLists 側に `../JmRemote` を書かない）。CI とリリースビルドは常にタグ固定の取得を使う。
+  - 手元で JmRemote と製品を同時に編集するときは、CMake の標準機能 `-DFETCHCONTENT_SOURCE_DIR_JMREMOTE=<JmRemote のパス>` で取得先をローカルに差し替える（CMakeLists 側に `../JmRemote` を書かない）。リリースビルドは常にタグ固定の取得を使う。
   - PoV では MixCompare が `add_subdirectory(../JmRemote/cpp/jmremote-client)` で参照していた。Phase 2 でこの方式に置き換える。
   - Linux の VST3 / LV2 / CLAP（`.so`）リンクに備え、ターゲットに `POSITION_INDEPENDENT_CODE ON` を設定する。
 

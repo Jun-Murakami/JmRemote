@@ -14,7 +14,7 @@ PoV（[07](07-pov-report.md)）を受けて本開発へ移行する。メンテ�
 | Phase | 内容 | 主な作業場所 | 状態 |
 | :--- | :--- | :--- | :--- |
 | 0 | PoV の保全 | JmRemote / MixCompare | 完了 |
-| 1 | 土台：プロトコル単一ソース・ハブの Tauri 化・ハブ統合テスト・CI | JmRemote | 1-A・1-B（署名パイプライン除く）・1-C 完了、1-D 定義のみ |
+| 1 | 土台：プロトコル単一ソース・ハブの Tauri 化・ハブ統合テスト・ローカルの検証手順 | JmRemote | 1-A・1-B・1-C 完了、1-D はローカルで実施（GitHub Actions は使わない） |
 | 2 | MixCompare の製品化（JUCE） | MixCompare / JmRemote | 2-A〜2-D 実装済み、2-E（実機確認・配布）中。トラック名・色の表示を追加（2-C 追補） |
 | 3 | Zero シリーズ統合（ZeroEQ / ZeroComp / ZeroLimit、JUCE） | 各製品 / JmRemote | ZeroLimit・ZeroComp・ZeroEQ 実装済み（実機確認待ち） |
 | 4 | Synth-80 / Synth81Z 統合（iPlug2） | 各製品 / JmRemote | 未着手 |
@@ -57,15 +57,15 @@ PoV（[07](07-pov-report.md)）を受けて本開発へ移行する。メンテ�
 
 - [06](06-review-checklist.md) の Blocker / Major 指摘を 1 件ずつテストにする: ペアリング承認、`pairToken` の 1 回限り・有効期限、`sessionToken` のローテーションと重複接続の遮断、Origin / Host の拒否、ジェスチャー参照カウント（2 台同時操作）、10 秒無更新での `param.end` 補完、レート制限、JSON サイズ・深さ上限、`/client` からのバイナリ拒否。
 
-### 1-D CI（GitHub Actions）— 定義済み・未実行
+### 1-D 検証はローカルで行う（GitHub Actions は使わない）
 
-> `.github/workflows/ci.yml` を作成済み。JmRemote にはまだ GitHub のリモートがないため、一度も実行していない。リモートを作った最初の push で動作確認する。
+> 一度 `.github/workflows/ci.yml` を作ったが、ビルドと検証は常に手元で行う方針にしたので削除した（GitHub に push しても何も実行されない）。変更を入れる前に、手元で次を通す。
 
-- Rust: `cargo test`、`cargo clippy -D warnings`（`web/dist` を先にビルド）。
-- Web: 型チェック・テスト（スキーマ適合と生成型の最新性を含む）。
-- C++: `jmremote-client` を Windows / macOS / Linux でビルドして CTest。
+- Web: `bun run typecheck`・`bun run test:run`（スキーマ適合と生成型の最新性を含む）・`bun run lint`・`bun run build`。
+- Rust: `cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`、`cargo test`（`web/dist` を先にビルド）。Tauri アプリは `-p jmremote-hub-tauri` で clippy。
+- C++: `jmremote-client` をビルドして CTest（`cmake -S cpp/jmremote-client -B build -DJMREMOTE_BUILD_TESTS=ON` → `ctest`）。macOS / Linux は、その OS でハブやプラグインをビルドするときに合わせて確かめる。
 
-**Phase 1 の完了条件**: 3 言語のテストがすべて同じフィクスチャで通る。Tauri 版ハブを署名付きでインストールし、PoV と同じ手順（QR → 承認 → 操作）で MixCompare（`feat/jmremote-pov`）を操作できる。CI が緑。
+**Phase 1 の完了条件**: 3 言語のテストがすべて同じフィクスチャで通る。Tauri 版ハブを署名付きでインストールし、PoV と同じ手順（QR → 承認 → 操作）で MixCompare（`feat/jmremote-pov`）を操作できる。手元の検証（1-D）がすべて通る。
 
 ## Phase 2：MixCompare の製品化（JUCE — ADR-07）
 
