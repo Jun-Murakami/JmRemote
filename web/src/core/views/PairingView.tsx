@@ -8,6 +8,7 @@ import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import { type FormEvent, useState } from 'react';
 import { monoFontFamily } from '../../design';
+import { DisplayDiagnostics, StaleHomeScreenNotice } from '../components/HomeScreenNotice';
 import { insetSurface } from '../components/surfaces';
 import type { DemoInstance } from '../demo/types';
 import { isStandaloneApp, normalizePairCode } from '../pairCode';
@@ -104,6 +105,7 @@ export function PairingView({ demoInstances }: PairingViewProps) {
 
           {(phase === 'idle' || phase === 'fatal_auth') && (
             <>
+              <StaleHomeScreenNotice />
               {errorMessage && (
                 <Alert severity="warning" sx={{ width: '100%', textAlign: 'left' }}>
                   {errorMessage}
@@ -123,6 +125,7 @@ export function PairingView({ demoInstances }: PairingViewProps) {
               >
                 Try Demo Mode (offline)
               </Button>
+              <DisplayDiagnostics />
             </>
           )}
         </Stack>

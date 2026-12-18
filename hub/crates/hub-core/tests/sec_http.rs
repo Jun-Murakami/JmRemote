@@ -82,6 +82,8 @@ async fn phone_page_is_served_only_for_the_exact_host_with_security_headers() {
     assert_eq!(ok.header("x-frame-options"), Some("DENY"));
     assert_eq!(ok.header("x-content-type-options"), Some("nosniff"));
     assert_eq!(ok.header("referrer-policy"), Some("no-referrer"));
+    // The page is always revalidated (Home Screen meta tags are read from it).
+    assert_eq!(ok.header("cache-control"), Some("no-cache"));
     let csp = ok.header("content-security-policy").unwrap();
     assert!(csp.contains("frame-ancestors 'none'") && csp.contains("default-src 'self'"));
 

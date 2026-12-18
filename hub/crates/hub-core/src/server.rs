@@ -562,5 +562,15 @@ async fn static_asset_handler(
         header::REFERRER_POLICY,
         HeaderValue::from_static("no-referrer"),
     );
+    // Bundles under assets/ carry a content hash in their names, so they never change. Every
+    // other file (index.html, the manifest, icons) is revalidated on each load: "Add to Home
+    // Screen" reads the meta tags of the page Safari shows, and an old copy kept the old
+    // status bar style (docs/05).
+    let cache = if served_path.starts_with("assets/") {
+        "public, max-age=31536000, immutable"
+    } else {
+        "no-cache"
+    };
+    h.insert(header::CACHE_CONTROL, HeaderValue::from_static(cache));
     resp
 }

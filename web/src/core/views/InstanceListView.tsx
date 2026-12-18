@@ -23,6 +23,7 @@ import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import { ProductHeader } from '../../design';
 import type { PublicInstanceInfo } from '../../protocol/generated/messages';
+import { StaleHomeScreenNotice } from '../components/HomeScreenNotice';
 import { StatusChip } from '../components/StatusChip';
 import { instanceLabel } from '../instanceLabel';
 import { moveId } from '../instanceOrder';
@@ -67,7 +68,7 @@ export function InstanceListView() {
         pr: 'max(16px, env(safe-area-inset-right))',
       }}
     >
-      <Box sx={{ mb: 2 }}>
+      <Box sx={{ mb: 2, display: 'flex', flexDirection: 'column', gap: 1.5 }}>
         <ProductHeader
           name="JmRemote — Plugins"
           right={
@@ -81,6 +82,7 @@ export function InstanceListView() {
             </Stack>
           }
         />
+        <StaleHomeScreenNotice />
       </Box>
 
       <Box sx={{ flex: 1, overflowY: 'auto' }}>

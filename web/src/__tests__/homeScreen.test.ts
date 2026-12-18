@@ -5,6 +5,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { WEB_ROOT } from '../../scripts/protocolTypegen';
+import { zeroColors } from '../design/tokens';
 
 const PUBLIC = resolve(WEB_ROOT, 'public');
 
@@ -42,5 +43,23 @@ describe('Home Screen assets', () => {
     expect(touch).toBeDefined();
     expect(existsSync(join(PUBLIC, touch ?? ''))).toBe(true);
     expect(pngSize(join(PUBLIC, touch ?? ''))).toEqual([180, 180]);
+  });
+
+  it('keeps iOS 26+ from blurring the top: no translucent status bar, a fixed opaque strip', () => {
+    const html = readFileSync(resolve(WEB_ROOT, 'index.html'), 'utf8');
+    // black-translucent keeps the Liquid Glass blur over the top of a Home Screen app.
+    expect(html).not.toMatch(/name="apple-mobile-web-app-status-bar-style"/);
+    // WebKit takes the fill colour from a fixed, full-width, opaque box over 10 px tall at the
+    // top edge; it must be in the HTML (first paint) and match the window colour (invisible).
+    expect(html).toMatch(/<body>\s*<div class="status-bar-fill"/);
+    const rule = html.match(/\.status-bar-fill\s*\{([^}]*)\}/)?.[1] ?? '';
+    const decl = (name: string) => rule.match(new RegExp(`${name}:\\s*([^;]+);`))?.[1].trim();
+    expect(decl('position')).toBe('fixed');
+    expect(decl('top')).toBe('0');
+    expect(decl('left')).toBe('0');
+    expect(decl('right')).toBe('0');
+    expect(Number.parseFloat(decl('height') ?? '0')).toBeGreaterThan(10);
+    expect(decl('background-color')?.toLowerCase()).toBe(zeroColors.windowBackground.toLowerCase());
+    expect(decl('pointer-events')).toBe('none');
   });
 });
