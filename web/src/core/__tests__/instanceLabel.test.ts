@@ -15,18 +15,19 @@ const base: PublicInstanceInfo = {
 };
 
 describe('instanceLabel', () => {
-  it('puts the DAW track first and the plugin under it', () => {
+  it('names the plugin, with the DAW track and the format under it', () => {
     expect(instanceLabel({ ...base, trackName: 'Vocal', trackColor: '#e5484d' })).toEqual({
-      primary: 'Vocal',
+      pluginName: 'MixCompare',
+      track: 'Vocal',
       placeholder: false,
       shortId: '#7',
-      secondary: 'MixCompare ・ VST3',
+      format: 'VST3',
       trackColor: '#e5484d',
     });
   });
 
   it('prefers a nickname set inside the plugin over the track name', () => {
-    expect(instanceLabel({ ...base, trackName: 'Vocal', nickname: 'Lead Ref' }).primary).toBe(
+    expect(instanceLabel({ ...base, trackName: 'Vocal', nickname: 'Lead Ref' }).track).toBe(
       'Lead Ref',
     );
   });
@@ -35,10 +36,11 @@ describe('instanceLabel', () => {
     for (const trackName of ['', '   ']) {
       const label = instanceLabel({ ...base, trackName });
       expect(label).toEqual({
-        primary: '(No Track Name #7)',
+        pluginName: 'MixCompare',
+        track: '(No Track Name #7)',
         placeholder: true,
         shortId: '#7',
-        secondary: 'MixCompare ・ VST3',
+        format: 'VST3',
         trackColor: undefined,
       });
       expect(JSON.stringify(label)).not.toContain(base.instanceId);
@@ -46,7 +48,7 @@ describe('instanceLabel', () => {
   });
 
   it('uses the plugin type when the plugin has no name', () => {
-    expect(instanceLabel({ ...base, pluginName: '' }).secondary).toBe('mixcompare ・ VST3');
+    expect(instanceLabel({ ...base, pluginName: '' }).pluginName).toBe('mixcompare');
   });
 });
 

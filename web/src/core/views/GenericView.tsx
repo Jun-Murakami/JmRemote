@@ -20,7 +20,7 @@ export function GenericView() {
   return (
     <ControlScreen title={info?.pluginName || info?.pluginType || 'Plugin'}>
       <Panel
-        label="パラメータ"
+        label="Parameters"
         sx={{
           flex: 1,
           minHeight: 0,
@@ -34,7 +34,7 @@ export function GenericView() {
         <Box sx={{ flex: 1, minHeight: 0, overflowY: 'auto', overscrollBehavior: 'contain' }}>
           {paramIds.length === 0 ? (
             <Typography variant="body2" color="text.secondary">
-              操作できるパラメータがありません。
+              This plugin has no parameters to control.
             </Typography>
           ) : (
             <Stack spacing={1.5}>

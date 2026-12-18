@@ -44,7 +44,7 @@ export function ControlScreen({ title, children }: ControlScreenProps) {
           onClick={leave}
           sx={{ flexShrink: 0, touchAction: 'manipulation' }}
         >
-          ← 一覧
+          ← Back
         </Button>
         <Box sx={{ flex: 1, minWidth: 0 }}>
           <ProductHeader
@@ -74,7 +74,7 @@ export function ControlScreen({ title, children }: ControlScreenProps) {
                     </>
                   ) : (
                     <Typography variant="caption" color="text.secondary" noWrap>
-                      {label.primary}
+                      {label.track}
                     </Typography>
                   )}
                 </Box>
@@ -101,7 +101,7 @@ export function ControlScreen({ title, children }: ControlScreenProps) {
       </Box>
 
       {missing && (
-        <Alert severity="error">プラグインが閉じられました。一覧画面に戻ってください。</Alert>
+        <Alert severity="error">This plugin was closed. Go back to the plugin list.</Alert>
       )}
 
       {children}

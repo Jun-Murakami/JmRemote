@@ -362,8 +362,8 @@ function handleHubMessage(msg: HubToClientMessage) {
           approvalCode: null,
           errorMessage:
             code === 'SESSION_CONFLICT'
-              ? '別端末とのセッション重複を検知したため切断しました。QR コードを再スキャンしてください。'
-              : '認証が無効または終了しました。PC の QR コードを再度読み取ってください。',
+              ? 'Disconnected because this session was opened on another device. Scan the QR code on your computer again.'
+              : 'This phone is no longer allowed to connect. Scan the QR code on your computer again.',
         });
       }
       break;
@@ -427,7 +427,7 @@ function openWebSocket(pairToken: string | null) {
       if (cur.phase !== 'fatal_auth' && cur.phase !== 'demo') {
         useRemoteStore.setState({
           phase: 'fatal_auth',
-          errorMessage: '接続が終了しました。PC の QR コードを再度読み取ってください。',
+          errorMessage: 'The connection has ended. Scan the QR code on your computer again.',
         });
       }
       return;
@@ -493,8 +493,7 @@ export const useRemoteStore = create<RemoteStoreState>((set, get) => ({
     set({
       phase: 'idle',
       approvalCode: null,
-      errorMessage:
-        'QR コードの内容を読み取れませんでした。PC の QR コードを再度読み取ってください。',
+      errorMessage: "Couldn't read the QR code. Scan the QR code on your computer again.",
     });
   },
 

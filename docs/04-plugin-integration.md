@@ -67,7 +67,7 @@ JmRemote/cpp/
   1. `~JuceRemoteBridge()` 先頭で **Network Thread を `stop()` + `join()`**
   2. 直後に **`*alive = false`**（Message Thread キューに残った `callAsync` を安全に no-op 化）
   3. `AudioProcessor` デストラクタの **最初期**（APVTS リスナー解除・各マネージャ破棄より前）に `remoteBridge.reset()` を呼ぶ。
-- **遅延起動**: `AudioProcessor` コンストラクタではスレッド起動・ソケット接続を行わない（AAX `Describe` / ホストスキャン時の生成→即破棄で無駄なスレッド生成を避ける）。ユーザーが「Remote ON」にした時点で初めて接続を開始する。
+- **遅延起動と自動接続**: `AudioProcessor` コンストラクタではスレッド起動・ソケット接続を行わない（AAX `Describe` / ホストスキャン時の生成→即破棄で無駄なスレッド生成を避ける）。既定では JmRemote Hub が動いていれば自動でつながる。生成から 1.5 秒たってから、既存のメッセージスレッドのタイマーで約 2 秒ごとに `hub.json` を読み、見つけた時点で初めて接続処理（スレッド）を作る。スキャンで一瞬だけ作られるインスタンスはつながらず、ハブを後から起動しても開いているインスタンスがつながる。利用者が Remote を OFF にしたインスタンスは自動でつながず、その選択をプラグイン状態に保存する。
 
 ### スマホ → プラグイン反映
 - `juce::MessageManager::callAsync`（`alive` ガード付き）経由で以下を実行（ハブ・C++ 双方で有限値かつ `[0.0, 1.0]` を検証済みの値のみ適用）：
@@ -97,7 +97,7 @@ JmRemote/cpp/
 実コード（`MixCompare/plugin/src/ParameterIDs.h`, `PluginEditor.cpp`）に合わせて以下を整備する：
 - **公開パラメータ（Phase 2-C で実装）**: `SOURCE_SELECT`, `HOST_GAIN`, `PLAYLIST_GAIN`, `LPF_ENABLED`, `LPF_FREQ`, `TRANSPORT_PLAYING`, `TRANSPORT_LOOP_ENABLED`, `TRANSPORT_SEEK_NORM`, `LOOP_START_NORM`, `LOOP_END_NORM`。`HOST_SYNC_*`・`METERING_MODE`・`PLAYLIST_CURRENT_INDEX_NORM` などの内部用は出さない（選曲は `mixcompare.selectTrack` コマンド）。
 - **共有メータースナップショット（Phase 2-A で実装）**: `MeteringService::getTruePeakLevelAndDecay` は読むたびに減衰を進めるため、Processor の 60Hz タイマー（`juce::TimedCallback`）だけが呼び、結果を Editor とリモートで共有する。タイマーは読み手がいる間だけ動く（`acquireMeterSnapshot` / `releaseMeterSnapshot` の参照カウント）。メータリングのリセットも `PluginProcessor::resetMetering(type)` に集約した。`handlePlaylistAction` はファイルダイアログ以外すでに Processor 呼び出しだったため、選曲だけを製品結線層から `selectPlaylistItem` で行う。
-- **製品結線層 `plugin/src/remote/RemoteBinding`（Phase 2-C で実装）**: コマンド `ui.identify` / `mixcompare.selectTrack` / `mixcompare.meteringReset`、状態 `MixCompareState`（`PlaylistManager::Listener` で変化を拾い 10Hz 以下にまとめて `state.update`。ハブへ再接続したときも今の状態を送り直す）、メーター（購読中だけスナップショットを要求 Hz で送る。並びは `hostPeakL, hostPeakR, playlistPeakL, playlistPeakR, lufsM`）。Processor は最初の Remote ON で作り、デストラクタの最初に破棄する。"Remote ON" とインスタンス ID はプラグイン状態の `Remote` 子ノードに保存し、セッション読込時はメッセージスレッドで復元する。ビルドは `MIXCOMPARE_ENABLE_REMOTE`（既定 OFF。JmRemote の公開までは OSS ビルドに影響させない）。
+- **製品結線層 `plugin/src/remote/RemoteBinding`（Phase 2-C で実装）**: コマンド `ui.identify` / `mixcompare.selectTrack` / `mixcompare.meteringReset`、状態 `MixCompareState`（`PlaylistManager::Listener` で変化を拾い 10Hz 以下にまとめて `state.update`。ハブへ再接続したときも今の状態を送り直す）、メーター（購読中だけスナップショットを要求 Hz で送る。並びは `hostPeakL, hostPeakR, playlistPeakL, playlistPeakR, lufsM`）。Processor はハブを見つけたとき（自動接続、または利用者の Remote ON）に作り、デストラクタの最初に破棄する。利用者が OFF にしたこと（`userOff`）とインスタンス ID はプラグイン状態の `Remote` 子ノードに保存し、セッション読込時はメッセージスレッドで復元する（旧テストビルドの `enabled` は読まない）。Editor の Remote ボタンは OFF（利用者が切った）/ Auto（ハブ待ち）/ Waiting（接続中）/ ON（接続済み。背景は隣のクレジットと同じ `text.secondary`）を出し分ける。ビルドは `MIXCOMPARE_ENABLE_REMOTE`（既定 OFF。JmRemote の公開までは OSS ビルドに影響させない）。
 - **トラック名・色**: `PluginProcessor::updateTrackProperties` で最新の値を保持し（`remotePersistLock`）、`RemoteBinding` があれば渡す。メッセージスレッド以外から届いたときは既存の 20Hz タイマーで渡す。Remote ON で `RemoteBinding` を作った直後にも渡すので、最初の登録からトラック名が載る。
 - **識別（OQ-02）**: 任意ニックネーム（ValueTree / セッション保存）と、`ui.identify` 受信時の PC エディタ枠点滅（Editor 開時のみ）をサポート。
 
@@ -123,5 +123,5 @@ JmRemote/cpp/
 
 ## 5. ハブ接続・サンドボックス耐性
 
-- プラグインは `Remote ON` 時にユーザー専用ディレクトリの `hub.json` を読み込み、`127.0.0.1:<loopbackPort>` へ接続する（ファイル未存在・`ECONNREFUSED` 時は「JmRemote Hub を起動してください」と非致命的表示）。
+- プラグインはユーザー専用ディレクトリの `hub.json` を読み込み（自動接続ではその有無でハブの起動を判断する）、`127.0.0.1:<loopbackPort>` へ接続する（ファイル未存在・`ECONNREFUSED` 時は「JmRemote Hub を起動してください」と非致命的表示）。
 - **macOS App Sandbox（AU）対応**: コンテナ隔離により `hub.json` が読めない／`127.0.0.1` 接続が拒否された場合もクラッシュさせず、UI に非致命的ステータスを表示して通常プラグイン動作を継続する。

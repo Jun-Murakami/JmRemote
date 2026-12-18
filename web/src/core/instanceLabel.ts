@@ -2,32 +2,36 @@ import { safeTrackColor } from '../design';
 import type { PublicInstanceInfo } from '../protocol/types';
 
 export interface InstanceLabel {
-  /** Large text: the track (or the plugin's own nickname), or "(No Track Name #7)". */
-  primary: string;
-  /** True when `primary` is the "(No Track Name #n)" placeholder (shown muted). */
+  /** Plugin name: the large text of an instance card. */
+  pluginName: string;
+  /** The DAW track (or the plugin's own nickname), or "(No Track Name #7)". */
+  track: string;
+  /** True when `track` is the "(No Track Name #n)" placeholder (shown in italics). */
   placeholder: boolean;
   /** The hub's short id as shown to the user, e.g. `#7`. */
   shortId: string;
-  /** Small text under it: plugin name and format. */
-  secondary: string;
+  /** Plugin format, e.g. `VST3` (may be empty). */
+  format: string;
   /** Valid `#rrggbb` track colour, if any. */
   trackColor?: string;
 }
 
 /**
- * How the phone names an instance. The DAW track comes first so that several instances of the
- * same plugin can be told apart at a glance; a nickname set inside the plugin wins over the track
- * name. When the DAW gives no name (or an empty one), the card says so and adds the short id the
- * hub assigns (`#7`), which is unique while the hub runs.
+ * How the phone names an instance: the plugin name, then the DAW track and the format under it,
+ * so several instances of one plugin can be told apart at a glance. A nickname set inside the
+ * plugin wins over the track name. When the DAW gives no name (or an empty one), the label says so
+ * and adds the short id the hub assigns (`#7`, unique while the hub runs); the long instance id is
+ * never shown.
  */
 export function instanceLabel(info: PublicInstanceInfo): InstanceLabel {
   const track = info.nickname.trim() || info.trackName.trim();
   const shortId = `#${info.instanceShortId}`;
   return {
-    primary: track || `(No Track Name ${shortId})`,
+    pluginName: info.pluginName || info.pluginType,
+    track: track || `(No Track Name ${shortId})`,
     placeholder: !track,
     shortId,
-    secondary: [info.pluginName || info.pluginType, info.format].filter(Boolean).join(' ・ '),
+    format: info.format,
     trackColor: safeTrackColor(info.trackColor),
   };
 }

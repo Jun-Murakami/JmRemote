@@ -54,7 +54,7 @@ export function PairingView({ demoInstances }: PairingViewProps) {
             <>
               <CircularProgress size={32} />
               <Typography variant="body2" color="text.secondary">
-                PC の JmRemote Hub に接続しています…
+                Connecting to JmRemote Hub on your computer…
               </Typography>
             </>
           )}
@@ -62,7 +62,7 @@ export function PairingView({ demoInstances }: PairingViewProps) {
           {phase === 'pending_approval' && (
             <>
               <Typography variant="body1" sx={{ fontWeight: 600 }}>
-                PC 側で接続を許可してください
+                Approve this phone on your computer
               </Typography>
               <Typography
                 variant="h4"
@@ -79,8 +79,8 @@ export function PairingView({ demoInstances }: PairingViewProps) {
                 {approvalCode ?? '---'}
               </Typography>
               <Typography variant="caption" color="text.secondary">
-                PC の JmRemote Hub
-                管理画面に表示されたコードと一致することを確認して「許可」を押してください。
+                Check that the JmRemote Hub window on your computer shows the same code, then click
+                Approve there.
               </Typography>
             </>
           )}
@@ -89,7 +89,7 @@ export function PairingView({ demoInstances }: PairingViewProps) {
             <>
               <CircularProgress size={28} color="secondary" />
               <Typography variant="body2" color="secondary">
-                再接続しています…
+                Reconnecting…
               </Typography>
             </>
           )}
@@ -102,8 +102,8 @@ export function PairingView({ demoInstances }: PairingViewProps) {
                 </Alert>
               )}
               <Typography variant="body2" color="text.secondary" sx={{ lineHeight: 1.6 }}>
-                PC で JmRemote Hub を起動し、表示された QR
-                コードをスマホのカメラで読み取って接続してください。
+                Start JmRemote Hub on your computer and scan the QR code it shows with your phone's
+                camera.
               </Typography>
               <Button
                 variant="contained"
@@ -112,7 +112,7 @@ export function PairingView({ demoInstances }: PairingViewProps) {
                 onClick={() => enterDemoMode(demoInstances)}
                 sx={{ fontWeight: 700, touchAction: 'manipulation' }}
               >
-                Demo Mode で試す（オフライン）
+                Try Demo Mode (offline)
               </Button>
             </>
           )}

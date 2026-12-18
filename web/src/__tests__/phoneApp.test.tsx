@@ -194,10 +194,10 @@ describe('phone app', () => {
       sock.serverSend(fixture('auth.ok.json'));
       sock.serverSend(instancesList);
     });
-    // The DAW track names the card; the plugin and format go under it.
+    // The plugin names the card; the DAW track and the format go under it.
     expect(container.textContent).toContain('Master');
-    expect(container.textContent).toContain('MixCompare ・ VST3');
-    expect(container.textContent).toContain('FutureVerb ・ CLAP');
+    expect(container.textContent).toContain('Master · VST3');
+    expect(container.textContent).toContain('Vocal · CLAP');
     // No track name: said so, with the short id; never the long instance id.
     expect(container.textContent).toContain('(No Track Name #11)');
     expect(container.textContent).not.toContain('9f8e7d6c-5b4a-4392-8170-6f5e4d3c2b1a');

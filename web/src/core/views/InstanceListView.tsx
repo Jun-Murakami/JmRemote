@@ -29,13 +29,13 @@ export function InstanceListView() {
     >
       <Box sx={{ mb: 2 }}>
         <ProductHeader
-          name="JmRemote — プラグイン一覧"
+          name="JmRemote — Plugins"
           right={
             <Stack direction="row" spacing={1} alignItems="center">
               <StatusChip label={demo ? 'DEMO' : 'CONNECTED'} demo={demo} />
               {demo && (
                 <Button size="small" variant="outlined" onClick={exitDemoMode}>
-                  終了
+                  Exit
                 </Button>
               )}
             </Stack>
@@ -47,7 +47,8 @@ export function InstanceListView() {
         {instances.length === 0 ? (
           <Paper elevation={2} sx={{ p: 3, textAlign: 'center', borderRadius: 2 }}>
             <Typography variant="body2" color="text.secondary">
-              接続中のプラグインがありません。DAW で対応プラグインの Remote を ON にしてください。
+              No plugins connected. Open a supported plugin in your DAW and turn its Remote button
+              on (it turns on by itself while JmRemote Hub is running).
             </Typography>
           </Paper>
         ) : (
@@ -75,19 +76,17 @@ export function InstanceListView() {
                     onClick={() => selectInstance(inst.instanceId)}
                     sx={{ flex: 1, minWidth: 0, cursor: 'pointer', touchAction: 'manipulation' }}
                   >
-                    <Typography
-                      variant="subtitle1"
-                      noWrap
-                      sx={
-                        label.placeholder
-                          ? { fontWeight: 500, fontStyle: 'italic', color: 'text.secondary' }
-                          : { fontWeight: 700 }
-                      }
-                    >
-                      {label.primary}
+                    <Typography variant="subtitle1" noWrap sx={{ fontWeight: 700 }}>
+                      {label.pluginName}
                     </Typography>
                     <Typography variant="caption" color="text.secondary" noWrap component="div">
-                      {label.secondary}
+                      <Box
+                        component="span"
+                        sx={label.placeholder ? { fontStyle: 'italic' } : undefined}
+                      >
+                        {label.track}
+                      </Box>
+                      {label.format && ` · ${label.format}`}
                     </Typography>
                   </Box>
                   <Stack direction="row" spacing={1}>
@@ -107,7 +106,7 @@ export function InstanceListView() {
                       onClick={() => selectInstance(inst.instanceId)}
                       sx={{ fontWeight: 700, touchAction: 'manipulation' }}
                     >
-                      開く
+                      Open
                     </Button>
                   </Stack>
                 </Paper>
