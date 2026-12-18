@@ -535,6 +535,14 @@ export const useRemoteStore = create<RemoteStoreState>((set, get) => ({
         demoSeq += 1;
         handleBinaryMessage(encodeLevelMeterFrame(demo.info.instanceShortId, demoSeq, out.levels));
       }
+      const patch = out.statePatch;
+      if (patch) {
+        set((cur) =>
+          cur.snapshot
+            ? { snapshot: { ...cur.snapshot, state: { ...cur.snapshot.state, ...patch } } }
+            : {},
+        );
+      }
       const changes = out.paramChanges ?? [];
       if (changes.length === 0) return;
       set((cur) => {

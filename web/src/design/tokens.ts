@@ -18,5 +18,29 @@ export const zeroColors = {
   focus: '#40c4ff',
 } as const;
 
+/**
+ * Controls of the Zero series plugins (ParameterFader / GainFader, VUMeter, value inputs), as in
+ * their webui sources. Shared by every product view so the phone matches the plugin windows.
+ */
+export const zeroControlColors = {
+  /** Fader rail (the unfilled slot). */
+  faderRail: '#1a1a1a',
+  /** Outline of the fader rail and of value boxes. */
+  faderRailBorder: '#404040',
+  /** Value box (number field under a fader). */
+  valueBox: '#252525',
+  /** Meter well behind the bar. */
+  meterBackground: '#333333',
+  /** Short tick lines inside a meter bar. */
+  meterTick: '#666666',
+  /** Meter gradient, bottom to top. */
+  meterLow: '#4fc3f7',
+  meterWarn: '#ffeb3b',
+  meterClip: '#ff5252',
+  /** Scale labels and lines beside meters. */
+  scaleLine: '#bdbdbd',
+  scaleText: '#e0e0e0',
+} as const;
+
 /** Numbers, codes, addresses and times (as in MixCompare's playlist durations). */
 export const monoFontFamily = '"Red Hat Mono", ui-monospace, monospace';

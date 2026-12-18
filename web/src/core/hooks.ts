@@ -82,6 +82,23 @@ export function useInstanceState(): JsonObject | undefined {
   return useRemoteStore((s) => s.snapshot?.state);
 }
 
+/**
+ * One top-level field of the product state. Re-renders only when that field changes, so a field
+ * that moves often (MixCompare's positionSec) does not re-render the whole view.
+ */
+export function useInstanceStateValue(key: string): unknown {
+  return useRemoteStore((s) => s.snapshot?.state?.[key]);
+}
+
+/**
+ * Index of each `meterLayout.levelFields` name in the level frames of the open instance. Views
+ * look fields up by name, so a plugin build with more or fewer fields still works.
+ */
+export function useLevelFieldIndex(): Readonly<Record<string, number>> {
+  const fields = useRemoteStore((s) => s.snapshot?.meterLayout.levelFields);
+  return useMemo(() => Object.fromEntries((fields ?? []).map((name, i) => [name, i])), [fields]);
+}
+
 /** Sends a product command (`command.invoke`) to the open instance. */
 export function useInvokeCommand(): (request: CommandRequest) => void {
   const invokeCommand = useRemoteStore((s) => s.invokeCommand);

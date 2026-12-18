@@ -22,8 +22,10 @@ export interface DemoTickInput {
 export interface DemoTickOutput {
   /** One FrameType 1 frame: a level per `meterLayout.levelFields` entry. */
   levels?: readonly number[];
-  /** Plugin-side value changes (e.g. the transport position moving while playing). */
+  /** Plugin-side value changes (e.g. a parameter the plugin moves by itself). */
   paramChanges?: readonly { id: string; value: number }[];
+  /** A `state.update` patch (e.g. MixCompare's playback position while playing). */
+  statePatch?: JsonObject;
 }
 
 export interface DemoInstance {
