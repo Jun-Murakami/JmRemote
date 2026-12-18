@@ -15,7 +15,7 @@ PoV（[07](07-pov-report.md)）を受けて本開発へ移行する。メンテ�
 | :--- | :--- | :--- | :--- |
 | 0 | PoV の保全 | JmRemote / MixCompare | 完了 |
 | 1 | 土台：プロトコル単一ソース・ハブの Tauri 化・ハブ統合テスト・CI | JmRemote | 1-A・1-B（署名パイプライン除く）・1-C 完了、1-D 定義のみ |
-| 2 | MixCompare の製品化（JUCE） | MixCompare / JmRemote | 未着手 |
+| 2 | MixCompare の製品化（JUCE） | MixCompare / JmRemote | 2-A〜2-D 実装済み（未コミット）、2-E（実機確認・配布）待ち |
 | 3 | Zero シリーズ統合（ZeroEQ / ZeroComp / ZeroLimit、JUCE） | 各製品 / JmRemote | 未着手 |
 | 4 | Synth-80 / Synth81Z 統合（iPlug2） | 各製品 / JmRemote | 未着手 |
 | 5（任意） | Capacitor アプリ化（mDNS・証明書ピニング `wss://`） | JmRemote | 未定 |
@@ -69,19 +69,31 @@ PoV（[07](07-pov-report.md)）を受けて本開発へ移行する。メンテ�
 
 ## Phase 2：MixCompare の製品化（JUCE — ADR-07）
 
-### 2-A MixCompare 側の前準備（リモートと無関係に正しい修正。`main` 向けの独立した PR）
+### 2-A MixCompare 側の前準備（リモートと無関係に正しい修正。`main` 向けの独立した PR）— 実装済み
+
+> MixCompare の別ワークツリー（`D:\Synching\code\JUCE\MixCompare-phase2`、ブランチ `phase2/jmremote`、`main` から分岐）で実装。共有メータースナップショットとメータリングのリセットの集約。`main` 向け PR 用に 2-A だけの差分も分けて保存してある。VST3 Debug のビルドを確認。内容は [04](04-plugin-integration.md) §3。
+
 - `handlePlaylistAction`（選曲など）と `metering_reset` を `PluginEditor` から `PluginProcessor` 側へ移す。
 - メーター読み出しを Processor の単一タイマーが作るスナップショットに一本化し、Editor とリモートが同じ値を読む（破壊的読み出しの競合解消）。
 
-### 2-B 取り込み方式
+### 2-B 取り込み方式 — 実装済み（JmRemote の公開待ち）
+
+> JmRemote に `cpp/CMakeLists.txt`（`jmremote::client` / `jmremote::juce_adapter`）を追加。MixCompare は `MIXCOMPARE_ENABLE_REMOTE`（既定 OFF）で FetchContent（`MIXCOMPARE_JMREMOTE_GIT_REPOSITORY` / `MIXCOMPARE_JMREMOTE_GIT_TAG`、既定 `v0.1.0`）。`FETCHCONTENT_SOURCE_DIR_JMREMOTE` での差し替えでビルドを確認。**JmRemote を GitHub で公開し、タグを打つまでは既定 OFF のまま**（OSS の MixCompare を誰でもビルドできるようにするため）。
+
 - JmRemote にプラグインから使う CMake 入口（`jmremote::client` と JUCE アダプタのターゲット）を用意する。
 - MixCompare は `FetchContent`（タグ固定）で取り込み、手元では `FETCHCONTENT_SOURCE_DIR_JMREMOTE` で差し替える。`../JmRemote` の直接参照を削除する。
 
-### 2-C 製品結線層とアダプタの強化
+### 2-C 製品結線層とアダプタの強化 — 実装済み（実機確認待ち）
+
+> MixCompare に `plugin/src/remote/RemoteBinding`、Editor の `remote_action` と Identify の枠点滅、WebUI の Remote ボタン（状態は変化時だけイベントで届く）。JUCE アダプタに `JuceBridgeOptions`（公開パラメータの指定・インスタンス ID の固定）を追加。リモート ON / OFF の両方で VST3 Debug のビルドを確認。DAW とスマホでの実機確認は 2-E で行う。アダプタ単体のテスト（JUCE を含む）は未着手。
+
 - MixCompare リポジトリに製品結線層（公開パラメータ・`mixcompare.*` コマンド・プレイリスト状態・メーター構成）を独立クラスとしてまとめる。
 - JUCE アダプタのライフタイム・スレッド境界をテストで固める（Remote ON/OFF の連打、エディタ開閉、プラグイン削除中の受信など）。
 
-### 2-D スマホ UI の整理（ADR-09）
+### 2-D スマホ UI の整理（ADR-09）— 実装済み
+
+> `web/src/core/`（接続・ストア・ジェスチャー・エコー抑制・メーター・共通部品・ペアリング・一覧・汎用ビュー）と `web/src/products/mixcompare/` に分割し、`pluginType` → ビューの登録表で切り替える。未対応の製品はパラメータ記述から作る汎用ビューで操作できる。スマホ UI も Zero シリーズのデザインモジュール（ADR-11）に載せ替え（レイアウト・文言はそのまま）。Biome を導入し、Secure Context 専用 API の禁止は GritQL のプラグインで実装（ルールが効いていることもテストで確認）。QR の `pairToken` の形式チェックも追加。Web のテストは 167 件。詳細は [05](05-frontend-pov.md) §4。
+
 - `src/core/` と `src/products/mixcompare/` に分割。生成型を使用。Biome 導入。
 - 専用ビューのない製品向けの汎用フォールバックビュー。
 
@@ -127,7 +139,10 @@ PoV（[07](07-pov-report.md)）を受けて本開発へ移行する。メンテ�
 | ハブ | 重複セッションを検知しても PC の管理画面に警告を出していない（両方の接続は切る） | 2-E |
 | スキーマ | `auth.hello` の「`pairToken` か `sessionToken` のどちらか一方」がスキーマで表現されていない（ハブは検査している） | 次にスキーマを触るとき |
 | スキーマ | `instance.snapshot` の `compact` と `params` の形、`command.result` の `ok` と `error` の組み合わせが条件付きで縛られていない | 同上 |
-| Web | QR の `pairToken` を送信前に形式チェックしていない（ハブが拒否する） | 2-D |
+| ~~Web~~ | ~~QR の `pairToken` を送信前に形式チェックしていない~~ | 2-D で解消 |
+| Web | 一覧へ戻った後に届いたコンパクトなスナップショットでパラメータ定義が失われる（`schemaHash` ごとのキャッシュがない）。戻った後に届いたスナップショットで画面が開き直る | 次にストアを触るとき |
+| Web | 汎用ビューはメーターを表示しない（`levelFields` の意味が製品ごとに違うため）。スクロールするリストでフェーダーの上から縦スクロールできない | 必要になったら |
+| MixCompare | JUCE アダプタ単体のテスト（JUCE を含むテストハーネス）がない | 2-C の残り |
 
 ## 未決事項（v1.2 で新たに出たもの）
 
