@@ -1,0 +1,589 @@
+/* eslint-disable */
+/**
+ * GENERATED FILE — DO NOT EDIT.
+ *
+ * Source:     protocol/schema/messages.schema.json (JmRemote protocol v1, single source of truth)
+ * Regenerate: cd web && bun run gen:protocol
+ *
+ * A Vitest test fails when this file is out of date with the schema.
+ */
+
+/**
+ * /plugin 上でプラグインが送るメッセージ。
+ */
+export type PluginToHubMessage =
+  | PluginRegisterMessage
+  | ParamUpdateMessage
+  | StateUpdateMessage
+  | CommandResultMessage
+  | SysPingMessage;
+/**
+ * プロトコルのメジャーバージョン。互換性ルールは docs/02-protocol.md §7。
+ */
+export type ProtocolVersion = 1;
+/**
+ * 送信側が付ける要求 ID。command.invoke / command.result の対応付けと sys.ping の応答照合に使う。
+ */
+export type MessageId = string;
+/**
+ * 送信時刻（Unix epoch ミリ秒）。参考情報で、受信側は順序判定に使わない。
+ */
+export type Timestamp = number;
+/**
+ * 256-bit CSPRNG トークンの 16 進表記（64 文字）。
+ */
+export type Token256 = string;
+/**
+ * プラグインインスタンスの UUID（プラグインが生成）。
+ */
+export type InstanceId = string;
+/**
+ * パラメータ ID（JUCE の paramID / iPlug2 の固定 ID 文字列）。
+ */
+export type ParamId = string;
+/**
+ * 正規化値 [0.0, 1.0]。NaN / Infinity は JSON で表現できず、受信側は範囲外も破棄する。
+ */
+export type NormalizedValue = number;
+/**
+ * ハブが認証済みスマホ接続に割り当てる ID。
+ */
+export type ClientId = string;
+export type ErrorCode =
+  | 'AUTH_REQUIRED'
+  | 'AUTH_INVALID'
+  | 'AUTH_REJECTED'
+  | 'SESSION_CONFLICT'
+  | 'INSTANCE_NOT_FOUND'
+  | 'COMMAND_FORBIDDEN'
+  | 'RATE_LIMITED'
+  | 'INVALID_PAYLOAD';
+/**
+ * /plugin 上でハブが送るメッセージ。
+ */
+export type HubToPluginMessage =
+  | PluginRegisterAckMessage
+  | ParamBeginMessage
+  | HubParamSetMessage
+  | ParamEndMessage
+  | MeterControlMessage
+  | CommandInvokeMessage
+  | SysPongMessage
+  | SysErrorMessage;
+/**
+ * ハブが 1 から単調増加で採番する uint32（再利用しない）。バイナリフレームのヘッダに入る。
+ */
+export type InstanceShortId = number;
+/**
+ * ハブの永続 ID。
+ */
+export type HubId = string;
+export type CommandInvokePayload =
+  IdentifyCommand | MixCompareSelectTrackCommand | MixCompareMeteringResetCommand;
+/**
+ * /client 上でスマホが送るメッセージ。
+ */
+export type ClientToHubMessage =
+  | AuthHelloMessage
+  | SysPingMessage
+  | InstanceSubscribeMessage
+  | InstanceUnsubscribeMessage
+  | ParamBeginMessage
+  | ClientParamSetMessage
+  | ParamEndMessage
+  | CommandInvokeMessage;
+/**
+ * /client 上でハブが送るメッセージ。
+ */
+export type HubToClientMessage =
+  | AuthPendingMessage
+  | AuthOkMessage
+  | SysErrorMessage
+  | SysPongMessage
+  | InstancesListMessage
+  | InstanceSnapshotMessage
+  | ParamUpdateMessage
+  | StateUpdateMessage
+  | CommandResultMessage;
+/**
+ * JmRemote プロトコル v1 の唯一の正（ADR-06）。チャネルと方向ごとの共用体は definitions の *ToHubMessage / Hub*Message を参照する。
+ */
+export type JmRemoteProtocolV1 =
+  PluginToHubMessage | HubToPluginMessage | ClientToHubMessage | HubToClientMessage;
+
+/**
+ * Generator-only index (not a wire message): the message union sent on each channel. Keys match the protocol/fixtures/{valid,invalid}/<channel>/ directories.
+ */
+export interface ProtocolChannels {
+  'plugin-to-hub': PluginToHubMessage;
+  'hub-to-plugin': HubToPluginMessage;
+  'client-to-hub': ClientToHubMessage;
+  'hub-to-client': HubToClientMessage;
+}
+/**
+ * Plugin → Hub。接続後 5 秒以内に送る。
+ */
+export interface PluginRegisterMessage {
+  v: ProtocolVersion;
+  type: 'plugin.register';
+  id?: MessageId;
+  ts?: Timestamp;
+  payload: PluginRegisterPayload;
+}
+export interface PluginRegisterPayload {
+  minV: number;
+  maxV: number;
+  localSecret: Token256;
+  instanceId: InstanceId;
+  pluginType: string;
+  pluginName: string;
+  pluginVersion: string;
+  schemaHash: string;
+  format: string;
+  trackName: string;
+  nickname: string;
+  /**
+   * @maxItems 32
+   */
+  capabilities: string[];
+  meterLayout: MeterLayout;
+  /**
+   * @maxItems 512
+   */
+  params: ParamDescriptor[];
+  initialState: JsonObject;
+}
+export interface MeterLayout {
+  /**
+   * FrameType 1 の float32 配列の各要素の意味（順序どおり）。
+   *
+   * @maxItems 64
+   */
+  levelFields: string[];
+  spectrumBins: number;
+}
+/**
+ * パラメータの静的定義と現在値。数値は正規化値（value / defaultNorm）と実値（minReal / maxReal）をフィールド名で分ける。
+ */
+export interface ParamDescriptor {
+  id: ParamId;
+  name: string;
+  kind: 'float' | 'bool' | 'enum';
+  /**
+   * 実値の最小（kind=float のとき）。
+   */
+  minReal?: number;
+  /**
+   * 実値の最大（kind=float のとき）。
+   */
+  maxReal?: number;
+  defaultNorm: NormalizedValue;
+  value: NormalizedValue;
+  unit?: string;
+  /**
+   * @maxItems 128
+   */
+  labels?: string[];
+  displayText: string;
+}
+/**
+ * 任意の JSON オブジェクト。
+ */
+export interface JsonObject {
+  [k: string]: unknown;
+}
+/**
+ * Plugin → Hub → Client。
+ */
+export interface ParamUpdateMessage {
+  v: ProtocolVersion;
+  type: 'param.update';
+  id?: MessageId;
+  ts?: Timestamp;
+  payload: ParamUpdatePayload;
+}
+export interface ParamUpdatePayload {
+  instanceId: InstanceId;
+  /**
+   * 変更がスマホ操作に由来するとき、その clientId（エコーバック抑制用）。DAW / PC 由来なら省略。
+   */
+  originClientId?: ClientId;
+  /**
+   * @minItems 1
+   * @maxItems 512
+   */
+  changes: ParamValue[];
+}
+/**
+ * パラメータの現在値（更新通知・コンパクトなスナップショット用）。
+ */
+export interface ParamValue {
+  id: ParamId;
+  value: NormalizedValue;
+  displayText?: string;
+}
+/**
+ * Plugin → Hub → Client。
+ */
+export interface StateUpdateMessage {
+  v: ProtocolVersion;
+  type: 'state.update';
+  id?: MessageId;
+  ts?: Timestamp;
+  payload: StateUpdatePayload;
+}
+/**
+ * 製品固有の構造化状態の差分。ハブは現在の状態へトップレベルのキー単位で上書きマージする。中身の形は製品ごとの State 定義（MixCompare は MixCompareState、常に全フィールドを送る）。
+ */
+export interface StateUpdatePayload {
+  instanceId: InstanceId;
+  patch: JsonObject;
+}
+/**
+ * Plugin → Hub → Client。id は command.invoke と同じ。
+ */
+export interface CommandResultMessage {
+  v: ProtocolVersion;
+  type: 'command.result';
+  id: MessageId;
+  ts?: Timestamp;
+  payload: CommandResultPayload;
+}
+export interface CommandResultPayload {
+  ok: boolean;
+  data?: JsonObject;
+  error?: ErrorCode;
+}
+/**
+ * アプリ層ハートビート（5 秒間隔）。
+ */
+export interface SysPingMessage {
+  v: ProtocolVersion;
+  type: 'sys.ping';
+  id?: MessageId;
+  ts?: Timestamp;
+  payload: EmptyObject;
+}
+export interface EmptyObject {}
+/**
+ * Hub → Plugin。
+ */
+export interface PluginRegisterAckMessage {
+  v: ProtocolVersion;
+  type: 'plugin.register.ack';
+  id?: MessageId;
+  ts?: Timestamp;
+  payload: PluginRegisterAckPayload;
+}
+export interface PluginRegisterAckPayload {
+  instanceId: InstanceId;
+  instanceShortId: InstanceShortId;
+  hubId: HubId;
+}
+/**
+ * Client → Hub、および Hub → Plugin（参照カウント 0→1 のときだけ）。
+ */
+export interface ParamBeginMessage {
+  v: ProtocolVersion;
+  type: 'param.begin';
+  id?: MessageId;
+  ts?: Timestamp;
+  payload: ParamGesturePayload;
+}
+/**
+ * param.begin / param.end の共通形。
+ */
+export interface ParamGesturePayload {
+  instanceId: InstanceId;
+  paramId: ParamId;
+}
+/**
+ * Hub → Plugin。
+ */
+export interface HubParamSetMessage {
+  v: ProtocolVersion;
+  type: 'param.set';
+  id?: MessageId;
+  ts?: Timestamp;
+  payload: HubParamSetPayload;
+}
+/**
+ * ハブがスマホの param.set をプラグインへ転送するときの形。
+ */
+export interface HubParamSetPayload {
+  instanceId: InstanceId;
+  paramId: ParamId;
+  value: NormalizedValue;
+  originClientId: ClientId;
+}
+/**
+ * Client → Hub、および Hub → Plugin（参照カウント 1→0 のときだけ）。
+ */
+export interface ParamEndMessage {
+  v: ProtocolVersion;
+  type: 'param.end';
+  id?: MessageId;
+  ts?: Timestamp;
+  payload: ParamGesturePayload;
+}
+/**
+ * Hub → Plugin。購読数 0→1 で enabled=true、1→0 で false。
+ */
+export interface MeterControlMessage {
+  v: ProtocolVersion;
+  type: 'meter.control';
+  id?: MessageId;
+  ts?: Timestamp;
+  payload: MeterControlPayload;
+}
+export interface MeterControlPayload {
+  instanceId: InstanceId;
+  enabled: boolean;
+  hz: number;
+}
+/**
+ * Client → Hub → Plugin。id 必須（結果の対応付け）。
+ */
+export interface CommandInvokeMessage {
+  v: ProtocolVersion;
+  type: 'command.invoke';
+  id: MessageId;
+  ts?: Timestamp;
+  payload: CommandInvokePayload;
+}
+/**
+ * 共通: PC 側プラグイン UI の枠を点滅させてインスタンスを見分ける。
+ */
+export interface IdentifyCommand {
+  instanceId: InstanceId;
+  command: 'ui.identify';
+  args: EmptyObject;
+}
+/**
+ * MixCompare: プレイリストのトラックを選択する。
+ */
+export interface MixCompareSelectTrackCommand {
+  instanceId: InstanceId;
+  command: 'mixcompare.selectTrack';
+  args: MixCompareSelectTrackArgs;
+}
+export interface MixCompareSelectTrackArgs {
+  trackId: string;
+}
+/**
+ * MixCompare: メーターのホールド値をリセットする。
+ */
+export interface MixCompareMeteringResetCommand {
+  instanceId: InstanceId;
+  command: 'mixcompare.meteringReset';
+  args: MixCompareMeteringResetArgs;
+}
+export interface MixCompareMeteringResetArgs {
+  /**
+   * 省略時は両方をリセット。
+   */
+  type?: 'momentary' | 'peak';
+}
+/**
+ * sys.ping への応答。id は ping と同じ。
+ */
+export interface SysPongMessage {
+  v: ProtocolVersion;
+  type: 'sys.pong';
+  id?: MessageId;
+  ts?: Timestamp;
+  payload: EmptyObject;
+}
+/**
+ * Hub → Client / Plugin。id は原因になった要求の id（あれば）。
+ */
+export interface SysErrorMessage {
+  v: ProtocolVersion;
+  type: 'sys.error';
+  id?: MessageId;
+  ts?: Timestamp;
+  payload: SysErrorPayload;
+}
+export interface SysErrorPayload {
+  code: ErrorCode;
+  message: string;
+}
+/**
+ * Client → Hub。接続後 5 秒以内に送る。
+ */
+export interface AuthHelloMessage {
+  v: ProtocolVersion;
+  type: 'auth.hello';
+  id?: MessageId;
+  ts?: Timestamp;
+  payload: AuthHelloPayload;
+}
+/**
+ * pairToken（初回ペアリング）か sessionToken（再接続）のどちらかを付ける。
+ */
+export interface AuthHelloPayload {
+  minV: number;
+  maxV: number;
+  pairToken?: Token256;
+  sessionToken?: Token256;
+  deviceName: string;
+}
+/**
+ * Client → Hub。
+ */
+export interface InstanceSubscribeMessage {
+  v: ProtocolVersion;
+  type: 'instance.subscribe';
+  id?: MessageId;
+  ts?: Timestamp;
+  payload: InstanceSubscribePayload;
+}
+export interface InstanceSubscribePayload {
+  instanceId: InstanceId;
+  meters?: boolean;
+  meterHz?: number;
+  knownSchemaHash?: string;
+}
+/**
+ * Client → Hub。
+ */
+export interface InstanceUnsubscribeMessage {
+  v: ProtocolVersion;
+  type: 'instance.unsubscribe';
+  id?: MessageId;
+  ts?: Timestamp;
+  payload: InstanceUnsubscribePayload;
+}
+export interface InstanceUnsubscribePayload {
+  instanceId: InstanceId;
+}
+/**
+ * Client → Hub。
+ */
+export interface ClientParamSetMessage {
+  v: ProtocolVersion;
+  type: 'param.set';
+  id?: MessageId;
+  ts?: Timestamp;
+  payload: ClientParamSetPayload;
+}
+export interface ClientParamSetPayload {
+  instanceId: InstanceId;
+  paramId: ParamId;
+  value: NormalizedValue;
+}
+/**
+ * Hub → Client。PC 側の承認待ち。
+ */
+export interface AuthPendingMessage {
+  v: ProtocolVersion;
+  type: 'auth.pending';
+  id?: MessageId;
+  ts?: Timestamp;
+  payload: AuthPendingPayload;
+}
+export interface AuthPendingPayload {
+  approvalCode: string;
+}
+/**
+ * Hub → Client。sessionToken は再接続ごとに新しくなる。
+ */
+export interface AuthOkMessage {
+  v: ProtocolVersion;
+  type: 'auth.ok';
+  id?: MessageId;
+  ts?: Timestamp;
+  payload: AuthOkPayload;
+}
+export interface AuthOkPayload {
+  hubId: HubId;
+  hubVersion: string;
+  clientId: ClientId;
+  sessionToken: Token256;
+  /**
+   * @maxItems 32
+   */
+  capabilities: string[];
+}
+/**
+ * Hub → Client。認証直後とインスタンスの増減時。
+ */
+export interface InstancesListMessage {
+  v: ProtocolVersion;
+  type: 'instances.list';
+  id?: MessageId;
+  ts?: Timestamp;
+  payload: InstancesListPayload;
+}
+export interface InstancesListPayload {
+  /**
+   * @maxItems 64
+   */
+  instances: PublicInstanceInfo[];
+}
+/**
+ * スマホに見せるインスタンス情報（localSecret 等は含めない）。
+ */
+export interface PublicInstanceInfo {
+  instanceId: InstanceId;
+  instanceShortId: InstanceShortId;
+  pluginType: string;
+  pluginName: string;
+  trackName: string;
+  nickname: string;
+  format: string;
+  schemaHash: string;
+}
+/**
+ * Hub → Client。購読応答。
+ */
+export interface InstanceSnapshotMessage {
+  v: ProtocolVersion;
+  type: 'instance.snapshot';
+  id?: MessageId;
+  ts?: Timestamp;
+  payload: InstanceSnapshotPayload;
+}
+export interface InstanceSnapshotPayload {
+  instanceId: InstanceId;
+  instanceShortId: InstanceShortId;
+  schemaHash: string;
+  /**
+   * true のとき params は ParamValue（スマホがキャッシュ済みの定義と schemaHash が一致）。
+   */
+  compact: boolean;
+  meterLayout: MeterLayout;
+  /**
+   * @maxItems 512
+   */
+  params: (ParamDescriptor | ParamValue)[];
+  state: JsonObject;
+}
+export interface MixCompareTrack {
+  /**
+   * 不透明なトラック ID（ファイルパスは含めない）。
+   */
+  id: string;
+  /**
+   * 表示名（ファイルのベース名）。
+   */
+  title: string;
+  durationSec: number;
+}
+/**
+ * MixCompare の構造化状態（instance.snapshot の state / state.update の patch）。MixCompare は state.update でも毎回 3 フィールドすべてを送る（部分更新はしない）。フルパスは絶対に含めない。
+ */
+export interface MixCompareState {
+  /**
+   * 選択中のトラック ID。未選択なら空文字。
+   */
+  activeTrackId: string;
+  /**
+   * 選択中のトラックの長さ。
+   */
+  durationSec: number;
+  /**
+   * @maxItems 1000
+   */
+  playlist: MixCompareTrack[];
+}

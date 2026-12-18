@@ -1,0 +1,16 @@
+{
+  // Node-side code: Vitest tests (read fixtures from disk), the protocol type generator, and the
+  // Vite config. Kept apart from tsconfig.json so Node globals never leak into the browser app.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "types": ["node"]
+  },
+  "include": [
+    "src/**/__tests__/**/*",
+    "src/**/*.test.ts",
+    "src/**/*.test.tsx",
+    "scripts",
+    "vite.config.ts"
+  ],
+  "exclude": []
+}

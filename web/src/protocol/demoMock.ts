@@ -4,7 +4,8 @@ import {
   BINARY_MAGIC_1,
   PROTOCOL_VERSION,
   type InstanceSnapshot,
-  type PlaylistItem,
+  type MixCompareState,
+  type MixCompareTrack,
   type PublicInstanceInfo,
 } from './types';
 
@@ -24,17 +25,23 @@ export const DEMO_INSTANCES: PublicInstanceInfo[] = [
   },
 ];
 
-export const DEMO_PLAYLIST: PlaylistItem[] = [
+export const DEMO_PLAYLIST: MixCompareTrack[] = [
   { id: 'trk_01', title: 'Reference_Pop_Master.wav', durationSec: 214.0 },
   { id: 'trk_02', title: 'Reference_Acoustic_24bit.wav', durationSec: 188.5 },
   { id: 'trk_03', title: 'Client_RoughMix_v2.wav', durationSec: 201.0 },
 ];
 
 export function createDemoSnapshot(): InstanceSnapshot {
+  const state: MixCompareState = {
+    activeTrackId: 'trk_01',
+    playlist: DEMO_PLAYLIST,
+    durationSec: 214.0,
+  };
   return {
     instanceId: DEMO_INSTANCE_ID,
     instanceShortId: DEMO_SHORT_ID,
     schemaHash: 'demo-mc-v1',
+    compact: false,
     meterLayout: {
       levelFields: ['hostPeakL', 'hostPeakR', 'playlistPeakL', 'playlistPeakR', 'lufsM'],
       spectrumBins: 0,
@@ -117,11 +124,7 @@ export function createDemoSnapshot(): InstanceSnapshot {
         displayText: '0:47',
       },
     ],
-    state: {
-      activeTrackId: 'trk_01',
-      playlist: DEMO_PLAYLIST,
-      durationSec: 214.0,
-    },
+    state: { ...state },
   };
 }
 

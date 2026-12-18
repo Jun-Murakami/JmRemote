@@ -9,10 +9,16 @@ import {
 import {
   decodeBinaryMeterFrame,
   isNewerSeq,
+  isParamDescriptor,
   nextCommandId,
+  parseHubToClientMessage,
   PROTOCOL_VERSION,
+  type ClientToHubMessage,
+  type CommandInvokePayload,
+  type CommandRequest,
   type DecodedMeterFrame,
-  type Envelope,
+  type ErrorCode,
+  type HubToClientMessage,
   type InstanceSnapshot,
   type ParamDescriptor,
   type PublicInstanceInfo,
@@ -62,7 +68,8 @@ interface RemoteStoreState {
   setParam: (paramId: string, normValue: number) => void;
   endParam: (paramId: string) => void;
   flushAllGestures: () => void;
-  invokeCommand: (command: string, args?: Record<string, unknown>, instanceId?: string) => void;
+  /** Sends `command.invoke` to `instanceId` (default: the active instance). */
+  invokeCommand: (request: CommandRequest, instanceId?: string) => void;
 }
 
 // Module-scoped non-React runtime state (memory-only sessionToken per OQ-06)
@@ -103,7 +110,8 @@ function stopDemoTimer() {
   }
 }
 
-function sendJson(msg: Envelope) {
+/** Sends one /client message. Typed as ClientToHubMessage: only schema-shaped messages compile. */
+function sendJson(msg: ClientToHubMessage) {
   if (ws && ws.readyState === WebSocket.OPEN) {
     ws.send(JSON.stringify(msg));
   }
@@ -170,6 +178,177 @@ function handleBinaryMessage(buf: ArrayBuffer) {
   if (decoded.spectrum) meterSink.latestSpectrum = decoded.spectrum;
 }
 
+const FATAL_AUTH_CODES: ReadonlySet<ErrorCode> = new Set<ErrorCode>([
+  'AUTH_INVALID',
+  'AUTH_REJECTED',
+  'AUTH_REQUIRED',
+  'SESSION_CONFLICT',
+]);
+
+/**
+ * Applies one hub → client message. `msg` only passed the envelope check in
+ * parseHubToClientMessage, so unknown `type`s reach the default branch and are ignored (§7).
+ */
+function handleHubMessage(msg: HubToClientMessage) {
+  const st = useRemoteStore.getState();
+
+  switch (msg.type) {
+    case 'sys.pong': {
+      if (pongTimeoutTimer !== null) {
+        window.clearTimeout(pongTimeoutTimer);
+        pongTimeoutTimer = null;
+      }
+      break;
+    }
+    case 'auth.pending': {
+      useRemoteStore.setState({
+        phase: 'pending_approval',
+        approvalCode: msg.payload.approvalCode,
+        errorMessage: null,
+      });
+      break;
+    }
+    case 'auth.ok': {
+      memorySessionToken = msg.payload.sessionToken;
+      reconnectBackoffMs = 500;
+      useRemoteStore.setState({
+        phase: 'connected',
+        approvalCode: null,
+        errorMessage: null,
+        clientId: msg.payload.clientId,
+      });
+      // Start 5s application-layer heartbeat
+      pingTimer = window.setInterval(() => {
+        sendJson({ v: PROTOCOL_VERSION, type: 'sys.ping', id: nextCommandId(), payload: {} });
+      }, 5000);
+      // Re-subscribe if returning from reconnect
+      if (st.activeInstanceId) {
+        sendJson({
+          v: PROTOCOL_VERSION,
+          type: 'instance.subscribe',
+          payload: { instanceId: st.activeInstanceId, meters: true, meterHz: 30 },
+        });
+      }
+      break;
+    }
+    case 'instances.list': {
+      const list = msg.payload.instances ?? [];
+      const stillExists = st.activeInstanceId
+        ? list.some((i) => i.instanceId === st.activeInstanceId)
+        : true;
+      useRemoteStore.setState({
+        instances: list,
+        activeInstanceMissing: st.activeInstanceId ? !stillExists : false,
+      });
+      break;
+    }
+    case 'instance.snapshot': {
+      const snap = msg.payload;
+      const paramMap: Record<string, ParamDescriptor> = {};
+      for (const p of snap.params ?? []) {
+        if (isParamDescriptor(p)) {
+          paramMap[p.id] = p;
+          continue;
+        }
+        // compact snapshot: values only, definitions are the ones already held for this schemaHash
+        const known = st.params[p.id];
+        if (known) {
+          paramMap[p.id] = {
+            ...known,
+            value: p.value,
+            displayText: p.displayText ?? known.displayText,
+          };
+        }
+      }
+      meterSink.shortId = snap.instanceShortId;
+      meterSink.lastSeq = null;
+      meterSink.latestLevels = null;
+      meterSink.latestSpectrum = null;
+      useRemoteStore.setState({
+        snapshot: snap,
+        params: paramMap,
+        activeInstanceId: snap.instanceId,
+        activeInstanceMissing: false,
+      });
+      break;
+    }
+    case 'param.update': {
+      const { instanceId, originClientId: origin, changes } = msg.payload;
+      if (instanceId !== st.activeInstanceId) break;
+      const now = Date.now();
+      useRemoteStore.setState((cur) => {
+        const next = { ...cur.params };
+        let mutated = false;
+        for (const ch of changes ?? []) {
+          const existing = next[ch.id];
+          if (!existing) continue;
+          const until = suppressEchoUntil.get(ch.id) ?? 0;
+          const suppressed =
+            activeGestures.has(ch.id) ||
+            now < until ||
+            (origin !== undefined && origin === cur.clientId);
+          if (suppressed) {
+            // Always reflect authoritative displayText; defer non-self value for trailing reconciliation
+            if (ch.displayText !== undefined && ch.displayText !== existing.displayText) {
+              next[ch.id] = { ...existing, displayText: ch.displayText };
+              mutated = true;
+            }
+            if (origin !== cur.clientId && !activeGestures.has(ch.id)) {
+              scheduleReconcile(ch.id, ch.value, ch.displayText, until - now);
+            }
+          } else {
+            next[ch.id] = {
+              ...existing,
+              value: ch.value,
+              displayText: ch.displayText ?? existing.displayText,
+            };
+            mutated = true;
+          }
+        }
+        return mutated ? { params: next } : cur;
+      });
+      break;
+    }
+    case 'state.update': {
+      const { instanceId, patch } = msg.payload;
+      useRemoteStore.setState((cur) => {
+        if (!cur.snapshot || cur.snapshot.instanceId !== instanceId) return cur;
+        return {
+          snapshot: {
+            ...cur.snapshot,
+            state: { ...cur.snapshot.state, ...patch },
+          },
+        };
+      });
+      break;
+    }
+    case 'sys.error': {
+      const code = msg.payload.code;
+      if (FATAL_AUTH_CODES.has(code)) {
+        memorySessionToken = null;
+        clearTimers();
+        if (ws) {
+          ws.onclose = null;
+          ws.close();
+          ws = null;
+        }
+        useRemoteStore.setState({
+          phase: 'fatal_auth',
+          approvalCode: null,
+          errorMessage:
+            code === 'SESSION_CONFLICT'
+              ? '別端末とのセッション重複を検知したため切断しました。QR コードを再スキャンしてください。'
+              : '認証が無効または終了しました。PC の QR コードを再度読み取ってください。',
+        });
+      }
+      break;
+    }
+    case 'command.result':
+    default:
+      break;
+  }
+}
+
 function openWebSocket(pairToken: string | null) {
   clearTimers();
   stopDemoTimer();
@@ -210,167 +389,8 @@ function openWebSocket(pairToken: string | null) {
       return;
     }
     if (typeof ev.data !== 'string') return;
-    let env: Envelope<Record<string, unknown>>;
-    try {
-      env = JSON.parse(ev.data) as Envelope<Record<string, unknown>>;
-    } catch {
-      return;
-    }
-
-    const st = useRemoteStore.getState();
-
-    switch (env.type) {
-      case 'sys.pong': {
-        if (pongTimeoutTimer !== null) {
-          window.clearTimeout(pongTimeoutTimer);
-          pongTimeoutTimer = null;
-        }
-        break;
-      }
-      case 'auth.pending': {
-        useRemoteStore.setState({
-          phase: 'pending_approval',
-          approvalCode: String(env.payload.approvalCode ?? ''),
-          errorMessage: null,
-        });
-        break;
-      }
-      case 'auth.ok': {
-        memorySessionToken = String(env.payload.sessionToken ?? '');
-        reconnectBackoffMs = 500;
-        useRemoteStore.setState({
-          phase: 'connected',
-          approvalCode: null,
-          errorMessage: null,
-          clientId: String(env.payload.clientId ?? ''),
-        });
-        // Start 5s application-layer heartbeat
-        pingTimer = window.setInterval(() => {
-          sendJson({ v: PROTOCOL_VERSION, type: 'sys.ping', id: nextCommandId(), payload: {} });
-        }, 5000);
-        // Re-subscribe if returning from reconnect
-        if (st.activeInstanceId) {
-          sendJson({
-            v: PROTOCOL_VERSION,
-            type: 'instance.subscribe',
-            payload: { instanceId: st.activeInstanceId, meters: true, meterHz: 30 },
-          });
-        }
-        break;
-      }
-      case 'instances.list': {
-        const list = (env.payload.instances as PublicInstanceInfo[]) ?? [];
-        const stillExists = st.activeInstanceId
-          ? list.some((i) => i.instanceId === st.activeInstanceId)
-          : true;
-        useRemoteStore.setState({
-          instances: list,
-          activeInstanceMissing: st.activeInstanceId ? !stillExists : false,
-        });
-        break;
-      }
-      case 'instance.snapshot': {
-        const snap = env.payload as unknown as InstanceSnapshot;
-        const paramMap: Record<string, ParamDescriptor> = {};
-        for (const p of snap.params ?? []) {
-          paramMap[p.id] = p;
-        }
-        meterSink.shortId = snap.instanceShortId;
-        meterSink.lastSeq = null;
-        meterSink.latestLevels = null;
-        meterSink.latestSpectrum = null;
-        useRemoteStore.setState({
-          snapshot: snap,
-          params: paramMap,
-          activeInstanceId: snap.instanceId,
-          activeInstanceMissing: false,
-        });
-        break;
-      }
-      case 'param.update': {
-        const instId = String(env.payload.instanceId ?? '');
-        if (instId !== st.activeInstanceId) break;
-        const origin = env.payload.originClientId as string | null | undefined;
-        const changes = (env.payload.changes as Array<{
-          id: string;
-          value: number;
-          displayText?: string;
-        }>) ?? [];
-        const now = Date.now();
-        useRemoteStore.setState((cur) => {
-          const next = { ...cur.params };
-          let mutated = false;
-          for (const ch of changes) {
-            const existing = next[ch.id];
-            if (!existing) continue;
-            const until = suppressEchoUntil.get(ch.id) ?? 0;
-            const suppressed =
-              activeGestures.has(ch.id) || now < until || (origin !== null && origin === cur.clientId);
-            if (suppressed) {
-              // Always reflect authoritative displayText; defer non-self value for trailing reconciliation
-              if (ch.displayText !== undefined && ch.displayText !== existing.displayText) {
-                next[ch.id] = { ...existing, displayText: ch.displayText };
-                mutated = true;
-              }
-              if (origin !== cur.clientId && !activeGestures.has(ch.id)) {
-                scheduleReconcile(ch.id, ch.value, ch.displayText, until - now);
-              }
-            } else {
-              next[ch.id] = {
-                ...existing,
-                value: ch.value,
-                displayText: ch.displayText ?? existing.displayText,
-              };
-              mutated = true;
-            }
-          }
-          return mutated ? { params: next } : cur;
-        });
-        break;
-      }
-      case 'state.update': {
-        const instId = String(env.payload.instanceId ?? '');
-        const patch = (env.payload.patch as Record<string, unknown>) ?? {};
-        useRemoteStore.setState((cur) => {
-          if (!cur.snapshot || cur.snapshot.instanceId !== instId) return cur;
-          return {
-            snapshot: {
-              ...cur.snapshot,
-              state: { ...cur.snapshot.state, ...patch },
-            },
-          };
-        });
-        break;
-      }
-      case 'sys.error': {
-        const code = String(env.payload.code ?? '');
-        if (
-          code === 'AUTH_INVALID' ||
-          code === 'AUTH_REJECTED' ||
-          code === 'AUTH_REQUIRED' ||
-          code === 'SESSION_CONFLICT'
-        ) {
-          memorySessionToken = null;
-          clearTimers();
-          if (ws) {
-            ws.onclose = null;
-            ws.close();
-            ws = null;
-          }
-          useRemoteStore.setState({
-            phase: 'fatal_auth',
-            approvalCode: null,
-            errorMessage:
-              code === 'SESSION_CONFLICT'
-                ? '別端末とのセッション重複を検知したため切断しました。QR コードを再スキャンしてください。'
-                : '認証が無効または終了しました。PC の QR コードを再度読み取ってください。',
-          });
-        }
-        break;
-      }
-      default:
-        break;
-    }
+    const msg = parseHubToClientMessage(ev.data);
+    if (msg) handleHubMessage(msg);
   };
 
   socket.onclose = () => {
@@ -452,7 +472,7 @@ export const useRemoteStore = create<RemoteStoreState>((set, get) => ({
     }
     const snap = createDemoSnapshot();
     const paramMap: Record<string, ParamDescriptor> = {};
-    for (const p of snap.params) paramMap[p.id] = p;
+    for (const p of snap.params) if (isParamDescriptor(p)) paramMap[p.id] = p;
     meterSink.shortId = snap.instanceShortId;
     meterSink.lastSeq = null;
     demoSeq = 0;
@@ -620,18 +640,19 @@ export const useRemoteStore = create<RemoteStoreState>((set, get) => ({
     activeGestures.clear();
   },
 
-  invokeCommand: (command: string, args = {}, instanceId?: string) => {
+  invokeCommand: (request: CommandRequest, instanceId?: string) => {
     const st = get();
     const targetId = instanceId ?? st.activeInstanceId;
     if (!targetId) return;
     if (st.phase === 'demo') {
-      if (command === 'mixcompare.selectTrack' && typeof args.trackId === 'string') {
+      if (request.command === 'mixcompare.selectTrack') {
+        const { trackId } = request.args;
         set((cur) => {
           if (!cur.snapshot) return cur;
           return {
             snapshot: {
               ...cur.snapshot,
-              state: { ...cur.snapshot.state, activeTrackId: args.trackId },
+              state: { ...cur.snapshot.state, activeTrackId: trackId },
             },
           };
         });
@@ -639,11 +660,12 @@ export const useRemoteStore = create<RemoteStoreState>((set, get) => ({
       return;
     }
     if (st.phase === 'connected') {
+      const payload: CommandInvokePayload = { ...request, instanceId: targetId };
       sendJson({
         v: PROTOCOL_VERSION,
         type: 'command.invoke',
         id: nextCommandId(),
-        payload: { instanceId: targetId, command, args },
+        payload,
       });
     }
   },

@@ -84,7 +84,9 @@ export function InstanceListView() {
                   <Button
                     size="small"
                     variant="outlined"
-                    onClick={() => invokeCommand('ui.identify', {}, inst.instanceId)}
+                    onClick={() =>
+                      invokeCommand({ command: 'ui.identify', args: {} }, inst.instanceId)
+                    }
                     sx={{ minWidth: 72, touchAction: 'manipulation' }}
                   >
                     Identify

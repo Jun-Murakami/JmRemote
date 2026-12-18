@@ -1,10 +1,38 @@
-// Protocol v1 types & binary decoder (safe in non-Secure Context http://)
+// Protocol v1 for the web client.
+//
+// Every message / payload shape comes from ./generated/messages.ts, which is generated from
+// protocol/schema/messages.schema.json (the single source of truth, ADR-06; regenerate with
+// `bun run gen:protocol`). This module re-exports those types and adds the hand-written runtime
+// helpers: binary meter decoder, command IDs, sequence comparison, pairing fragment parsing.
+// Everything here must stay safe in a non-Secure Context (http://, no crypto.randomUUID).
 
-export const PROTOCOL_VERSION = 1;
+import type {
+  CommandInvokePayload,
+  HubToClientMessage,
+  InstanceSnapshotPayload,
+  ParamDescriptor,
+  ParamValue,
+  ProtocolVersion,
+} from './generated/messages';
+
+export type * from './generated/messages';
+
+export const PROTOCOL_VERSION: ProtocolVersion = 1;
 export const BINARY_MAGIC_0 = 0x4a; // 'J'
 export const BINARY_MAGIC_1 = 0x4d; // 'M'
 export const BINARY_HEADER_BYTES = 16;
 export const MAX_BINARY_PAYLOAD_BYTES = 4096;
+
+/** The `instance.snapshot` payload as kept in the store. */
+export type InstanceSnapshot = InstanceSnapshotPayload;
+
+type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
+
+/**
+ * A `command.invoke` payload without `instanceId` (the store fills in the target instance).
+ * Still a discriminated union on `command`, so each command's `args` are checked at compile time.
+ */
+export type CommandRequest = DistributiveOmit<CommandInvokePayload, 'instanceId'>;
 
 let cmdCounter = 0;
 /** Non-Secure-Context safe command ID generator (never uses crypto.randomUUID). */
@@ -13,57 +41,37 @@ export function nextCommandId(): string {
   return `cmd-${cmdCounter}`;
 }
 
-export interface Envelope<T = unknown> {
-  v: number;
-  type: string;
-  id?: string;
-  ts?: number;
-  payload: T;
+/**
+ * Parses one text frame received on /client.
+ *
+ * Returns null for non-JSON text and for values that are not an envelope (an object with a string
+ * `type` and an object `payload`). This is NOT schema validation: the hub validates what it
+ * forwards, and per the compatibility rules (docs/02-protocol.md §7) the receiver must tolerate
+ * unknown fields and unknown `type`s, so the caller's `switch (msg.type)` needs a default branch
+ * that ignores anything it does not know.
+ */
+export function parseHubToClientMessage(text: string): HubToClientMessage | null {
+  let data: unknown;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (!isPlainObject(data)) return null;
+  if (typeof data.type !== 'string' || !isPlainObject(data.payload)) return null;
+  return data as unknown as HubToClientMessage;
 }
 
-export interface ParamDescriptor {
-  id: string;
-  name: string;
-  kind: 'float' | 'bool' | 'enum' | string;
-  minReal?: number;
-  maxReal?: number;
-  defaultNorm: number;
-  value: number;
-  unit?: string;
-  labels?: string[];
-  displayText: string;
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-export interface MeterLayout {
-  levelFields: string[];
-  spectrumBins: number;
-}
-
-export interface PublicInstanceInfo {
-  instanceId: string;
-  instanceShortId: number;
-  pluginType: string;
-  pluginName: string;
-  trackName: string;
-  nickname: string;
-  format: string;
-  schemaHash: string;
-}
-
-export interface PlaylistItem {
-  id: string;
-  title: string;
-  durationSec: number;
-}
-
-export interface InstanceSnapshot {
-  instanceId: string;
-  instanceShortId: number;
-  schemaHash: string;
-  compact?: boolean;
-  meterLayout: MeterLayout;
-  params: ParamDescriptor[];
-  state: Record<string, unknown>;
+/**
+ * `instance.snapshot` params are full descriptors, or bare values when `compact` is true (the
+ * client already holds the definitions for that schemaHash).
+ */
+export function isParamDescriptor(p: ParamDescriptor | ParamValue): p is ParamDescriptor {
+  return 'kind' in p && 'name' in p && 'defaultNorm' in p;
 }
 
 export interface DecodedMeterFrame {

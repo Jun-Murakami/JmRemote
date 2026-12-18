@@ -7,7 +7,7 @@ import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import { LevelMeterCanvas } from '../components/LevelMeterCanvas';
 import { TouchFader } from '../components/TouchFader';
-import type { PlaylistItem } from '../protocol/types';
+import { readMixCompareState } from '../protocol/mixCompareState';
 import { useRemoteStore } from '../store/remoteStore';
 
 export function MixCompareView() {
@@ -31,8 +31,7 @@ export function MixCompareView() {
   const seekParam = params.TRANSPORT_SEEK_NORM;
   const lpfFreq = params.LPF_FREQ;
 
-  const playlist = (snapshot?.state?.playlist as PlaylistItem[] | undefined) ?? [];
-  const activeTrackId = String(snapshot?.state?.activeTrackId ?? '');
+  const { playlist, activeTrackId } = readMixCompareState(snapshot?.state);
 
   const toggleBoolParam = (paramId: string, nextVal: boolean) => {
     if (missing) return;
@@ -66,7 +65,7 @@ export function MixCompareView() {
           <Button
             size="small"
             variant="text"
-            onClick={() => invokeCommand('ui.identify')}
+            onClick={() => invokeCommand({ command: 'ui.identify', args: {} })}
             sx={{ color: '#90a4ae', minWidth: 0, touchAction: 'manipulation' }}
           >
             Identify
@@ -255,7 +254,9 @@ export function MixCompareView() {
                 <Button
                   key={item.id}
                   disabled={missing}
-                  onClick={() => invokeCommand('mixcompare.selectTrack', { trackId: item.id })}
+                  onClick={() =>
+                    invokeCommand({ command: 'mixcompare.selectTrack', args: { trackId: item.id } })
+                  }
                   sx={{
                     justifyContent: 'space-between',
                     textTransform: 'none',

@@ -297,7 +297,7 @@
     },
     "MixCompareState": {
       "title": "MixCompareState",
-      "description": "MixCompare の構造化状態（instance.snapshot の state / state.update の patch）。フルパスは絶対に含めない。",
+      "description": "MixCompare の構造化状態（instance.snapshot の state / state.update の patch）。MixCompare は state.update でも毎回 3 フィールドすべてを送る（部分更新はしない）。フルパスは絶対に含めない。",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -598,7 +598,7 @@
     },
     "StateUpdatePayload": {
       "title": "StateUpdatePayload",
-      "description": "製品固有の構造化状態の差分（浅いマージ）。MixCompare は MixCompareState。",
+      "description": "製品固有の構造化状態の差分。ハブは現在の状態へトップレベルのキー単位で上書きマージする。中身の形は製品ごとの State 定義（MixCompare は MixCompareState、常に全フィールドを送る）。",
       "type": "object",
       "additionalProperties": false,
       "required": [
