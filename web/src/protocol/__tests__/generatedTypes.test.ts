@@ -30,6 +30,7 @@ describe('generated protocol types', () => {
       | 'sys.ping'
       | 'instance.subscribe'
       | 'instance.unsubscribe'
+      | 'instances.reorder'
       | 'param.begin'
       | 'param.set'
       | 'param.end'

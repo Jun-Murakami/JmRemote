@@ -3,7 +3,9 @@
 
 use crate::protocol::PublicInstanceInfo;
 use crate::security::LanInterface;
-use crate::state::{ConnectedClientSummary, HubState, PendingApprovalSummary};
+use crate::state::{
+    sorted_public_instances, ConnectedClientSummary, HubState, PendingApprovalSummary,
+};
 use serde::Serialize;
 
 /// Everything the management UI shows. Field names are the JSON the UI reads.
@@ -63,9 +65,7 @@ pub async fn admin_status(state: &HubState) -> AdminStatus {
     connected_clients.sort_by(|a, b| a.client_id.cmp(&b.client_id));
     let (hub_id, lan_interface, lan_url, pair_token_used, instances) = {
         let g = state.inner.read().await;
-        let mut instances: Vec<PublicInstanceInfo> =
-            g.plugins.values().map(|p| p.to_public_info()).collect();
-        instances.sort_by_key(|i| i.instance_short_id);
+        let instances = sorted_public_instances(&g);
         (
             g.hub_id.clone(),
             g.lan_iface.clone(),

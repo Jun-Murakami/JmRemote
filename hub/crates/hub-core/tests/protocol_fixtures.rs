@@ -444,6 +444,7 @@ async fn running_hub_sends_only_schema_valid_messages() {
         auto_approve_for_tests: true,
         hub_id: None,
         timings: Default::default(),
+        instance_order_path: None,
     })
     .await
     .expect("start hub");

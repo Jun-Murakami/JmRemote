@@ -44,6 +44,7 @@ pub async fn start(timings: HubTimings, auto_approve: bool) -> HubHandle {
         auto_approve_for_tests: auto_approve,
         hub_id: None,
         timings,
+        instance_order_path: None,
     })
     .await
 }

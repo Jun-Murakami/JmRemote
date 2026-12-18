@@ -156,6 +156,7 @@ async fn hub_never_listens_on_all_interfaces_or_a_public_address() {
             auto_approve_for_tests: true,
             hub_id: None,
             timings: timings(),
+            instance_order_path: None,
         })
         .await;
         let err = result.err().expect("must refuse");
@@ -182,6 +183,7 @@ async fn phones_outside_the_lan_subnet_are_refused() {
         auto_approve_for_tests: true,
         hub_id: None,
         timings: timings(),
+        instance_order_path: None,
     })
     .await;
     let host = format!("127.0.0.1:{}", hub.lan_port);

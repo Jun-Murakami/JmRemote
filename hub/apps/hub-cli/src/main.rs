@@ -13,6 +13,7 @@
 //!   q      quit (Ctrl+C works too)
 
 use jmremote_hub_core::admin::{admin_status, qr_terminal};
+use jmremote_hub_core::order::default_instance_order_path;
 use jmremote_hub_core::security::{list_private_lan_interfaces, load_or_create_hub_id};
 use jmremote_hub_core::state::HubState;
 use jmremote_hub_core::{start_hub, HubConfig};
@@ -56,6 +57,7 @@ async fn main() {
     let hub = match start_hub(HubConfig {
         lan_interface: ifaces.into_iter().next(),
         hub_id,
+        instance_order_path: Some(default_instance_order_path()),
         ..HubConfig::default()
     })
     .await

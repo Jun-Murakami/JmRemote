@@ -400,6 +400,9 @@ async fn handle_client_socket(
                             .handle_unsubscribe(&client_id, &unsub.instance_id)
                             .await;
                     }
+                    ClientToHub::InstancesReorder(order) => {
+                        state.reorder_instances(&order.instance_ids).await;
+                    }
                     ClientToHub::ParamBegin(p) => {
                         if let Err(code) = state
                             .handle_param_begin(&client_id, &p.instance_id, &p.param_id)

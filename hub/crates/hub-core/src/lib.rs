@@ -1,4 +1,5 @@
 pub mod admin;
+pub mod order;
 pub mod protocol;
 pub mod security;
 pub mod server;
@@ -30,6 +31,9 @@ pub struct HubConfig {
     pub hub_id: Option<String>,
     /// Timeouts and lifetimes; the default is the documented values.
     pub timings: HubTimings,
+    /// Where the plugin list order is saved (see [`order::default_instance_order_path`]).
+    /// `None` keeps it in memory for this run only (tests).
+    pub instance_order_path: Option<std::path::PathBuf>,
 }
 
 impl Default for HubConfig {
@@ -42,6 +46,7 @@ impl Default for HubConfig {
             auto_approve_for_tests: false,
             hub_id: None,
             timings: HubTimings::default(),
+            instance_order_path: None,
         }
     }
 }
@@ -136,6 +141,7 @@ pub async fn start_hub(cfg: HubConfig) -> std::io::Result<HubHandle> {
         cfg.auto_approve_for_tests,
         cfg.hub_id,
         cfg.timings,
+        cfg.instance_order_path,
     );
 
     let qr_url = state.current_qr_url().await;
@@ -215,6 +221,7 @@ mod tests {
             auto_approve_for_tests: true,
             hub_id: None,
             timings: Default::default(),
+            instance_order_path: None,
         };
         let hub = start_hub(cfg).await.expect("start hub");
         let local_secret = hub.state.inner.read().await.local_secret.clone();

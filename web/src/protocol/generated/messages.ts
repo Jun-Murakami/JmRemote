@@ -96,6 +96,7 @@ export type ClientToHubMessage =
   | SysPingMessage
   | InstanceSubscribeMessage
   | InstanceUnsubscribeMessage
+  | InstancesReorderMessage
   | ParamBeginMessage
   | ClientParamSetMessage
   | ParamEndMessage
@@ -500,6 +501,25 @@ export interface InstanceUnsubscribeMessage {
 }
 export interface InstanceUnsubscribePayload {
   instanceId: InstanceId;
+}
+/**
+ * Client → Hub。プラグイン一覧の並び順の変更（スマホでドラッグした結果）。ハブは順番を保存し、全スマホに instances.list を送り直す。ハブの画面の一覧も同じ順になる。
+ */
+export interface InstancesReorderMessage {
+  v: ProtocolVersion;
+  type: 'instances.reorder';
+  id?: MessageId;
+  ts?: Timestamp;
+  payload: InstancesReorderPayload;
+}
+export interface InstancesReorderPayload {
+  /**
+   * スマホに見えている一覧の新しい順番。今つながっていない ID は無視され、ここにない接続中のインスタンスは後ろに付く。
+   *
+   * @minItems 1
+   * @maxItems 256
+   */
+  instanceIds: InstanceId[];
 }
 /**
  * Client → Hub。

@@ -951,6 +951,55 @@
         }
       }
     },
+    "InstancesReorderMessage": {
+      "title": "InstancesReorderMessage",
+      "description": "Client → Hub。プラグイン一覧の並び順の変更（スマホでドラッグした結果）。ハブは順番を保存し、全スマホに instances.list を送り直す。ハブの画面の一覧も同じ順になる。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "v",
+        "type",
+        "payload"
+      ],
+      "properties": {
+        "v": {
+          "$ref": "#/definitions/ProtocolVersion"
+        },
+        "type": {
+          "type": "string",
+          "const": "instances.reorder"
+        },
+        "id": {
+          "$ref": "#/definitions/MessageId"
+        },
+        "ts": {
+          "$ref": "#/definitions/Timestamp"
+        },
+        "payload": {
+          "$ref": "#/definitions/InstancesReorderPayload"
+        }
+      }
+    },
+    "InstancesReorderPayload": {
+      "title": "InstancesReorderPayload",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "instanceIds"
+      ],
+      "properties": {
+        "instanceIds": {
+          "description": "スマホに見えている一覧の新しい順番。今つながっていない ID は無視され、ここにない接続中のインスタンスは後ろに付く。",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 256,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/definitions/InstanceId"
+          }
+        }
+      }
+    },
     "InstanceSnapshotPayload": {
       "title": "InstanceSnapshotPayload",
       "type": "object",
@@ -1710,6 +1759,9 @@
         },
         {
           "$ref": "#/definitions/InstanceUnsubscribeMessage"
+        },
+        {
+          "$ref": "#/definitions/InstancesReorderMessage"
         },
         {
           "$ref": "#/definitions/ParamBeginMessage"

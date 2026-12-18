@@ -308,6 +308,8 @@ pub enum ClientToHub {
     InstanceSubscribe(SubscribePayload),
     #[serde(rename = "instance.unsubscribe")]
     InstanceUnsubscribe(UnsubscribePayload),
+    #[serde(rename = "instances.reorder")]
+    InstancesReorder(InstancesReorderPayload),
     #[serde(rename = "param.begin")]
     ParamBegin(ParamGesturePayload),
     #[serde(rename = "param.set")]
@@ -324,6 +326,7 @@ impl ClientToHub {
         "sys.ping",
         "instance.subscribe",
         "instance.unsubscribe",
+        "instances.reorder",
         "param.begin",
         "param.set",
         "param.end",
@@ -339,6 +342,14 @@ impl ClientToHub {
             ClientToHub::SysPing(_) => Ok(()),
             ClientToHub::InstanceSubscribe(p) => require(valid_id(&p.instance_id)),
             ClientToHub::InstanceUnsubscribe(p) => require(valid_id(&p.instance_id)),
+            ClientToHub::InstancesReorder(p) => {
+                let ids = &p.instance_ids;
+                require(!ids.is_empty() && ids.len() <= MAX_REORDER_IDS)?;
+                require(ids.iter().all(|i| valid_id(i)))?;
+                let unique: std::collections::HashSet<&str> =
+                    ids.iter().map(String::as_str).collect();
+                require(unique.len() == ids.len())
+            }
             ClientToHub::ParamBegin(p) | ClientToHub::ParamEnd(p) => p.validate(),
             ClientToHub::ParamSet(p) => {
                 require(valid_id(&p.instance_id) && valid_id(&p.param_id))?;
@@ -769,6 +780,15 @@ fn default_meter_hz() -> u32 {
 #[serde(rename_all = "camelCase")]
 pub struct UnsubscribePayload {
     pub instance_id: String,
+}
+
+/// Most ids an `instances.reorder` may carry (schema `maxItems`).
+pub const MAX_REORDER_IDS: usize = 256;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InstancesReorderPayload {
+    pub instance_ids: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

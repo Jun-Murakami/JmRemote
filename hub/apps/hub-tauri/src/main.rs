@@ -14,6 +14,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use jmremote_hub_core::admin::{admin_status, AdminStatus};
+use jmremote_hub_core::order::default_instance_order_path;
 use jmremote_hub_core::security::{
     list_private_lan_interfaces, load_or_create_hub_id, LanInterface,
 };
@@ -90,6 +91,7 @@ impl HubSlot {
         let config = HubConfig {
             lan_interface,
             hub_id: self.hub_id.clone(),
+            instance_order_path: Some(default_instance_order_path()),
             ..HubConfig::default()
         };
         match start_hub(config).await {
@@ -383,9 +385,10 @@ async fn fingerprint(
     instances.sort();
     let mut pending_ids: Vec<&String> = known_requests.iter().collect();
     pending_ids.sort();
+    // The order version: a phone's drag refreshes the Plugins panel at once.
     format!(
-        "{pending_ids:?}|{clients:?}|{instances:?}|{}|{}",
-        g.pair_token.token, g.pair_token.consumed
+        "{pending_ids:?}|{clients:?}|{instances:?}|{}|{}|{}",
+        g.pair_token.token, g.pair_token.consumed, g.instance_order_version
     )
 }
 

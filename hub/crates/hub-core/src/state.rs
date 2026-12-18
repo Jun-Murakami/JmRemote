@@ -1,3 +1,4 @@
+use crate::order::InstanceOrder;
 use crate::protocol::{
     encode, CommandInvokePayload, CommandResultPayload, ErrorCode, HubParamSetPayload, HubToClient,
     HubToPlugin, InstanceSnapshotPayload, InstancesListPayload, MeterControlPayload, MeterLayout,
@@ -13,6 +14,7 @@ use serde::Serialize;
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 use std::net::IpAddr;
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::sync::{mpsc, oneshot, watch, RwLock};
@@ -232,6 +234,13 @@ pub struct HubInner {
 
     pub next_short_id: u32,
     pub plugins: HashMap<String, PluginEntry>,
+    /// Order of the plugin list set by a phone (`instances.reorder`), shared by every phone and
+    /// the hub window.
+    pub instance_order: InstanceOrder,
+    /// Where the order is saved; `None` keeps it in memory only (tests).
+    pub instance_order_path: Option<PathBuf>,
+    /// Bumped on every order change, so an older save never overwrites a newer one.
+    pub instance_order_version: u64,
     pub short_id_to_instance: HashMap<u32, String>,
 
     pub pair_token: PairTokenState,
@@ -255,6 +264,8 @@ pub struct HubInner {
 #[derive(Clone)]
 pub struct HubState {
     pub inner: Arc<RwLock<HubInner>>,
+    /// Version of the order last written to disk (saves run on a blocking thread).
+    order_saved_version: Arc<std::sync::Mutex<u64>>,
     /// Becomes `true` when the hub shuts down; every connection handler watches it.
     shutdown: Arc<watch::Sender<bool>>,
 }
@@ -267,8 +278,13 @@ impl HubState {
         auto_approve_for_tests: bool,
         hub_id: Option<String>,
         timings: HubTimings,
+        instance_order_path: Option<PathBuf>,
     ) -> Self {
         let hub_id = hub_id.unwrap_or_else(|| Uuid::new_v4().to_string());
+        let instance_order = instance_order_path
+            .as_deref()
+            .map(InstanceOrder::load)
+            .unwrap_or_default();
         let local_secret = generate_token_256();
         let pair_token = PairTokenState {
             token: generate_token_256(),
@@ -286,6 +302,9 @@ impl HubState {
                 auto_approve_for_tests,
                 next_short_id: 1,
                 plugins: HashMap::new(),
+                instance_order,
+                instance_order_path,
+                instance_order_version: 0,
                 short_id_to_instance: HashMap::new(),
                 pair_token,
                 pending_approvals: HashMap::new(),
@@ -298,6 +317,7 @@ impl HubState {
                 ip_failures: HashMap::new(),
             })),
             shutdown: Arc::new(watch::channel(false).0),
+            order_saved_version: Arc::new(std::sync::Mutex::new(0)),
         }
     }
 
@@ -572,6 +592,51 @@ impl HubState {
         };
         for ctx in client_txs {
             let _ = ctx.try_send(OutboundMsg::Text(list_msg.clone()));
+        }
+    }
+
+    /// `instances.reorder` from a phone: applies the order (see [`InstanceOrder::reorder`]),
+    /// sends every phone the reordered `instances.list` and saves the order. Nothing happens
+    /// when the order is unchanged.
+    pub async fn reorder_instances(&self, requested: &[String]) {
+        let (list_msg, client_txs, save) = {
+            let mut g = self.inner.write().await;
+            let connected: Vec<String> = sorted_public_instances(&g)
+                .into_iter()
+                .map(|i| i.instance_id)
+                .collect();
+            if !g.instance_order.reorder(requested, &connected) {
+                return;
+            }
+            g.instance_order_version += 1;
+            let list_msg = build_instances_list_text(&g);
+            let client_txs: Vec<_> = g
+                .sessions
+                .values()
+                .filter_map(|s| s.active_tx.clone())
+                .collect();
+            let save = g
+                .instance_order_path
+                .clone()
+                .map(|path| (path, g.instance_order.clone(), g.instance_order_version));
+            (list_msg, client_txs, save)
+        };
+        for ctx in client_txs {
+            let _ = ctx.try_send(OutboundMsg::Text(list_msg.clone()));
+        }
+        if let Some((path, order, version)) = save {
+            let saved = self.order_saved_version.clone();
+            let _ = tokio::task::spawn_blocking(move || {
+                let mut last = saved.lock().unwrap_or_else(|e| e.into_inner());
+                if version <= *last {
+                    return;
+                }
+                match order.save(&path) {
+                    Ok(()) => *last = version,
+                    Err(e) => tracing::warn!("could not save the plugin order: {e}"),
+                }
+            })
+            .await;
         }
     }
 
@@ -1185,10 +1250,16 @@ impl HubState {
     }
 }
 
-pub fn build_instances_list_text(g: &HubInner) -> String {
+/// The connected instances in list order (the order a phone set, then the connection order).
+pub fn sorted_public_instances(g: &HubInner) -> Vec<PublicInstanceInfo> {
     let mut instances: Vec<PublicInstanceInfo> =
         g.plugins.values().map(|p| p.to_public_info()).collect();
-    instances.sort_by_key(|i| i.instance_short_id);
+    g.instance_order.sort(&mut instances);
+    instances
+}
+
+pub fn build_instances_list_text(g: &HubInner) -> String {
+    let instances = sorted_public_instances(g);
     encode(
         &HubToClient::InstancesList(InstancesListPayload { instances }),
         None,
