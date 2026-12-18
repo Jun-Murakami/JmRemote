@@ -1,0 +1,27 @@
+# --- Rust (hub) ---
+hub/target/
+
+# --- Web ---
+web/node_modules/
+web/dist/
+web/coverage/
+*.tsbuildinfo
+
+# --- C++ ---
+cpp/**/build/
+cpp/**/build-*/
+*.exe
+*.obj
+*.pdb
+*.ilk
+
+# --- Editor / OS ---
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# --- Local secrets ---
+.env
+.env.*
+!.env.example

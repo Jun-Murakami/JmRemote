@@ -1,0 +1,91 @@
+# 04. プラグイン統合設計（C++ / JUCE / iPlug2 — v1.1）
+
+## 1. 共通方針（ゼロ外部依存・CMake `FetchContent`）
+
+6 製品（JUCE 4 製品 + iPlug2 2 製品）への組み込みコスト・ビルド設定・ライセンス台帳負荷を最小化するため、**ゼロ外部依存の自前最小 RFC 6455 クライアント（C++17 / 約 500 行）** を `jmremote-client` として実装する。
+
+- **自前 WS クライアントの根拠**: プラグイン側が喋るのは `127.0.0.1` の平文 `ws://` のみ（TLS・圧縮・プロキシ不要）。WinSock2 / POSIX socket + HTTP Upgrade + SHA-1/Base64 + マスク付き Text/Binary/Ping/Pong/Close の最小実装に絞ることで、`IXWebSocket` に伴う OpenSSL/zlib 除外・MSVC ランタイム整合・サードパーティライセンス追加を一括回避できる。
+- **PIMPL 隠蔽**: パブリックヘッダ（`include/jmremote/*.h`）には JSON ライブラリ型や OS ソケットヘッダを一切露出しない（Synth-80 同梱の `nlohmann/json` 等との ODR / バージョン衝突防止）。
+- **ビルド・ライセンス台帳要件**:
+  - 各プラグインからは **CMake `FetchContent`（コミット/タグ固定）** で取り込む（`../JmRemote` 相対参照は `Synth80` の `scan-native-licenses.ts` が OS SDK 扱いで除外するため禁止）。
+  - Linux の VST3 / LV2 / CLAP（`.so`）リンクに備え、ターゲットに `POSITION_INDEPENDENT_CODE ON` を設定する。
+
+```
+JmRemote/cpp/
+  jmremote-client/            # ゼロ外部依存 C++17 WS クライアント (CMake target)
+    include/jmremote/
+      Client.h                # PIMPL 公開インタフェース
+      Types.h
+    src/
+      WsSocket_win.cpp / WsSocket_posix.cpp
+      Rfc6455.cpp
+      ClientImpl.cpp
+  adapters/
+    juce/                     # MixCompare / ZeroEQ / ZeroComp / ZeroLimit 用
+      JuceRemoteBridge.h/.cpp
+    iplug2/                   # Synth-80 / Synth81Z 用
+      IPlug2RemoteBridge.h/.cpp
+```
+
+---
+
+## 2. オーディオスレッド安全性（全製品共通・厳守事項）
+
+- **`processBlock` / `ProcessBlock` / `OnParamChange` / `APVTS::Listener`（audio thread 呼び出し時）からロック・ヒープ確保・I/O・ネットワーク送信・`callAsync` を一切行わない。**
+- **パラメータ変更通知の RT 安全パターン**:
+  - `APVTS::Listener` / `AudioProcessorParameter::Listener` 内では **パラメータ index 固定の `std::atomic<bool>` 配列（または `std::atomic<uint64_t>` ビットセット）のセットのみ** を行う。
+  - 実値の読み出し、`getCurrentValueAsText()`（`juce::String` 確保）、JSON 生成はすべて **Message Thread の 30–60 Hz タイマー** でまとめて行う。
+- **Single-Consumer メーター競合の解消（重要）**:
+  - 既存の `MixCompare::getTruePeakLevelAndDecay()` および `ZeroEQ::readAndDecayMax()` / `drainAndCompute()` は呼び出しごとに状態を変更する破壊的読み出し。
+  - Editor と Remote が別々に呼ぶと減衰速度や FFT フレームが壊れるため、**`AudioProcessor` 側の単一タイマー（Editor 開 OR Remote メーター購読中のみ稼働）で読み取り専用 `MeterSnapshot` を生成し、Editor と `JuceRemoteBridge` の双方が同一スナップショットを参照**する構造へ改める。
+  - `Synth80` も `mScope.setActive(localScopeActive || remoteScopeSubscribed)` とし、エディタ閉でもスマホ向けスコープ配信を維持する。
+
+---
+
+## 3. JUCE アダプタ設計（MixCompare / Zero シリーズ）
+
+### ライフタイム安全とスキャン時即破棄対策
+- `JuceRemoteBridge` はエディタ閉でも動作を継続するため **`AudioProcessor` 所有** とする（`Component::SafePointer` は非 `Component` のため使用不可）。
+- **破棄ガード**: `std::shared_ptr<std::atomic<bool>> alive` を保持し、
+  1. `~JuceRemoteBridge()` 先頭で **Network Thread を `stop()` + `join()`**
+  2. 直後に **`*alive = false`**（Message Thread キューに残った `callAsync` を安全に no-op 化）
+  3. `AudioProcessor` デストラクタの **最初期**（APVTS リスナー解除・各マネージャ破棄より前）に `remoteBridge.reset()` を呼ぶ。
+- **遅延起動**: `AudioProcessor` コンストラクタではスレッド起動・ソケット接続を行わない（AAX `Describe` / ホストスキャン時の生成→即破棄で無駄なスレッド生成を避ける）。ユーザーが「Remote ON」にした時点で初めて接続を開始する。
+
+### スマホ → プラグイン反映
+- `juce::MessageManager::callAsync`（`alive` ガード付き）経由で以下を実行（ハブ・C++ 双方で有限値かつ `[0.0, 1.0]` を検証済みの値のみ適用）：
+  - `param.begin` → `param->beginChangeGesture()`
+  - `param.set` → `param->setValueNotifyingHost(normalizedValue)`
+  - `param.end` → `param->endChangeGesture()`
+- 操作元の `clientId` を記録し、直後の変更通知へ `originClientId` を付与する。
+
+### MixCompare 実コード整合（PoV 第 1 ターゲット）
+実コード（`MixCompare/plugin/src/ParameterIDs.h`, `PluginEditor.cpp`）に合わせて以下を整備する：
+- **実 APVTS パラメータ**: `SOURCE_SELECT`, `HOST_GAIN`, `PLAYLIST_GAIN`, `LPF_ENABLED`, `LPF_FREQ` に加え、既に非オートメーション APVTS 化済みのトランスポート（`TRANSPORT_PLAYING`, `TRANSPORT_LOOP_ENABLED`, `TRANSPORT_SEEK_NORM`, `LOOP_START_NORM`, `LOOP_END_NORM`, `PLAYLIST_CURRENT_INDEX_NORM`）をそのまま双方向同期する。
+- **`PluginEditor` 依存の解消**: 現在 `PluginEditor` 内に実装されている `handlePlaylistAction`（選曲等）および `metering_reset` ロジックを `PluginProcessor` 側へ抽出し、Editor 閉でも `JuceRemoteBridge` から安全に実行可能にする。
+- **識別（OQ-02）**: 任意ニックネーム（ValueTree / セッション保存）と、`ui.identify` 受信時の PC エディタ枠点滅（Editor 開時のみ）をサポート。
+
+### ZeroEQ / ZeroComp / ZeroLimit（Phase 2）
+- **ZeroEQ**: 8 バンド APVTS + `AudioProcessor` 側単一タイマーで生成した Pre/Post 256-bin FFT（Binary FrameType `2`）および Momentary LKFS（FrameType `1`）。
+- **ZeroComp / ZeroLimit**: 主要 APVTS + I/O・GR メーター（Binary FrameType `1`）。
+
+---
+
+## 4. iPlug2 アダプタ設計（Synth-80 / Synth81Z — Phase 3）
+
+- **`OnIdle` 門番ルール遵守**: `Synth80.h` 先頭の `mIdleReady` / `mInIdle` より前にメンバを置かない。
+- **UI スレッド配送**: iPlug2 には `MessageManager::callAsync` がないため、`IPlug2RemoteBridge` に lock-free（または短い mutex 保護の）受信キューを持たせ、`Synth80::OnIdle()` の `if (!mIdleReady || mInIdle) return;` 通過後にのみドレインする。
+- **ホスト通知＋PC WebView ミラー同期**:
+  - `param.begin` → `BeginInformHostOfParamChangeFromUI(paramIdx)`
+  - `param.set` → `SendParameterValueFromUI(paramIdx, norm)` **＋ `SendParameterValueFromDelegate(paramIdx, norm, true)`**（`SendParameterValueFromUI` は `SPVFD` を返さないため、開いている PC WebView のノブ追従に必須）
+  - `param.end` → `EndInformHostOfParamChangeFromUI(paramIdx)`
+  - ※全 4 フォーマット（VST3 / AU / AAX / CLAP）で `Plugin`（`IPlugAPIBase`）直結のためエディタ閉でも安全に動作する。
+- **実値表示**: `GetParam(idx)->GetDisplay(...)` を `displayText` として送信。
+- **iPlug2 submodule 無改造原則**: `iPlug2/` へのパッチ追加なし。
+
+---
+
+## 5. ハブ接続・サンドボックス耐性
+
+- プラグインは `Remote ON` 時にユーザー専用ディレクトリの `hub.json` を読み込み、`127.0.0.1:<loopbackPort>` へ接続する（ファイル未存在・`ECONNREFUSED` 時は「JmRemote Hub を起動してください」と非致命的表示）。
+- **macOS App Sandbox（AU）対応**: コンテナ隔離により `hub.json` が読めない／`127.0.0.1` 接続が拒否された場合もクラッシュさせず、UI に非致命的ステータスを表示して通常プラグイン動作を継続する。

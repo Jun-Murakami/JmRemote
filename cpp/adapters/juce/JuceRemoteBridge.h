@@ -1,0 +1,254 @@
+#pragma once
+
+#include "jmremote/Client.h"
+#include <juce_audio_processors/juce_audio_processors.h>
+#include <atomic>
+#include <functional>
+#include <memory>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+namespace jmremote {
+
+/**
+ * JUCE AudioProcessorValueTreeState adapter for JmRemote (header-only for easy plugin integration).
+ *
+ * RT-safety & lifetime rules:
+ * - Owned by AudioProcessor (survives PluginEditor close).
+ * - APVTS parameterChanged() only sets an atomic dirty flag (lock-free, alloc-free).
+ * - A 30Hz Message Thread timer drains dirty flags, formats displayText, and sends param.update.
+ * - Destructor stops & joins network thread BEFORE clearing `alive_` so queued callAsync lambdas no-op safely.
+ */
+class JuceRemoteBridge : private juce::AudioProcessorValueTreeState::Listener,
+                         private juce::Timer {
+public:
+    using CommandHandler = std::function<bool(const std::string& command, const std::string& argsJson, std::string& outDataJson, std::string& outError)>;
+    using MeterCallback = std::function<void(bool enabled, uint32_t hz)>;
+    using ConnectionCallback = std::function<void(bool connected, const std::string& statusText)>;
+
+    JuceRemoteBridge(juce::AudioProcessorValueTreeState& apvts,
+                     std::string pluginType,
+                     std::string pluginName,
+                     std::string pluginVersion,
+                     std::string formatName)
+        : apvts_(apvts),
+          pluginType_(std::move(pluginType)),
+          pluginName_(std::move(pluginName)),
+          pluginVersion_(std::move(pluginVersion)),
+          formatName_(std::move(formatName)),
+          alive_(std::make_shared<std::atomic<bool>>(true)) {
+        instanceId_ = juce::Uuid().toDashedString().toStdString();
+        auto& params = apvts_.processor.getParameters();
+        paramList_.reserve(static_cast<size_t>(params.size()));
+        paramIdsRaw_.reserve(static_cast<size_t>(params.size()));
+        for (auto* p : params) {
+            if (auto* withId = dynamic_cast<juce::AudioProcessorParameterWithID*>(p)) {
+                const size_t idx = paramList_.size();
+                paramList_.push_back(withId);
+                paramIdsRaw_.push_back(withId->paramID.toStdString());
+                idToIndex_[paramIdsRaw_.back()] = idx;
+            }
+        }
+        dirtyFlags_ = std::make_unique<std::atomic<bool>[]>(paramList_.size());
+        for (size_t i = 0; i < paramList_.size(); ++i) {
+            dirtyFlags_[i].store(false, std::memory_order_relaxed);
+            apvts_.addParameterListener(paramList_[i]->paramID, this);
+        }
+    }
+
+    ~JuceRemoteBridge() override {
+        stopTimer();
+        client_.stop();
+        alive_->store(false, std::memory_order_release);
+        for (auto* p : paramList_) {
+            apvts_.removeParameterListener(p->paramID, this);
+        }
+    }
+
+    void setCommandHandler(CommandHandler handler) { commandHandler_ = std::move(handler); }
+    void setMeterSubscriptionCallback(MeterCallback cb) { meterCb_ = std::move(cb); }
+    void setConnectionCallback(ConnectionCallback cb) { connectionCb_ = std::move(cb); }
+    void setMeterLayout(MeterLayout layout) { meterLayout_ = std::move(layout); }
+    void setNickname(std::string name) { nickname_ = std::move(name); }
+
+    /// Starts remote connection lazily (never call from AudioProcessor constructor to avoid DAW scan overhead).
+    void setEnabled(bool enabled, const std::string& initialStateJson = "{}") {
+        if (enabled == enabled_.load()) return;
+        enabled_.store(enabled);
+        if (!enabled) {
+            stopTimer();
+            client_.stop();
+            meterSubscribed_.store(false);
+            if (meterCb_) meterCb_(false, 0);
+            return;
+        }
+
+        PluginRegistration reg;
+        reg.instanceId = instanceId_;
+        reg.pluginType = pluginType_;
+        reg.pluginName = pluginName_;
+        reg.pluginVersion = pluginVersion_;
+        reg.schemaHash = pluginType_ + "-" + pluginVersion_;
+        reg.format = formatName_;
+        reg.nickname = nickname_;
+        reg.capabilities = { "params", "meters", "commands", "identify" };
+        reg.meterLayout = meterLayout_;
+        reg.initialStateJson = initialStateJson;
+
+        for (auto* p : paramList_) {
+            ParamDescriptor desc;
+            desc.id = p->paramID.toStdString();
+            desc.name = p->getName(64).toStdString();
+            desc.defaultNorm = static_cast<double>(p->getDefaultValue());
+            desc.value = static_cast<double>(p->getValue());
+            desc.displayText = p->getCurrentValueAsText().toStdString();
+            if (dynamic_cast<juce::AudioParameterBool*>(p) != nullptr) {
+                desc.kind = "bool";
+            } else if (auto* choice = dynamic_cast<juce::AudioParameterChoice*>(p)) {
+                desc.kind = "enum";
+                for (const auto& c : choice->choices) desc.labels.push_back(c.toStdString());
+            } else {
+                desc.kind = "float";
+                if (auto* ranged = dynamic_cast<juce::RangedAudioParameter*>(p)) {
+                    const auto& range = ranged->getNormalisableRange();
+                    desc.minReal = static_cast<double>(range.start);
+                    desc.maxReal = static_cast<double>(range.end);
+                    desc.hasRealRange = true;
+                }
+            }
+            reg.params.push_back(std::move(desc));
+        }
+
+        auto aliveFlag = alive_;
+        ClientCallbacks cbs;
+        cbs.onConnectionState = [this, aliveFlag](bool conn, const std::string& status) {
+            juce::MessageManager::callAsync([this, aliveFlag, conn, status]() {
+                if (!aliveFlag->load(std::memory_order_acquire)) return;
+                if (connectionCb_) connectionCb_(conn, status);
+            });
+        };
+        cbs.onParamBegin = [this, aliveFlag](const std::string& paramId) {
+            juce::MessageManager::callAsync([this, aliveFlag, paramId]() {
+                if (!aliveFlag->load(std::memory_order_acquire)) return;
+                if (auto* p = findParam(paramId)) p->beginChangeGesture();
+            });
+        };
+        cbs.onParamSet = [this, aliveFlag](const std::string& paramId, double norm, const std::string& origin) {
+            juce::MessageManager::callAsync([this, aliveFlag, paramId, norm, origin]() {
+                if (!aliveFlag->load(std::memory_order_acquire)) return;
+                if (auto* p = findParam(paramId)) {
+                    lastOriginClientId_ = origin;
+                    p->setValueNotifyingHost(static_cast<float>(norm));
+                }
+            });
+        };
+        cbs.onParamEnd = [this, aliveFlag](const std::string& paramId) {
+            juce::MessageManager::callAsync([this, aliveFlag, paramId]() {
+                if (!aliveFlag->load(std::memory_order_acquire)) return;
+                if (auto* p = findParam(paramId)) p->endChangeGesture();
+            });
+        };
+        cbs.onMeterControl = [this, aliveFlag](bool on, uint32_t hz) {
+            meterSubscribed_.store(on, std::memory_order_release);
+            juce::MessageManager::callAsync([this, aliveFlag, on, hz]() {
+                if (!aliveFlag->load(std::memory_order_acquire)) return;
+                if (meterCb_) meterCb_(on, hz);
+            });
+        };
+        cbs.onCommand = [this, aliveFlag](const std::string& cmdId, const std::string& cmd, const std::string& argsJson) {
+            juce::MessageManager::callAsync([this, aliveFlag, cmdId, cmd, argsJson]() {
+                if (!aliveFlag->load(std::memory_order_acquire)) return;
+                std::string dataJson = "{}";
+                std::string err;
+                bool ok = false;
+                if (commandHandler_) {
+                    ok = commandHandler_(cmd, argsJson, dataJson, err);
+                } else {
+                    err = "COMMAND_FORBIDDEN";
+                }
+                client_.sendCommandResult(cmdId, ok, dataJson, err);
+            });
+        };
+
+        client_.start(std::move(reg), std::move(cbs));
+        startTimerHz(30);
+    }
+
+    bool isEnabled() const { return enabled_.load(); }
+    bool isConnected() const { return client_.isConnected(); }
+    bool isMeterSubscribed() const { return meterSubscribed_.load(std::memory_order_acquire); }
+
+    void sendStateUpdateJson(const std::string& patchJson) {
+        if (enabled_.load()) client_.sendStateUpdateJson(patchJson);
+    }
+
+    void pushLevelMeterSnapshot(const float* values, size_t count) {
+        if (enabled_.load() && meterSubscribed_.load(std::memory_order_acquire)) {
+            client_.sendLevelMeter(values, count);
+        }
+    }
+
+private:
+    juce::AudioProcessorParameterWithID* findParam(const std::string& id) {
+        auto it = idToIndex_.find(id);
+        return it != idToIndex_.end() ? paramList_[it->second] : nullptr;
+    }
+
+    // RT-safe: called from audio thread during DAW automation playback (zero-alloc linear scan over tiny param list).
+    void parameterChanged(const juce::String& parameterID, float) override {
+        const char* raw = parameterID.toRawUTF8();
+        for (size_t i = 0; i < paramIdsRaw_.size(); ++i) {
+            if (paramIdsRaw_[i] == raw) {
+                dirtyFlags_[i].store(true, std::memory_order_release);
+                return;
+            }
+        }
+    }
+
+    // Message thread 30Hz drain
+    void timerCallback() override {
+        if (!client_.isConnected()) return;
+        std::vector<ParamChange> batch;
+        for (size_t i = 0; i < paramList_.size(); ++i) {
+            if (dirtyFlags_[i].exchange(false, std::memory_order_acq_rel)) {
+                auto* p = paramList_[i];
+                ParamChange ch;
+                ch.id = p->paramID.toStdString();
+                ch.value = static_cast<double>(p->getValue());
+                ch.displayText = p->getCurrentValueAsText().toStdString();
+                batch.push_back(std::move(ch));
+            }
+        }
+        if (!batch.empty()) {
+            client_.sendParamUpdates(batch, lastOriginClientId_);
+            lastOriginClientId_.clear();
+        }
+    }
+
+    juce::AudioProcessorValueTreeState& apvts_;
+    std::string instanceId_;
+    std::string pluginType_;
+    std::string pluginName_;
+    std::string pluginVersion_;
+    std::string formatName_;
+    std::string nickname_;
+    MeterLayout meterLayout_;
+
+    std::vector<juce::AudioProcessorParameterWithID*> paramList_;
+    std::vector<std::string> paramIdsRaw_;
+    std::unordered_map<std::string, size_t> idToIndex_;
+    std::unique_ptr<std::atomic<bool>[]> dirtyFlags_;
+
+    std::shared_ptr<std::atomic<bool>> alive_;
+    std::atomic<bool> enabled_{ false };
+    std::atomic<bool> meterSubscribed_{ false };
+    std::string lastOriginClientId_;
+
+    CommandHandler commandHandler_;
+    MeterCallback meterCb_;
+    ConnectionCallback connectionCb_;
+    Client client_;
+};
+
+} // namespace jmremote

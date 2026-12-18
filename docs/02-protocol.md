@@ -1,0 +1,325 @@
+# 02. 通信プロトコル仕様（v1.1）
+
+## 1. 接続エンドポイント & 発見規約
+
+| 経路 | URL | バインド対象 |
+| :--- | :--- | :--- |
+| **プラグイン → ハブ** | `ws://127.0.0.1:<loopback_port>/plugin` | `127.0.0.1` 専用 |
+| **スマホ → ハブ (HTTP)** | `http://<lan_ip>:<lan_port>/` | 単一プライベート IPv4 のみ（`0.0.0.0` 禁止） |
+| **スマホ → ハブ (WS)** | `ws://<lan_ip>:<lan_port>/client` | 同上（認証・Origin 検証必須） |
+
+### ポート探索と設定ファイル（`hub.json`）
+- `<loopback_port>`: `18765–18785` の空きポート（枯渇時はエラー終了）。
+- `<lan_port>`: `8765–8785` の空きポート（枯渇時はエラー終了）。
+- 配置先（ユーザー専用 `0700` ディレクトリ、原子的 `rename` で書込）:
+  - Windows: `%LOCALAPPDATA%\JmRemote\hub.json`（現ユーザー SID 限定 DACL）
+  - macOS: `~/Library/Application Support/JmRemote/hub.json`
+  - Linux: `$XDG_RUNTIME_DIR/jmremote/hub.json`
+- 内容: `{ "pid": 12345, "loopbackPort": 18765, "localSecret": "<256bit hex>", "lanUrl": "http://192.168.1.10:8765" }`
+- ※macOS App Sandbox 下でファイル参照できないプラグインは固定デフォルト `18765` への直接接続フォールバック経路を将来検討（詳細は [04-plugin-integration.md](04-plugin-integration.md)）。
+
+---
+
+## 2. 共通エンベロープ（JSON テキストフレーム）
+
+```json
+{
+  "v": 1,
+  "type": "param.set",
+  "id": "cmd-1",
+  "ts": 1734480000123,
+  "payload": {}
+}
+```
+
+- `v`: プロトコルバージョン（`1`）。
+- 受信上限: `/client` 側 JSON 最大 **64 KB**・ネスト深さ **16**、`/plugin` 側 JSON 最大 **512 KB**（Synth-80 の約 200 パラメータ登録を余裕で収容）。
+
+---
+
+## 3. プラグイン ↔ ハブ間メッセージ
+
+### 3.1 プラグイン登録（Plugin → Hub） & 応答（Hub → Plugin）
+接続後 5 秒以内に送信必須。数値は **normalized `[0.0, 1.0]`**（`value`, `defaultNorm`）と **実値**（`minReal`, `maxReal`）をフィールド名で明確分離する。
+
+```json
+// Plugin → Hub
+{
+  "v": 1,
+  "type": "plugin.register",
+  "payload": {
+    "minV": 1,
+    "maxV": 1,
+    "localSecret": "<hub.json の秘密トークン>",
+    "instanceId": "uuid-v4",
+    "pluginType": "mixcompare",
+    "pluginName": "MixCompare",
+    "pluginVersion": "3.0.10",
+    "schemaHash": "sha256-prefix-or-version",
+    "format": "VST3",
+    "trackName": "Master",
+    "nickname": "Master Ref",
+    "capabilities": ["params", "meters", "commands", "identify"],
+    "meterLayout": {
+      "levelFields": ["hostPeakL", "hostPeakR", "playlistPeakL", "playlistPeakR", "lufsM"],
+      "spectrumBins": 0
+    },
+    "params": [
+      {
+        "id": "SOURCE_SELECT",
+        "name": "Source",
+        "kind": "enum",
+        "defaultNorm": 0.0,
+        "value": 0.0,
+        "labels": ["HOST", "WAV"],
+        "displayText": "HOST"
+      },
+      {
+        "id": "HOST_GAIN",
+        "name": "Host Gain",
+        "kind": "float",
+        "minReal": -60.0,
+        "maxReal": 6.0,
+        "defaultNorm": 0.909,
+        "value": 0.909,
+        "unit": "dB",
+        "displayText": "0.0 dB"
+      }
+    ],
+    "initialState": {}
+  }
+}
+```
+
+```json
+// Hub → Plugin (受理応答)
+{
+  "v": 1,
+  "type": "plugin.register.ack",
+  "payload": {
+    "instanceId": "uuid-v4",
+    "instanceShortId": 1,
+    "hubId": "hub-persistent-uuid"
+  }
+}
+```
+
+- `instanceShortId`: ハブが `1` から単調増加で採番する `uint32`（**非再利用**）。プラグインが直接 Binary Frame ヘッダへ書き込むことで、ハブはゼロコピー転送できる。
+
+### 3.2 メーター配信制御（Hub → Plugin）
+購読中のスマホが `0→1` になったときに `enabled: true`、`1→0` になったときに `enabled: false` を送信する。
+
+```json
+{
+  "v": 1,
+  "type": "meter.control",
+  "payload": {
+    "instanceId": "uuid-v4",
+    "enabled": true,
+    "hz": 30
+  }
+}
+```
+
+### 3.3 パラメータ変更通知 & 状態更新（Plugin → Hub → Client）
+
+```json
+// パラメータ更新（バッチ）
+{
+  "v": 1,
+  "type": "param.update",
+  "payload": {
+    "instanceId": "uuid-v4",
+    "originClientId": "client-123",
+    "changes": [
+      { "id": "HOST_GAIN", "value": 0.85, "displayText": "-3.5 dB" }
+    ]
+  }
+}
+```
+
+```json
+// 構造化状態更新（例: MixCompare プレイリスト。フルパスは絶対に含めない）
+{
+  "v": 1,
+  "type": "state.update",
+  "payload": {
+    "instanceId": "uuid-v4",
+    "patch": {
+      "playlist": [
+        { "id": "trk_01", "title": "Reference_A.wav", "durationSec": 215.0 }
+      ]
+    }
+  }
+}
+```
+
+---
+
+## 4. スマホ ↔ ハブ間メッセージ
+
+### 4.1 ペアリング QR 形式 & 認証
+- QR URL 形式（将来の証明書フィンガープリント `fp` 追加に耐える KV フラグメント）:
+  - `http://<lan_ip>:<lan_port>/#v=1&pair=<256bit_hex>&hub=<hubId>`
+- WebSocket 接続後 5 秒以内に `auth.hello` を送信必須。
+
+```json
+// Client → Hub
+{
+  "v": 1,
+  "type": "auth.hello",
+  "payload": {
+    "minV": 1,
+    "maxV": 1,
+    "pairToken": "<#pair から取得>",
+    "sessionToken": "<再接続時のみ>",
+    "deviceName": "iPhone (Safari)"
+  }
+}
+```
+
+```json
+// Hub → Client（PC側承認待ち）
+{ "v": 1, "type": "auth.pending", "payload": { "approvalCode": "482-915" } }
+
+// Hub → Client（認証完了・再接続時は毎回新しい sessionToken を発行＝ローテーション）
+{
+  "v": 1,
+  "type": "auth.ok",
+  "payload": {
+    "hubId": "hub-persistent-uuid",
+    "hubVersion": "0.1.0",
+    "clientId": "client-123",
+    "sessionToken": "<256bit hex・再接続ごとに更新>",
+    "capabilities": ["ws-v1", "binary-meters"]
+  }
+}
+```
+
+### 4.2 インスタンス一覧・購読・スナップショット・購読解除
+
+```json
+// Hub → Client
+{
+  "v": 1,
+  "type": "instances.list",
+  "payload": {
+    "instances": [
+      {
+        "instanceId": "uuid-v4",
+        "instanceShortId": 1,
+        "pluginType": "mixcompare",
+        "pluginName": "MixCompare",
+        "trackName": "Master",
+        "nickname": "Master Ref",
+        "format": "VST3",
+        "schemaHash": "sha256-prefix-or-version"
+      }
+    ]
+  }
+}
+```
+
+```json
+// Client → Hub（購読開始）
+{
+  "v": 1,
+  "type": "instance.subscribe",
+  "payload": {
+    "instanceId": "uuid-v4",
+    "meters": true,
+    "meterHz": 30,
+    "knownSchemaHash": "sha256-prefix-or-version"
+  }
+}
+```
+
+```json
+// Hub → Client（購読応答スナップショット）
+{
+  "v": 1,
+  "type": "instance.snapshot",
+  "payload": {
+    "instanceId": "uuid-v4",
+    "instanceShortId": 1,
+    "schemaHash": "sha256-prefix-or-version",
+    "meterLayout": { "levelFields": ["hostPeakL", "hostPeakR", "playlistPeakL", "playlistPeakR", "lufsM"], "spectrumBins": 0 },
+    "params": [ /* knownSchemaHash 一致時は { id, value, displayText }[] のみ省略転送可 */ ],
+    "state": {}
+  }
+}
+```
+
+```json
+// Client → Hub（一覧画面へ戻ったときの購読解除）
+{
+  "v": 1,
+  "type": "instance.unsubscribe",
+  "payload": { "instanceId": "uuid-v4" }
+}
+```
+
+### 4.3 パラメータ操作（3 段階ジェスチャー + ハブ参照カウント）
+
+```json
+// 1. タッチ開始
+{ "v": 1, "type": "param.begin", "payload": { "instanceId": "uuid-v4", "paramId": "HOST_GAIN" } }
+// 2. ドラッグ中（有限値かつ [0.0, 1.0] 必須）
+{ "v": 1, "type": "param.set", "payload": { "instanceId": "uuid-v4", "paramId": "HOST_GAIN", "value": 0.85 } }
+// 3. タッチ終了
+{ "v": 1, "type": "param.end", "payload": { "instanceId": "uuid-v4", "paramId": "HOST_GAIN" } }
+```
+
+- **複数スマホ同時操作の整合**: ハブは `(instanceId, paramId)` ごとに操作中 `clientId` 集合を保持し、`0→1` で `param.begin`、`1→0` で `param.end` を 1 回だけプラグインへ転送する（値の競合は Last-Write-Wins）。
+- **ゾンビジェスチャー防止**: クライアントごとの同時アクティブジェスチャー上限は **4 本**。切断時、または `param.set` が **10 秒** 途絶えた場合はハブが自動で `param.end` を補完する。
+
+### 4.4 固有コマンド（ホワイトリスト制）
+
+```json
+// Client → Hub → Plugin
+{
+  "v": 1,
+  "type": "command.invoke",
+  "id": "cmd-1",
+  "payload": {
+    "instanceId": "uuid-v4",
+    "command": "ui.identify",
+    "args": {}
+  }
+}
+```
+
+- 共通コマンド: `ui.identify`（PC 側プラグイン UI の枠を点滅させてインスタンスを視覚識別）。
+- 製品固有コマンド（例）: `mixcompare.selectTrack` (`{ trackId }`), `mixcompare.meteringReset`, `synth.noteOn` / `synth.noteOff`（切断・タイムアウト時の自動 Note-Off 必須）。
+- 応答: `command.result`（`{ "id": "cmd-1", "ok": true, "data": {} }` または `{ "ok": false, "error": "COMMAND_FORBIDDEN" }`）。
+
+---
+
+## 5. 高頻度メーター用バイナリフレーム仕様
+
+- `/plugin` → Hub → `/client` の単方向のみ（`/client` → Hub の Binary Frame は全面拒否）。
+- ヘッダ **16 bytes 固定**（Little-Endian、ただし Magic はバイト列固定）:
+
+| Offset | Size | Type | 内容 |
+| :--- | :--- | :--- | :--- |
+| `0` | 2 | `uint8[2]` | Magic `[0x4A, 0x4D]` (`"JM"`) |
+| `2` | 1 | `uint8` | Version (`1`) |
+| `3` | 1 | `uint8` | FrameType (`1`: Level/GR, `2`: Spectrum256, `3`: ScopeWave) |
+| `4` | 4 | `uint32` | `instanceShortId`（非再利用） |
+| `8` | 4 | `uint32` | `seq`（連番。順序判定は `(int32)(seq - lastSeq) > 0`、`instance.snapshot` 受信・再接続時に `lastSeq` リセット） |
+| `12` | 4 | `uint32` | `payloadBytes`（上限 `4096` bytes、実 WS フレーム長 `16 + payloadBytes` と一致必須） |
+
+- **FrameType `1` (Level/GR)**: `float32[]`（各要素の意味は `instance.snapshot` の `meterLayout.levelFields` に従う）。
+- **FrameType `2` (Spectrum256)**: `uint8[512]`（Pre 256 bin + Post 256 bin、`-100 dB .. 0 dB` を `0 .. 255` に線形量子化）。
+
+---
+
+## 6. アプリ層ハートビート・エコーバック抑制・エラーコード
+
+- **アプリ層ハートビート（必須）**: ブラウザ WS はプロトコル層 Ping/Pong を検知できないため、5 秒間隔の `sys.ping` / `sys.pong` を実装する（15 秒無応答で切断判定）。スマホ画面復帰（`visibilitychange` / `pageshow` / `online`）時は即座に `sys.ping` を送り、1.5 秒応答がなければ即時再接続する。
+- **エコーバック抑制（統一ルール）**:
+  - `originClientId === self` または操作中・終了後 150ms 以内は `value` をローカル UI へ上書きしないが、**`displayText` は常時反映**する。
+  - 150ms 抑制期間中に届いた他者/DAW 起因（`originClientId !== self`）の最新 `param.update` は `pendingUpdate` に退避し、150ms 経過後に再操作されていなければ確定値として適用する（trailing reconciliation）。
+- **エラーコード**:
+  - `AUTH_REQUIRED`, `AUTH_INVALID`, `AUTH_REJECTED`, `SESSION_CONFLICT`, `INSTANCE_NOT_FOUND`, `COMMAND_FORBIDDEN`, `RATE_LIMITED`, `INVALID_PAYLOAD`
+  - 致命的認証エラー（`AUTH_INVALID`, `AUTH_REJECTED`, `SESSION_CONFLICT`）受信時は無限リトライせず、即座にペアリング画面へ遷移する。
