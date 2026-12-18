@@ -21,5 +21,6 @@ tracing = "0.1"
 uuid = { version = "1.11", features = ["v4"] }
 
 [dev-dependencies]
+jsonschema = { version = "0.66", default-features = false }
 tokio-tungstenite = "0.26"
 reqwest = { version = "0.12", default-features = false, features = ["json"] }

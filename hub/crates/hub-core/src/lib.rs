@@ -72,11 +72,14 @@ async fn bind_in_range(ip: Ipv4Addr, range: (u16, u16)) -> std::io::Result<(TcpL
 pub async fn start_hub(cfg: HubConfig) -> std::io::Result<HubHandle> {
     let lan_iface = match cfg.lan_interface {
         Some(i) => i,
-        None => list_private_lan_interfaces().into_iter().next().unwrap_or(LanInterface {
-            name: "loopback".into(),
-            ip: Ipv4Addr::LOCALHOST,
-            netmask: Ipv4Addr::new(255, 0, 0, 0),
-        }),
+        None => list_private_lan_interfaces()
+            .into_iter()
+            .next()
+            .unwrap_or(LanInterface {
+                name: "loopback".into(),
+                ip: Ipv4Addr::LOCALHOST,
+                netmask: Ipv4Addr::new(255, 0, 0, 0),
+            }),
     };
 
     let (loopback_listener, loopback_port) =
@@ -106,10 +109,10 @@ pub async fn start_hub(cfg: HubConfig) -> std::io::Result<HubHandle> {
         write_hub_lock_file(&lock_info)?;
     }
 
-    let loopback_app = build_loopback_router(state.clone())
-        .into_make_service_with_connect_info::<SocketAddr>();
-    let lan_app = build_lan_router(state.clone())
-        .into_make_service_with_connect_info::<SocketAddr>();
+    let loopback_app =
+        build_loopback_router(state.clone()).into_make_service_with_connect_info::<SocketAddr>();
+    let lan_app =
+        build_lan_router(state.clone()).into_make_service_with_connect_info::<SocketAddr>();
 
     let (shutdown_tx, shutdown_rx) = oneshot::channel::<()>();
     let (sd_lb_tx, sd_lb_rx) = oneshot::channel::<()>();
@@ -194,10 +197,12 @@ mod tests {
         assert!(tokio_tungstenite::connect_async(bad_req).await.is_err());
 
         // 2. Connect plugin properly
-        let (mut p_ws, _) =
-            tokio_tungstenite::connect_async(format!("ws://127.0.0.1:{}/plugin", hub.loopback_port))
-                .await
-                .expect("plugin connect");
+        let (mut p_ws, _) = tokio_tungstenite::connect_async(format!(
+            "ws://127.0.0.1:{}/plugin",
+            hub.loopback_port
+        ))
+        .await
+        .expect("plugin connect");
         let reg = Envelope::new(
             "plugin.register",
             json!({
@@ -227,7 +232,9 @@ mod tests {
             .unwrap();
         c1_req.headers_mut().insert(
             "Origin",
-            format!("http://127.0.0.1:{}", hub.lan_port).parse().unwrap(),
+            format!("http://127.0.0.1:{}", hub.lan_port)
+                .parse()
+                .unwrap(),
         );
         let (mut c1, _) = tokio_tungstenite::connect_async(c1_req).await.unwrap();
         c1.send(Message::Text(
@@ -254,7 +261,9 @@ mod tests {
             .unwrap();
         c2_req.headers_mut().insert(
             "Origin",
-            format!("http://127.0.0.1:{}", hub.lan_port).parse().unwrap(),
+            format!("http://127.0.0.1:{}", hub.lan_port)
+                .parse()
+                .unwrap(),
         );
         let (mut c2, _) = tokio_tungstenite::connect_async(c2_req).await.unwrap();
         c2.send(Message::Text(
@@ -277,7 +286,9 @@ mod tests {
             json!({ "instanceId": "inst-mc-1", "paramId": "HOST_GAIN" }),
         ))
         .unwrap();
-        c1.send(Message::Text(begin_msg.clone().into())).await.unwrap();
+        c1.send(Message::Text(begin_msg.clone().into()))
+            .await
+            .unwrap();
         c2.send(Message::Text(begin_msg.into())).await.unwrap();
 
         let p_msg1 = p_ws.next().await.unwrap().unwrap().into_text().unwrap();
@@ -289,7 +300,9 @@ mod tests {
             json!({ "instanceId": "inst-mc-1", "paramId": "HOST_GAIN" }),
         ))
         .unwrap();
-        c1.send(Message::Text(end_msg.clone().into())).await.unwrap();
+        c1.send(Message::Text(end_msg.clone().into()))
+            .await
+            .unwrap();
         assert!(
             tokio::time::timeout(Duration::from_millis(80), p_ws.next())
                 .await
@@ -318,7 +331,10 @@ mod tests {
             .unwrap();
         assert_eq!(resp.status(), 200);
         assert_eq!(resp.headers().get("x-frame-options").unwrap(), "DENY");
-        assert_eq!(resp.headers().get("x-content-type-options").unwrap(), "nosniff");
+        assert_eq!(
+            resp.headers().get("x-content-type-options").unwrap(),
+            "nosniff"
+        );
 
         hub.shutdown().await;
     }

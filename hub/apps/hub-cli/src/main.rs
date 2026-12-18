@@ -5,8 +5,7 @@ use jmremote_hub_core::{start_hub, HubConfig};
 async fn main() {
     tracing_subscriber::fmt()
         .with_env_filter(
-            tracing_subscriber::EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| "info".into()),
+            tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()),
         )
         .init();
 
@@ -35,10 +34,15 @@ async fn main() {
         }
     };
 
-    println!("\nPlugin Loopback : ws://127.0.0.1:{}/plugin", hub.loopback_port);
+    println!(
+        "\nPlugin Loopback : ws://127.0.0.1:{}/plugin",
+        hub.loopback_port
+    );
     println!("Local Admin UI  : {}", hub.admin_url);
     println!("Mobile Web URL  : {}", hub.qr_url);
-    println!("\nOpen the Local Admin UI in your PC browser to view the QR code and approve devices.");
+    println!(
+        "\nOpen the Local Admin UI in your PC browser to view the QR code and approve devices."
+    );
     println!("Press Ctrl+C to stop.\n");
 
     let _ = tokio::signal::ctrl_c().await;

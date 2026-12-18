@@ -1,12 +1,15 @@
 use crate::protocol::{
-    Envelope, MeterLayout, ParamDescriptor, ParamUpdatePayload, PluginRegisterPayload,
+    encode, CommandInvokePayload, CommandResultPayload, ErrorCode, HubParamSetPayload, HubToClient,
+    HubToPlugin, InstanceSnapshotPayload, InstancesListPayload, MeterControlPayload, MeterLayout,
+    ParamDescriptor, ParamGesturePayload, ParamUpdatePayload, ParamValue, PluginRegisterPayload,
+    PublicInstanceInfo, SnapshotParam, StateUpdatePayload,
 };
 use crate::security::{
     ct_eq, generate_approval_code, generate_token_256, sanitize_device_name, LanInterface,
 };
 use axum::extract::ws::Message;
 use serde::Serialize;
-use serde_json::{json, Value};
+use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 use std::net::IpAddr;
 use std::sync::Arc;
@@ -24,6 +27,10 @@ pub const MAX_UNAUTH_CONNECTIONS: usize = 8;
 pub const MAX_UNAUTH_PER_IP: usize = 2;
 pub const MAX_PLUGIN_CONNECTIONS: usize = 64;
 pub const MAX_CLIENT_QUEUE: usize = 128;
+pub const COMMAND_RESULT_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// (plugin sender, instance id, param id) of a gesture whose last holder went away.
+pub type GestureEnd = (mpsc::Sender<OutboundMsg>, String, String);
 
 #[derive(Debug, Clone)]
 pub enum OutboundMsg {
@@ -57,19 +64,6 @@ pub struct PluginEntry {
     pub tx: mpsc::Sender<OutboundMsg>,
     pub meter_subscribers: HashSet<String>,
     pub meter_hz: u32,
-}
-
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct PublicInstanceInfo {
-    pub instance_id: String,
-    pub instance_short_id: u32,
-    pub plugin_type: String,
-    pub plugin_name: String,
-    pub track_name: String,
-    pub nickname: String,
-    pub format: String,
-    pub schema_hash: String,
 }
 
 impl PluginEntry {
@@ -132,6 +126,12 @@ pub struct PairTokenState {
     pub consumed: bool,
 }
 
+pub struct PendingCommand {
+    pub client_id: String,
+    pub client_command_id: String,
+    pub created_at: Instant,
+}
+
 pub struct GestureEntry {
     pub clients: HashMap<String, Instant>, // client_id -> last update
 }
@@ -160,8 +160,11 @@ pub struct HubInner {
 
     // (instance_id, param_id) -> GestureEntry
     pub gestures: HashMap<(String, String), GestureEntry>,
-    // command_id -> client_id (for routing command.result back)
-    pub pending_commands: HashMap<String, String>,
+    // hub-assigned command id -> origin (for routing command.result back).
+    // Client command ids are only unique per client ("cmd-1" from two phones), so the hub forwards
+    // command.invoke to the plugin under its own id and maps the result back.
+    pub pending_commands: HashMap<String, PendingCommand>,
+    pub next_command_seq: u64,
 
     // unauth connection accounting & rate limits
     pub unauth_total: usize,
@@ -204,6 +207,7 @@ impl HubState {
                 sessions: HashMap::new(),
                 gestures: HashMap::new(),
                 pending_commands: HashMap::new(),
+                next_command_seq: 1,
                 unauth_total: 0,
                 unauth_per_ip: HashMap::new(),
                 ip_failures: HashMap::new(),
@@ -367,14 +371,14 @@ impl HubState {
         &self,
         reg: PluginRegisterPayload,
         tx: mpsc::Sender<OutboundMsg>,
-    ) -> Result<(u32, String), &'static str> {
+    ) -> Result<(u32, String), ErrorCode> {
         let (short_id, hub_id, list_msg, client_txs) = {
             let mut g = self.inner.write().await;
             if !ct_eq(&reg.local_secret, &g.local_secret) {
-                return Err("AUTH_INVALID");
+                return Err(ErrorCode::AuthInvalid);
             }
             if g.plugins.len() >= MAX_PLUGIN_CONNECTIONS {
-                return Err("RATE_LIMITED");
+                return Err(ErrorCode::RateLimited);
             }
             let short_id = g.next_short_id;
             g.next_short_id = g.next_short_id.wrapping_add(1).max(1);
@@ -444,7 +448,7 @@ impl HubState {
         &self,
         token: &str,
         tx: mpsc::Sender<OutboundMsg>,
-    ) -> Result<(String, String, String), &'static str> {
+    ) -> Result<(String, String, String), ErrorCode> {
         let mut g = self.inner.write().await;
         let now = Instant::now();
         let matched_id = g
@@ -454,7 +458,7 @@ impl HubState {
             .map(|(id, _)| id.clone());
 
         let Some(client_id) = matched_id else {
-            return Err("AUTH_INVALID");
+            return Err(ErrorCode::AuthInvalid);
         };
 
         let is_expired = {
@@ -464,23 +468,24 @@ impl HubState {
         };
         if is_expired {
             g.sessions.remove(&client_id);
-            return Err("AUTH_INVALID");
+            return Err(ErrorCode::AuthInvalid);
         }
 
         // Enforce 1 token = 1 concurrent connection; duplicate triggers immediate revoke of both.
         if g.sessions[&client_id].active_tx.is_some() {
             if let Some(rec) = g.sessions.remove(&client_id) {
                 if let Some(old_tx) = rec.active_tx {
-                    let err_txt = serde_json::to_string(&Envelope::error(
-                        "SESSION_CONFLICT",
-                        "Duplicate session connection detected; session revoked",
+                    let err_txt = encode(
+                        &HubToClient::error(
+                            ErrorCode::SessionConflict,
+                            "Duplicate session connection detected; session revoked",
+                        ),
                         None,
-                    ))
-                    .unwrap_or_default();
+                    );
                     let _ = old_tx.try_send(OutboundMsg::Text(err_txt));
                 }
             }
-            return Err("SESSION_CONFLICT");
+            return Err(ErrorCode::SessionConflict);
         }
 
         // Rotate session token on every reconnect
@@ -499,13 +504,13 @@ impl HubState {
         pair_token: &str,
         raw_device_name: &str,
         peer_ip: IpAddr,
-    ) -> Result<(String, String, oneshot::Receiver<bool>), &'static str> {
+    ) -> Result<(String, String, oneshot::Receiver<bool>), ErrorCode> {
         let mut g = self.inner.write().await;
         if g.pair_token.consumed
             || Instant::now().duration_since(g.pair_token.created_at) > PAIR_TOKEN_TTL
             || !ct_eq(&g.pair_token.token, pair_token)
         {
-            return Err("AUTH_INVALID");
+            return Err(ErrorCode::AuthInvalid);
         }
         // Single-use: consume immediately upon verification.
         g.pair_token.consumed = true;
@@ -581,11 +586,11 @@ impl HubState {
         client_id: &str,
         instance_id: &str,
         param_id: &str,
-    ) -> Result<(), &'static str> {
+    ) -> Result<(), ErrorCode> {
         let forward_tx = {
             let mut g = self.inner.write().await;
             let Some(plugin) = g.plugins.get(instance_id) else {
-                return Err("INSTANCE_NOT_FOUND");
+                return Err(ErrorCode::InstanceNotFound);
             };
             let plugin_tx = plugin.tx.clone();
 
@@ -602,7 +607,7 @@ impl HubState {
                 .map(|e| e.clients.contains_key(client_id))
                 .unwrap_or(false);
             if !already_active && client_count >= MAX_CLIENT_CONCURRENT_GESTURES {
-                return Err("RATE_LIMITED");
+                return Err(ErrorCode::RateLimited);
             }
 
             let entry = g.gestures.entry(key).or_insert_with(|| GestureEntry {
@@ -618,11 +623,11 @@ impl HubState {
         };
 
         if let Some(tx) = forward_tx {
-            let msg = Envelope::new(
-                "param.begin",
-                json!({ "instanceId": instance_id, "paramId": param_id }),
-            );
-            let _ = tx.try_send(OutboundMsg::Text(serde_json::to_string(&msg).unwrap()));
+            let msg = HubToPlugin::ParamBegin(ParamGesturePayload {
+                instance_id: instance_id.to_string(),
+                param_id: param_id.to_string(),
+            });
+            let _ = tx.try_send(OutboundMsg::Text(encode(&msg, None)));
         }
         Ok(())
     }
@@ -633,7 +638,7 @@ impl HubState {
         instance_id: &str,
         param_id: &str,
         value: f64,
-    ) -> Result<(), &'static str> {
+    ) -> Result<(), ErrorCode> {
         let plugin_tx = {
             let mut g = self.inner.write().await;
             let key = (instance_id.to_string(), param_id.to_string());
@@ -643,7 +648,7 @@ impl HubState {
                 }
             }
             let Some(plugin) = g.plugins.get_mut(instance_id) else {
-                return Err("INSTANCE_NOT_FOUND");
+                return Err(ErrorCode::InstanceNotFound);
             };
             if let Some(p) = plugin.params.iter_mut().find(|p| p.id == param_id) {
                 p.value = value;
@@ -651,16 +656,13 @@ impl HubState {
             plugin.tx.clone()
         };
 
-        let msg = Envelope::new(
-            "param.set",
-            json!({
-                "instanceId": instance_id,
-                "paramId": param_id,
-                "value": value,
-                "originClientId": client_id
-            }),
-        );
-        let _ = plugin_tx.try_send(OutboundMsg::Text(serde_json::to_string(&msg).unwrap()));
+        let msg = HubToPlugin::ParamSet(HubParamSetPayload {
+            instance_id: instance_id.to_string(),
+            param_id: param_id.to_string(),
+            value,
+            origin_client_id: client_id.to_string(),
+        });
+        let _ = plugin_tx.try_send(OutboundMsg::Text(encode(&msg, None)));
         Ok(())
     }
 
@@ -670,7 +672,7 @@ impl HubState {
         client_id: &str,
         instance_id: &str,
         param_id: &str,
-    ) -> Result<(), &'static str> {
+    ) -> Result<(), ErrorCode> {
         let forward_tx = {
             let mut g = self.inner.write().await;
             let key = (instance_id.to_string(), param_id.to_string());
@@ -689,11 +691,11 @@ impl HubState {
         };
 
         if let Some(tx) = forward_tx {
-            let msg = Envelope::new(
-                "param.end",
-                json!({ "instanceId": instance_id, "paramId": param_id }),
-            );
-            let _ = tx.try_send(OutboundMsg::Text(serde_json::to_string(&msg).unwrap()));
+            let msg = HubToPlugin::ParamEnd(ParamGesturePayload {
+                instance_id: instance_id.to_string(),
+                param_id: param_id.to_string(),
+            });
+            let _ = tx.try_send(OutboundMsg::Text(encode(&msg, None)));
         }
         Ok(())
     }
@@ -716,6 +718,10 @@ impl HubState {
                     let _ = p.decision_tx.send(false);
                 }
             }
+
+            // Forget commands the plugin never answered
+            g.pending_commands
+                .retain(|_, c| now.duration_since(c.created_at) <= COMMAND_RESULT_TIMEOUT);
 
             // Expire idle gestures
             let mut ends = Vec::new();
@@ -749,7 +755,7 @@ impl HubState {
         meters: bool,
         meter_hz: u32,
         known_schema_hash: Option<&str>,
-    ) -> Result<Envelope, &'static str> {
+    ) -> Result<HubToClient, ErrorCode> {
         let clamped_hz = meter_hz.clamp(1, 30);
         let (snapshot, meter_ctrl) = {
             let mut g = self.inner.write().await;
@@ -757,7 +763,7 @@ impl HubState {
                 s.subscribed_instances.insert(instance_id.to_string());
             }
             let Some(plugin) = g.plugins.get_mut(instance_id) else {
-                return Err("INSTANCE_NOT_FOUND");
+                return Err(ErrorCode::InstanceNotFound);
             };
 
             let mut meter_ctrl = None;
@@ -766,43 +772,39 @@ impl HubState {
                 plugin.meter_subscribers.insert(client_id.to_string());
                 plugin.meter_hz = clamped_hz;
                 if was_empty {
-                    meter_ctrl = Some((plugin.tx.clone(), instance_id.to_string(), true, clamped_hz));
+                    meter_ctrl =
+                        Some((plugin.tx.clone(), instance_id.to_string(), true, clamped_hz));
                 }
             }
 
             let compact = known_schema_hash
                 .map(|h| !h.is_empty() && h == plugin.schema_hash)
                 .unwrap_or(false);
-            let params_json = if compact {
-                Value::Array(
-                    plugin
-                        .params
-                        .iter()
-                        .map(|p| {
-                            json!({
-                                "id": p.id,
-                                "value": p.value,
-                                "displayText": p.display_text
-                            })
+            let params = plugin
+                .params
+                .iter()
+                .map(|p| {
+                    if compact {
+                        SnapshotParam::Compact(ParamValue {
+                            id: p.id.clone(),
+                            value: p.value,
+                            display_text: Some(p.display_text.clone()),
                         })
-                        .collect(),
-                )
-            } else {
-                serde_json::to_value(&plugin.params).unwrap_or(Value::Array(vec![]))
-            };
+                    } else {
+                        SnapshotParam::Full(p.clone())
+                    }
+                })
+                .collect();
 
-            let snapshot = Envelope::new(
-                "instance.snapshot",
-                json!({
-                    "instanceId": plugin.instance_id,
-                    "instanceShortId": plugin.short_id,
-                    "schemaHash": plugin.schema_hash,
-                    "compact": compact,
-                    "meterLayout": plugin.meter_layout,
-                    "params": params_json,
-                    "state": plugin.state
-                }),
-            );
+            let snapshot = HubToClient::InstanceSnapshot(InstanceSnapshotPayload {
+                instance_id: plugin.instance_id.clone(),
+                instance_short_id: plugin.short_id,
+                schema_hash: plugin.schema_hash.clone(),
+                compact,
+                meter_layout: plugin.meter_layout.clone(),
+                params,
+                state: plugin.state.clone(),
+            });
             (snapshot, meter_ctrl)
         };
 
@@ -821,7 +823,12 @@ impl HubState {
             if let Some(plugin) = g.plugins.get_mut(instance_id) {
                 if plugin.meter_subscribers.remove(client_id) && plugin.meter_subscribers.is_empty()
                 {
-                    Some((plugin.tx.clone(), instance_id.to_string(), false, 0))
+                    Some((
+                        plugin.tx.clone(),
+                        instance_id.to_string(),
+                        false,
+                        plugin.meter_hz,
+                    ))
                 } else {
                     None
                 }
@@ -847,19 +854,7 @@ impl HubState {
                     }
                 }
             }
-            let env = Envelope::new(
-                "param.update",
-                json!({
-                    "instanceId": upd.instance_id,
-                    "originClientId": upd.origin_client_id,
-                    "changes": upd.changes.iter().map(|c| json!({
-                        "id": c.id,
-                        "value": c.value,
-                        "displayText": c.display_text
-                    })).collect::<Vec<_>>()
-                }),
-            );
-            let txt = serde_json::to_string(&env).unwrap();
+            let txt = encode(&HubToClient::ParamUpdate(upd.clone()), None);
             let targets: Vec<_> = g
                 .sessions
                 .values()
@@ -881,18 +876,17 @@ impl HubState {
                     for (k, v) in obj {
                         base.insert(k.clone(), v.clone());
                     }
-                } else {
+                } else if patch.is_object() {
                     plugin.state = patch.clone();
                 }
             }
-            let env = Envelope::new(
-                "state.update",
-                json!({
-                    "instanceId": instance_id,
-                    "patch": patch
+            let txt = encode(
+                &HubToClient::StateUpdate(StateUpdatePayload {
+                    instance_id: instance_id.clone(),
+                    patch,
                 }),
+                None,
             );
-            let txt = serde_json::to_string(&env).unwrap();
             let targets: Vec<_> = g
                 .sessions
                 .values()
@@ -903,6 +897,56 @@ impl HubState {
         };
         for tx in targets {
             let _ = tx.try_send(OutboundMsg::Text(msg_text.clone()));
+        }
+    }
+
+    /// Forwards a whitelisted command to the target plugin under a hub-assigned id, remembering
+    /// which client (and which of its ids) to answer.
+    pub async fn forward_command(
+        &self,
+        client_id: &str,
+        client_command_id: &str,
+        cmd: CommandInvokePayload,
+    ) -> Result<(), ErrorCode> {
+        let (plugin_tx, hub_command_id) = {
+            let mut g = self.inner.write().await;
+            let Some(plugin) = g.plugins.get(&cmd.instance_id) else {
+                return Err(ErrorCode::InstanceNotFound);
+            };
+            let plugin_tx = plugin.tx.clone();
+            let seq = g.next_command_seq;
+            g.next_command_seq += 1;
+            let hub_command_id = format!("h{seq}");
+            g.pending_commands.insert(
+                hub_command_id.clone(),
+                PendingCommand {
+                    client_id: client_id.to_string(),
+                    client_command_id: client_command_id.to_string(),
+                    created_at: Instant::now(),
+                },
+            );
+            (plugin_tx, hub_command_id)
+        };
+        let msg = HubToPlugin::CommandInvoke(cmd);
+        let _ = plugin_tx.try_send(OutboundMsg::Text(encode(&msg, Some(&hub_command_id))));
+        Ok(())
+    }
+
+    /// Delivers a plugin's command.result to the client that invoked the command, under the
+    /// client's own command id.
+    pub async fn route_command_result(&self, hub_command_id: &str, result: CommandResultPayload) {
+        let target = {
+            let mut g = self.inner.write().await;
+            g.pending_commands.remove(hub_command_id).and_then(|pc| {
+                g.sessions
+                    .get(&pc.client_id)
+                    .and_then(|s| s.active_tx.clone())
+                    .map(|tx| (tx, pc.client_command_id))
+            })
+        };
+        if let Some((tx, client_command_id)) = target {
+            let msg = HubToClient::CommandResult(result);
+            let _ = tx.try_send(OutboundMsg::Text(encode(&msg, Some(&client_command_id))));
         }
     }
 
@@ -927,13 +971,13 @@ impl HubState {
         }
     }
 
-    async fn dispatch_gesture_ends(&self, ends: Vec<(mpsc::Sender<OutboundMsg>, String, String)>) {
+    async fn dispatch_gesture_ends(&self, ends: Vec<GestureEnd>) {
         for (tx, instance_id, param_id) in ends {
-            let msg = Envelope::new(
-                "param.end",
-                json!({ "instanceId": instance_id, "paramId": param_id }),
-            );
-            let _ = tx.try_send(OutboundMsg::Text(serde_json::to_string(&msg).unwrap()));
+            let msg = HubToPlugin::ParamEnd(ParamGesturePayload {
+                instance_id,
+                param_id,
+            });
+            let _ = tx.try_send(OutboundMsg::Text(encode(&msg, None)));
         }
     }
 
@@ -942,25 +986,27 @@ impl HubState {
         ctrls: Vec<(mpsc::Sender<OutboundMsg>, String, bool, u32)>,
     ) {
         for (tx, instance_id, enabled, hz) in ctrls {
-            let msg = Envelope::new(
-                "meter.control",
-                json!({ "instanceId": instance_id, "enabled": enabled, "hz": hz }),
-            );
-            let _ = tx.try_send(OutboundMsg::Text(serde_json::to_string(&msg).unwrap()));
+            let msg = HubToPlugin::MeterControl(MeterControlPayload {
+                instance_id,
+                enabled,
+                hz: hz.clamp(1, 30),
+            });
+            let _ = tx.try_send(OutboundMsg::Text(encode(&msg, None)));
         }
     }
 }
 
 pub fn build_instances_list_text(g: &HubInner) -> String {
-    let list: Vec<PublicInstanceInfo> = g.plugins.values().map(|p| p.to_public_info()).collect();
-    let env = Envelope::new("instances.list", json!({ "instances": list }));
-    serde_json::to_string(&env).unwrap_or_default()
+    let mut instances: Vec<PublicInstanceInfo> =
+        g.plugins.values().map(|p| p.to_public_info()).collect();
+    instances.sort_by_key(|i| i.instance_short_id);
+    encode(
+        &HubToClient::InstancesList(InstancesListPayload { instances }),
+        None,
+    )
 }
 
-fn release_client_gestures_locked(
-    g: &mut HubInner,
-    client_id: &str,
-) -> Vec<(mpsc::Sender<OutboundMsg>, String, String)> {
+fn release_client_gestures_locked(g: &mut HubInner, client_id: &str) -> Vec<GestureEnd> {
     let mut ends = Vec::new();
     let keys: Vec<(String, String)> = g.gestures.keys().cloned().collect();
     for key in keys {
@@ -987,7 +1033,7 @@ fn release_client_subscriptions_locked(
     let mut stops = Vec::new();
     for (inst_id, plugin) in g.plugins.iter_mut() {
         if plugin.meter_subscribers.remove(client_id) && plugin.meter_subscribers.is_empty() {
-            stops.push((plugin.tx.clone(), inst_id.clone(), false, 0));
+            stops.push((plugin.tx.clone(), inst_id.clone(), false, plugin.meter_hz));
         }
     }
     stops

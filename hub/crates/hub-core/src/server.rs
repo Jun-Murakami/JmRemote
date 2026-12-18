@@ -1,7 +1,7 @@
 use crate::protocol::{
-    is_allowed_command, parse_bounded_json, validate_normalized, AuthHelloPayload, BinaryHeader,
-    CommandInvokePayload, Envelope, ParamGesturePayload, ParamSetPayload, ParamUpdatePayload,
-    PluginRegisterPayload, StateUpdatePayload, SubscribePayload, UnsubscribePayload,
+    decode_client_text, decode_plugin_text, encode, parse_bounded_json, AuthOkPayload,
+    AuthPendingPayload, BinaryHeader, ClientToHub, EmptyPayload, ErrorCode, HubToClient,
+    HubToPlugin, Inbound, PluginRegisterAckPayload, PluginToHub, SysErrorPayload,
     MAX_CLIENT_JSON_BYTES, MAX_PLUGIN_JSON_BYTES,
 };
 use crate::security::{verify_client_origin, verify_exact_host};
@@ -18,6 +18,17 @@ use serde_json::json;
 use std::net::SocketAddr;
 use std::time::Duration;
 use tokio::sync::mpsc;
+
+/// Queues a text frame without waiting (frames are dropped if the peer's queue is full).
+fn queue_text(tx: &mpsc::Sender<OutboundMsg>, text: String) {
+    let _ = tx.try_send(OutboundMsg::Text(text));
+}
+
+/// Best-effort extraction of the envelope id from a frame that failed to decode, so that the
+/// error can be correlated by the sender.
+fn id_of(text: &str, max_bytes: usize) -> Option<String> {
+    parse_bounded_json(text, max_bytes).ok().and_then(|e| e.id)
+}
 
 #[derive(Embed)]
 #[folder = "../../../web/dist"]
@@ -83,84 +94,64 @@ async fn handle_plugin_socket(socket: WebSocket, state: HubState) {
         writer.abort();
         return;
     };
-
-    let Ok(env) = parse_bounded_json(&first_text, MAX_PLUGIN_JSON_BYTES) else {
-        writer.abort();
-        return;
-    };
-    if env.msg_type != "plugin.register" {
-        writer.abort();
-        return;
-    }
-    let Ok(reg) = serde_json::from_value::<PluginRegisterPayload>(env.payload) else {
-        writer.abort();
-        return;
+    let reg = match decode_plugin_text(&first_text) {
+        Ok(Inbound {
+            body: PluginToHub::PluginRegister(reg),
+            ..
+        }) => reg,
+        _ => {
+            writer.abort();
+            return;
+        }
     };
     let instance_id = reg.instance_id.clone();
 
-    let Ok((short_id, hub_id)) = state.register_plugin(reg, out_tx.clone()).await else {
-        let _ = out_tx
-            .send(OutboundMsg::Text(
-                serde_json::to_string(&Envelope::error("AUTH_INVALID", "Registration rejected", None))
-                    .unwrap(),
-            ))
-            .await;
-        writer.abort();
-        return;
+    let (short_id, hub_id) = match state.register_plugin(*reg, out_tx.clone()).await {
+        Ok(ok) => ok,
+        Err(code) => {
+            let err = HubToPlugin::SysError(SysErrorPayload {
+                code,
+                message: "Registration rejected".into(),
+            });
+            let _ = out_tx.send(OutboundMsg::Text(encode(&err, None))).await;
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            writer.abort();
+            return;
+        }
     };
 
-    let ack = Envelope::new(
-        "plugin.register.ack",
-        json!({
-            "instanceId": instance_id,
-            "instanceShortId": short_id,
-            "hubId": hub_id
-        }),
-    );
-    let _ = out_tx
-        .send(OutboundMsg::Text(serde_json::to_string(&ack).unwrap()))
-        .await;
+    let ack = HubToPlugin::PluginRegisterAck(PluginRegisterAckPayload {
+        instance_id: instance_id.clone(),
+        instance_short_id: short_id,
+        hub_id,
+    });
+    let _ = out_tx.send(OutboundMsg::Text(encode(&ack, None))).await;
 
     // Main plugin receive loop (15s idle timeout via ping/pong or traffic)
-    while let Ok(Some(Ok(msg))) =
-        tokio::time::timeout(Duration::from_secs(15), ws_rx.next()).await
+    while let Ok(Some(Ok(msg))) = tokio::time::timeout(Duration::from_secs(15), ws_rx.next()).await
     {
         match msg {
             Message::Text(txt) => {
-                let Ok(env) = parse_bounded_json(&txt, MAX_PLUGIN_JSON_BYTES) else {
+                // Invalid or unknown messages from a plugin are ignored (docs/02 §7).
+                let Ok(Inbound { id, body }) = decode_plugin_text(&txt) else {
                     continue;
                 };
-                match env.msg_type.as_str() {
-                    "param.update" => {
-                        if let Ok(upd) = serde_json::from_value::<ParamUpdatePayload>(env.payload) {
-                            state.broadcast_param_update(upd).await;
+                match body {
+                    // A plugin connection may only speak for its own instance.
+                    PluginToHub::ParamUpdate(upd) if upd.instance_id == instance_id => {
+                        state.broadcast_param_update(upd).await;
+                    }
+                    PluginToHub::StateUpdate(st) if st.instance_id == instance_id => {
+                        state.broadcast_state_update(st.instance_id, st.patch).await;
+                    }
+                    PluginToHub::CommandResult(result) => {
+                        if let Some(hub_command_id) = id {
+                            state.route_command_result(&hub_command_id, result).await;
                         }
                     }
-                    "state.update" => {
-                        if let Ok(st) = serde_json::from_value::<StateUpdatePayload>(env.payload) {
-                            state.broadcast_state_update(st.instance_id, st.patch).await;
-                        }
-                    }
-                    "command.result" => {
-                        if let Some(cmd_id) = env.id.clone() {
-                            let target_tx = {
-                                let mut g = state.inner.write().await;
-                                g.pending_commands.remove(&cmd_id).and_then(|cid| {
-                                    g.sessions.get(&cid).and_then(|s| s.active_tx.clone())
-                                })
-                            };
-                            if let Some(ctx) = target_tx {
-                                let _ = ctx.try_send(OutboundMsg::Text(
-                                    serde_json::to_string(&env).unwrap(),
-                                ));
-                            }
-                        }
-                    }
-                    "sys.ping" => {
-                        let pong = Envelope::new("sys.pong", json!({}));
-                        let _ = out_tx.try_send(OutboundMsg::Text(
-                            serde_json::to_string(&pong).unwrap(),
-                        ));
+                    PluginToHub::SysPing(_) => {
+                        let pong = HubToPlugin::SysPong(EmptyPayload {});
+                        queue_text(&out_tx, encode(&pong, id.as_deref()));
                     }
                     _ => {}
                 }
@@ -240,8 +231,11 @@ async fn handle_client_socket(socket: WebSocket, state: HubState, peer_ip: std::
         }
     };
 
-    let env = match parse_bounded_json(&first_text, MAX_CLIENT_JSON_BYTES) {
-        Ok(e) if e.msg_type == "auth.hello" => e,
+    let hello = match decode_client_text(&first_text) {
+        Ok(Inbound {
+            body: ClientToHub::AuthHello(hello),
+            ..
+        }) => hello,
         _ => {
             state.record_auth_failure(peer_ip).await;
             state.release_unauth_slot(peer_ip).await;
@@ -249,41 +243,29 @@ async fn handle_client_socket(socket: WebSocket, state: HubState, peer_ip: std::
             return;
         }
     };
-    let Ok(hello) = serde_json::from_value::<AuthHelloPayload>(env.payload) else {
-        state.record_auth_failure(peer_ip).await;
-        state.release_unauth_slot(peer_ip).await;
-        writer.abort();
-        return;
-    };
 
-    let auth_outcome: Result<(String, String, String), &'static str> =
+    let auth_outcome: Result<(String, String, String), ErrorCode> =
         if let Some(stoken) = hello.session_token.as_deref().filter(|s| !s.is_empty()) {
             state.authenticate_session(stoken, out_tx.clone()).await
         } else if let Some(ptoken) = hello.pair_token.as_deref().filter(|s| !s.is_empty()) {
-            match state.start_pairing(ptoken, &hello.device_name, peer_ip).await {
+            match state
+                .start_pairing(ptoken, &hello.device_name, peer_ip)
+                .await
+            {
                 Ok((_req_id, approval_code, decision_rx)) => {
-                    let pending_msg = Envelope::new(
-                        "auth.pending",
-                        json!({ "approvalCode": approval_code }),
-                    );
-                    let _ = out_tx
-                        .send(OutboundMsg::Text(
-                            serde_json::to_string(&pending_msg).unwrap(),
-                        ))
-                        .await;
+                    let pending = HubToClient::AuthPending(AuthPendingPayload { approval_code });
+                    let _ = out_tx.send(OutboundMsg::Text(encode(&pending, None))).await;
                     match tokio::time::timeout(Duration::from_secs(60), decision_rx).await {
-                        Ok(Ok(true)) => {
-                            Ok(state
-                                .finalize_pairing(&hello.device_name, peer_ip, out_tx.clone())
-                                .await)
-                        }
-                        _ => Err("AUTH_REJECTED"),
+                        Ok(Ok(true)) => Ok(state
+                            .finalize_pairing(&hello.device_name, peer_ip, out_tx.clone())
+                            .await),
+                        _ => Err(ErrorCode::AuthRejected),
                     }
                 }
                 Err(code) => Err(code),
             }
         } else {
-            Err("AUTH_REQUIRED")
+            Err(ErrorCode::AuthRequired)
         };
 
     state.release_unauth_slot(peer_ip).await;
@@ -291,15 +273,11 @@ async fn handle_client_socket(socket: WebSocket, state: HubState, peer_ip: std::
     let (client_id, session_token, hub_id) = match auth_outcome {
         Ok(ok) => ok,
         Err(code) => {
-            if code == "AUTH_INVALID" {
+            if code == ErrorCode::AuthInvalid {
                 state.record_auth_failure(peer_ip).await;
             }
-            let _ = out_tx
-                .send(OutboundMsg::Text(
-                    serde_json::to_string(&Envelope::error(code, "Authentication failed", None))
-                        .unwrap(),
-                ))
-                .await;
+            let err = HubToClient::error(code, "Authentication failed");
+            let _ = out_tx.send(OutboundMsg::Text(encode(&err, None))).await;
             tokio::time::sleep(Duration::from_millis(50)).await;
             writer.abort();
             return;
@@ -307,19 +285,14 @@ async fn handle_client_socket(socket: WebSocket, state: HubState, peer_ip: std::
     };
 
     // Send auth.ok + current instances.list
-    let ok_msg = Envelope::new(
-        "auth.ok",
-        json!({
-            "hubId": hub_id,
-            "hubVersion": env!("CARGO_PKG_VERSION"),
-            "clientId": client_id,
-            "sessionToken": session_token,
-            "capabilities": ["ws-v1", "binary-meters"]
-        }),
-    );
-    let _ = out_tx
-        .send(OutboundMsg::Text(serde_json::to_string(&ok_msg).unwrap()))
-        .await;
+    let ok_msg = HubToClient::AuthOk(AuthOkPayload {
+        hub_id,
+        hub_version: env!("CARGO_PKG_VERSION").to_string(),
+        client_id: client_id.clone(),
+        session_token,
+        capabilities: vec!["ws-v1".into(), "binary-meters".into()],
+    });
+    let _ = out_tx.send(OutboundMsg::Text(encode(&ok_msg, None))).await;
 
     let list_txt = {
         let g = state.inner.read().await;
@@ -328,22 +301,10 @@ async fn handle_client_socket(socket: WebSocket, state: HubState, peer_ip: std::
     let _ = out_tx.send(OutboundMsg::Text(list_txt)).await;
 
     // Authenticated client loop (15s idle timeout; client sends 5s sys.ping)
-    while let Ok(Some(Ok(msg))) =
-        tokio::time::timeout(Duration::from_secs(15), ws_rx.next()).await
+    while let Ok(Some(Ok(msg))) = tokio::time::timeout(Duration::from_secs(15), ws_rx.next()).await
     {
         match msg {
             Message::Text(txt) => {
-                let env = match parse_bounded_json(&txt, MAX_CLIENT_JSON_BYTES) {
-                    Ok(e) => e,
-                    Err(code) => {
-                        let _ = out_tx.try_send(OutboundMsg::Text(
-                            serde_json::to_string(&Envelope::error(code, "Invalid message", None))
-                                .unwrap(),
-                        ));
-                        continue;
-                    }
-                };
-
                 {
                     let mut g = state.inner.write().await;
                     if let Some(s) = g.sessions.get_mut(&client_id) {
@@ -354,132 +315,87 @@ async fn handle_client_socket(socket: WebSocket, state: HubState, peer_ip: std::
                     }
                 }
 
-                match env.msg_type.as_str() {
-                    "sys.ping" => {
-                        let pong = Envelope::new("sys.pong", json!({})).with_id(env.id);
-                        let _ = out_tx.try_send(OutboundMsg::Text(
-                            serde_json::to_string(&pong).unwrap(),
-                        ));
+                let Inbound { id, body } = match decode_client_text(&txt) {
+                    Ok(m) => m,
+                    Err(e) => {
+                        let err = HubToClient::error(e.code(), "Invalid message");
+                        let id = id_of(&txt, MAX_CLIENT_JSON_BYTES);
+                        queue_text(&out_tx, encode(&err, id.as_deref()));
+                        continue;
                     }
-                    "instance.subscribe" => {
-                        if let Ok(sub) = serde_json::from_value::<SubscribePayload>(env.payload) {
-                            match state
-                                .handle_subscribe(
-                                    &client_id,
-                                    &sub.instance_id,
-                                    sub.meters,
-                                    sub.meter_hz,
-                                    sub.known_schema_hash.as_deref(),
-                                )
-                                .await
-                            {
-                                Ok(snap) => {
-                                    let _ = out_tx.try_send(OutboundMsg::Text(
-                                        serde_json::to_string(&snap).unwrap(),
-                                    ));
-                                }
-                                Err(code) => {
-                                    let _ = out_tx.try_send(OutboundMsg::Text(
-                                        serde_json::to_string(&Envelope::error(
-                                            code,
-                                            "Subscribe failed",
-                                            env.id,
-                                        ))
-                                        .unwrap(),
-                                    ));
-                                }
-                            }
-                        }
+                };
+                let reply_error = |code: ErrorCode, message: &str| {
+                    queue_text(
+                        &out_tx,
+                        encode(&HubToClient::error(code, message), id.as_deref()),
+                    );
+                };
+
+                match body {
+                    ClientToHub::SysPing(_) => {
+                        let pong = HubToClient::SysPong(EmptyPayload {});
+                        queue_text(&out_tx, encode(&pong, id.as_deref()));
                     }
-                    "instance.unsubscribe" => {
-                        if let Ok(unsub) = serde_json::from_value::<UnsubscribePayload>(env.payload)
+                    ClientToHub::InstanceSubscribe(sub) => {
+                        match state
+                            .handle_subscribe(
+                                &client_id,
+                                &sub.instance_id,
+                                sub.meters,
+                                sub.meter_hz,
+                                sub.known_schema_hash.as_deref(),
+                            )
+                            .await
                         {
-                            state.handle_unsubscribe(&client_id, &unsub.instance_id).await;
+                            Ok(snap) => queue_text(&out_tx, encode(&snap, None)),
+                            Err(code) => reply_error(code, "Subscribe failed"),
                         }
                     }
-                    "param.begin" => {
-                        if let Ok(p) = serde_json::from_value::<ParamGesturePayload>(env.payload) {
-                            if let Err(code) = state
-                                .handle_param_begin(&client_id, &p.instance_id, &p.param_id)
-                                .await
-                            {
-                                let _ = out_tx.try_send(OutboundMsg::Text(
-                                    serde_json::to_string(&Envelope::error(
-                                        code,
-                                        "Gesture begin rejected",
-                                        env.id,
-                                    ))
-                                    .unwrap(),
-                                ));
-                            }
-                        }
+                    ClientToHub::InstanceUnsubscribe(unsub) => {
+                        state
+                            .handle_unsubscribe(&client_id, &unsub.instance_id)
+                            .await;
                     }
-                    "param.set" => {
-                        if let Ok(p) = serde_json::from_value::<ParamSetPayload>(env.payload) {
-                            if let Some(v) = validate_normalized(p.value) {
-                                let _ = state
-                                    .handle_param_set(&client_id, &p.instance_id, &p.param_id, v)
-                                    .await;
-                            }
-                        }
-                    }
-                    "param.end" => {
-                        if let Ok(p) = serde_json::from_value::<ParamGesturePayload>(env.payload) {
-                            let _ = state
-                                .handle_param_end(&client_id, &p.instance_id, &p.param_id)
-                                .await;
-                        }
-                    }
-                    "command.invoke" => {
-                        if let Ok(cmd) = serde_json::from_value::<CommandInvokePayload>(env.payload)
+                    ClientToHub::ParamBegin(p) => {
+                        if let Err(code) = state
+                            .handle_param_begin(&client_id, &p.instance_id, &p.param_id)
+                            .await
                         {
-                            if !is_allowed_command(&cmd.command) {
-                                let _ = out_tx.try_send(OutboundMsg::Text(
-                                    serde_json::to_string(&Envelope::error(
-                                        "COMMAND_FORBIDDEN",
-                                        "Command not allowed",
-                                        env.id,
-                                    ))
-                                    .unwrap(),
-                                ));
-                                continue;
-                            }
-                            let plugin_tx = {
-                                let mut g = state.inner.write().await;
-                                if let Some(ref cid) = env.id {
-                                    g.pending_commands.insert(cid.clone(), client_id.clone());
-                                }
-                                g.plugins.get(&cmd.instance_id).map(|p| p.tx.clone())
-                            };
-                            if let Some(ptx) = plugin_tx {
-                                let fwd = Envelope::new(
-                                    "command.invoke",
-                                    json!({
-                                        "instanceId": cmd.instance_id,
-                                        "command": cmd.command,
-                                        "args": cmd.args
-                                    }),
-                                )
-                                .with_id(env.id);
-                                let _ = ptx.try_send(OutboundMsg::Text(
-                                    serde_json::to_string(&fwd).unwrap(),
-                                ));
-                            }
+                            reply_error(code, "Gesture begin rejected");
                         }
                     }
-                    _ => {}
+                    ClientToHub::ParamSet(p) => {
+                        // Range already validated by decode_client_text.
+                        let _ = state
+                            .handle_param_set(&client_id, &p.instance_id, &p.param_id, p.value)
+                            .await;
+                    }
+                    ClientToHub::ParamEnd(p) => {
+                        let _ = state
+                            .handle_param_end(&client_id, &p.instance_id, &p.param_id)
+                            .await;
+                    }
+                    ClientToHub::CommandInvoke(cmd) => {
+                        // decode_client_text guarantees the whitelist, the args shape and the id.
+                        let client_command_id = id.clone().unwrap_or_default();
+                        if let Err(code) = state
+                            .forward_command(&client_id, &client_command_id, cmd)
+                            .await
+                        {
+                            reply_error(code, "Command target not found");
+                        }
+                    }
+                    // Already authenticated; a repeated hello is ignored.
+                    ClientToHub::AuthHello(_) => {}
                 }
             }
             // Reject client -> hub binary frames
             Message::Binary(_) => {
-                let _ = out_tx.try_send(OutboundMsg::Text(
-                    serde_json::to_string(&Envelope::error(
-                        "INVALID_PAYLOAD",
-                        "Binary frames from client are not permitted",
-                        None,
-                    ))
-                    .unwrap(),
-                ));
+                let err = HubToClient::error(
+                    ErrorCode::InvalidPayload,
+                    "Binary frames from client are not permitted",
+                );
+                queue_text(&out_tx, encode(&err, None));
                 break;
             }
             Message::Ping(_) | Message::Pong(_) => {}
@@ -541,10 +457,7 @@ async fn static_asset_handler(
         header::CONTENT_SECURITY_POLICY,
         HeaderValue::from_str(&csp).unwrap(),
     );
-    h.insert(
-        header::X_FRAME_OPTIONS,
-        HeaderValue::from_static("DENY"),
-    );
+    h.insert(header::X_FRAME_OPTIONS, HeaderValue::from_static("DENY"));
     h.insert(
         header::X_CONTENT_TYPE_OPTIONS,
         HeaderValue::from_static("nosniff"),

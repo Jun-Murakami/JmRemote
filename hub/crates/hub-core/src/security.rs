@@ -162,7 +162,10 @@ pub fn user_state_dir() -> PathBuf {
             return PathBuf::from(xdg).join("jmremote");
         }
         if let Ok(home) = std::env::var("HOME") {
-            return PathBuf::from(home).join(".local").join("state").join("jmremote");
+            return PathBuf::from(home)
+                .join(".local")
+                .join("state")
+                .join("jmremote");
         }
     }
     std::env::temp_dir().join("jmremote-fallback")
@@ -178,7 +181,7 @@ pub fn write_hub_lock_file(info: &HubLockInfo) -> std::io::Result<PathBuf> {
         fs::set_permissions(&dir, fs::Permissions::from_mode(0o700))?;
     }
 
-    let tmp_name = format!("hub.{}.tmp", generate_token_256()[..16].to_string());
+    let tmp_name = format!("hub.{}.tmp", &generate_token_256()[..16]);
     let tmp_path = dir.join(tmp_name);
     let final_path = dir.join("hub.json");
 
@@ -190,8 +193,7 @@ pub fn write_hub_lock_file(info: &HubLockInfo) -> std::io::Result<PathBuf> {
         opts.mode(0o600);
     }
 
-    let json = serde_json::to_vec_pretty(info)
-        .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))?;
+    let json = serde_json::to_vec_pretty(info).map_err(std::io::Error::other)?;
     {
         let mut f = opts.open(&tmp_path)?;
         f.write_all(&json)?;
@@ -242,10 +244,22 @@ mod tests {
 
     #[test]
     fn test_host_and_origin_checks() {
-        assert!(verify_exact_host(Some("192.168.1.10:8765"), "192.168.1.10:8765"));
-        assert!(!verify_exact_host(Some("192.168.1.10.evil.com"), "192.168.1.10:8765"));
-        assert!(verify_client_origin(Some("http://192.168.1.10:8765"), "http://192.168.1.10:8765"));
-        assert!(!verify_client_origin(Some("null"), "http://192.168.1.10:8765"));
+        assert!(verify_exact_host(
+            Some("192.168.1.10:8765"),
+            "192.168.1.10:8765"
+        ));
+        assert!(!verify_exact_host(
+            Some("192.168.1.10.evil.com"),
+            "192.168.1.10:8765"
+        ));
+        assert!(verify_client_origin(
+            Some("http://192.168.1.10:8765"),
+            "http://192.168.1.10:8765"
+        ));
+        assert!(!verify_client_origin(
+            Some("null"),
+            "http://192.168.1.10:8765"
+        ));
         assert!(!verify_client_origin(None, "http://192.168.1.10:8765"));
     }
 }
