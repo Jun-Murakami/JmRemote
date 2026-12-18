@@ -168,6 +168,15 @@ describe('phone app', () => {
   beforeAll(() => {
     (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
     vi.stubGlobal('WebSocket', MockWebSocket);
+    // jsdom has neither ResizeObserver nor a 2D canvas; the meters only need them to exist.
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe() {}
+        disconnect() {}
+      },
+    );
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
     // Date too: the 150 ms echo-suppression window is measured with Date.now().
     vi.useFakeTimers({
       toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'],
@@ -271,7 +280,10 @@ describe('phone app', () => {
 
     act(() => useRemoteStore.getState().selectInstance(MIXCOMPARE_ID));
     act(() => sock.serverSend(fixture('instance.snapshot.full.json')));
-    expect(container.textContent).toContain('HOST (DAW)');
-    expect(container.textContent).toContain('Reference_A.wav');
+    // The plugin window's blocks: playlist, transport, meter mode, low pass filter.
+    expect(container.textContent).toContain('Reference_A');
+    expect(container.textContent).toContain('Sync to Host');
+    expect(container.textContent).toContain('Low Pass Filter');
+    expect(container.querySelector('img[alt="HOST (DAW)"]')).not.toBeNull();
   });
 });

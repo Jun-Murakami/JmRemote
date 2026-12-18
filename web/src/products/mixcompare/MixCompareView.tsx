@@ -1,214 +1,93 @@
 import Box from '@mui/material/Box';
-import Button from '@mui/material/Button';
-import Stack from '@mui/material/Stack';
-import { alpha } from '@mui/material/styles';
+import Paper from '@mui/material/Paper';
 import Typography from '@mui/material/Typography';
-import { useMemo } from 'react';
+import { useCallback, useMemo } from 'react';
 import {
   ControlScreen,
-  insetSurface,
-  isOn,
-  LevelMeterCanvas,
-  type MeterBar,
-  ParamFader,
   useActiveInstance,
-  useInstanceState,
+  useInstanceStateValue,
   useInvokeCommand,
-  useParam,
 } from '../../core';
-import { monoFontFamily, Panel, zeroColors } from '../../design';
+import type { JsonObject } from '../../protocol/types';
+import { LpfControl } from './LpfControl';
+import { MeterSection } from './MeterSection';
+import { PlaylistList } from './PlaylistList';
+import { SourceSwitch } from './SourceSwitch';
 import { readMixCompareState } from './state';
+import { Transport } from './Transport';
 
-/** meterLayout.levelFields: hostPeakL, hostPeakR, playlistPeakL, playlistPeakR, lufsM. */
-const METER_BARS: readonly MeterBar[] = [
-  { label: 'HOST L', index: 0, color: zeroColors.primary },
-  { label: 'HOST R', index: 1, color: zeroColors.primary },
-  { label: 'WAV L', index: 2, color: zeroColors.accent },
-  { label: 'WAV R', index: 3, color: zeroColors.accent },
-];
-
-/** Panel padding of this view (tighter than the Panel default, to fit one phone screen). */
-const panelPadding = { px: 1.5, pt: 1.5, pb: 1.5 } as const;
-
-/** LPF cutoff fader color (teal, distinct from the HOST / WAV colors). */
-const LPF_COLOR = '#80cbc4';
-
-/** Large HOST / WAV source button. */
-function SourceButton({
-  label,
-  selected,
-  color,
-  disabled,
-  onClick,
-}: {
-  label: string;
-  selected: boolean;
-  color: 'primary' | 'secondary';
-  disabled: boolean;
-  onClick: () => void;
-}) {
-  return (
-    <Button
-      fullWidth
-      disabled={disabled}
-      onClick={onClick}
-      sx={{
-        height: 60,
-        fontSize: 18,
-        fontWeight: 800,
-        borderRadius: 2,
-        bgcolor: selected ? `${color}.main` : 'background.paper',
-        color: selected ? `${color}.contrastText` : 'text.secondary',
-        border: selected ? 2 : 1,
-        borderColor: selected ? `${color}.light` : 'divider',
-        touchAction: 'manipulation',
-        '&:hover': { bgcolor: selected ? `${color}.main` : 'background.paper' },
-      }}
-    >
-      {label}
-    </Button>
-  );
-}
-
+/**
+ * MixCompare on the phone: the plugin window (MixCompare webui App.tsx) almost as is, top to
+ * bottom: playlist with the transport (two rows of buttons here), the HOST / PLAYLIST switch,
+ * gain faders and meters, the low pass filter. File management (add, save, clear, reorder) stays
+ * on the computer.
+ *
+ * The playlist takes the height that is left. On a phone too short for everything, the whole
+ * screen scrolls and the playlist keeps a minimum height with its own scrolling.
+ */
 export function MixCompareView() {
   const { missing } = useActiveInstance();
   const invokeCommand = useInvokeCommand();
-  const state = useInstanceState();
-  const source = useParam('SOURCE_SELECT');
-  const playing = useParam('TRANSPORT_PLAYING');
-  const loop = useParam('TRANSPORT_LOOP_ENABLED');
-  const lpf = useParam('LPF_ENABLED');
-
-  const isWav = isOn(source.param?.value ?? 0);
-  const isPlaying = isOn(playing.param?.value ?? 0);
-  const isLoop = isOn(loop.param?.value ?? 0);
-  const lpfOn = isOn(lpf.param?.value ?? 0);
-
-  const { playlist, activeTrackId } = useMemo(() => readMixCompareState(state), [state]);
+  // Field by field, so the playback position (positionSec, 10 Hz) does not re-render this view.
+  const activeTrackId = useInstanceStateValue('activeTrackId');
+  const durationSec = useInstanceStateValue('durationSec');
+  const playlistValue = useInstanceStateValue('playlist');
+  const state = useMemo(
+    () =>
+      readMixCompareState({ activeTrackId, durationSec, playlist: playlistValue } as JsonObject),
+    [activeTrackId, durationSec, playlistValue],
+  );
+  const selectTrack = useCallback(
+    (trackId: string) => invokeCommand({ command: 'mixcompare.selectTrack', args: { trackId } }),
+    [invokeCommand],
+  );
 
   return (
     <ControlScreen title="MixCompare">
-      {/* Big HOST / WAV Source Switcher */}
-      <Stack direction="row" spacing={1.25}>
-        <SourceButton
-          label="HOST (DAW)"
-          selected={!isWav}
-          color="primary"
-          disabled={missing}
-          onClick={() => source.commit(0)}
-        />
-        <SourceButton
-          label="WAV (REF)"
-          selected={isWav}
-          color="secondary"
-          disabled={missing}
-          onClick={() => source.commit(1)}
-        />
-      </Stack>
-
-      {/* Level Meter */}
-      <LevelMeterCanvas active={!missing} bars={METER_BARS} />
-
-      {/* Transport & Seek */}
-      <Panel sx={panelPadding}>
-        <Stack spacing={1.25}>
-          <Stack direction="row" spacing={1}>
-            <Button
-              fullWidth
-              disabled={missing}
-              variant="contained"
-              color={isPlaying ? 'secondary' : 'primary'}
-              onClick={() => playing.commit(isPlaying ? 0 : 1)}
-              sx={{ height: 44, fontWeight: 700, touchAction: 'manipulation' }}
-            >
-              {isPlaying ? 'PAUSE' : 'PLAY'}
-            </Button>
-            <Button
-              disabled={missing}
-              variant={isLoop ? 'contained' : 'outlined'}
-              onClick={() => loop.commit(isLoop ? 0 : 1)}
-              sx={{ minWidth: 80, fontWeight: 700, touchAction: 'manipulation' }}
-            >
-              LOOP
-            </Button>
-            <Button
-              disabled={missing}
-              variant={lpfOn ? 'contained' : 'outlined'}
-              onClick={() => lpf.commit(lpfOn ? 0 : 1)}
-              sx={{ minWidth: 72, fontWeight: 700, touchAction: 'manipulation' }}
-            >
-              LPF
-            </Button>
-          </Stack>
-
-          <ParamFader paramId="TRANSPORT_SEEK_NORM" label="SEEK" accentColor={zeroColors.accent} />
-        </Stack>
-      </Panel>
-
-      {/* Gains & LPF */}
-      <Panel sx={panelPadding}>
-        <Stack spacing={1.25}>
-          <ParamFader paramId="HOST_GAIN" label="HOST GAIN" accentColor={zeroColors.primary} />
-          <ParamFader paramId="PLAYLIST_GAIN" label="WAV GAIN" accentColor={zeroColors.accent} />
-          {lpfOn && <ParamFader paramId="LPF_FREQ" label="LPF CUTOFF" accentColor={LPF_COLOR} />}
-        </Stack>
-      </Panel>
-
-      {/* Scrollable Playlist Region */}
-      <Panel
-        label={`PLAYLIST (${playlist.length})`}
+      <Box
         sx={{
-          ...panelPadding,
-          pt: 0.5,
           flex: 1,
           minHeight: 0,
+          overflowY: 'auto',
+          overscrollBehavior: 'contain',
           display: 'flex',
           flexDirection: 'column',
-          overflow: 'hidden',
+          gap: 1.5,
+          // Room for the fader thumbs at the ends of their travel.
+          pb: 0.5,
         }}
       >
-        <Box sx={{ flex: 1, minHeight: 0, overflowY: 'auto', overscrollBehavior: 'contain' }}>
-          <Stack spacing={0.75}>
-            {playlist.map((item) => {
-              const selected = item.id === activeTrackId;
-              return (
-                <Button
-                  key={item.id}
-                  disabled={missing}
-                  onClick={() =>
-                    invokeCommand({ command: 'mixcompare.selectTrack', args: { trackId: item.id } })
-                  }
-                  sx={{
-                    justifyContent: 'space-between',
-                    textTransform: 'none',
-                    px: 1.5,
-                    py: 1,
-                    borderRadius: 1.5,
-                    bgcolor: selected ? alpha(zeroColors.accent, 0.2) : insetSurface,
-                    color: selected ? 'secondary.light' : 'text.primary',
-                    border: 1,
-                    borderColor: selected ? 'secondary.main' : 'divider',
-                    touchAction: 'manipulation',
-                  }}
-                >
-                  <Typography variant="body2" noWrap sx={{ fontWeight: selected ? 700 : 500 }}>
-                    {item.title}
-                  </Typography>
-                  <Typography
-                    variant="caption"
-                    sx={{ ml: 1, fontFamily: monoFontFamily, color: 'text.secondary' }}
-                  >
-                    {Math.floor(item.durationSec / 60)}:
-                    {Math.floor(item.durationSec % 60)
-                      .toString()
-                      .padStart(2, '0')}
-                  </Typography>
-                </Button>
-              );
-            })}
-          </Stack>
+        <Paper
+          elevation={2}
+          sx={{ p: 1, display: 'flex', flexDirection: 'column', flex: '1 0 auto' }}
+        >
+          <Typography variant="body2" sx={{ mb: 0.5 }}>
+            Playlist
+          </Typography>
+          <Box sx={{ flex: '1 1 0', minHeight: 96, overflow: 'hidden' }}>
+            <PlaylistList
+              playlist={state.playlist}
+              activeTrackId={state.activeTrackId}
+              disabled={missing}
+              onSelect={selectTrack}
+            />
+          </Box>
+          <Transport
+            playlist={state.playlist}
+            activeTrackId={state.activeTrackId}
+            durationSec={state.durationSec}
+          />
+        </Paper>
+        <Box sx={{ flexShrink: 0 }}>
+          <SourceSwitch />
         </Box>
-      </Panel>
+        <Box sx={{ flexShrink: 0 }}>
+          <MeterSection />
+        </Box>
+        <Box sx={{ flexShrink: 0 }}>
+          <LpfControl />
+        </Box>
+      </Box>
     </ControlScreen>
   );
 }

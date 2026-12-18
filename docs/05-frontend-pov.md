@@ -36,12 +36,13 @@
 3. **製品別コントロール画面 (`/instance/:id`)**
    - **ヘッダ（共通）**: 戻る、プラグイン名・ニックネーム、接続状態インジケータ、Identify、バイパス。
    - **操作中インスタンス消失時の挙動**: DAW 終了やプラグイン削除で対象が消えたら、操作子を即ロック＋rAF 停止＋「プラグインが閉じられました」バナーを表示して一覧へ戻る導線を提示。
-   - **MixCompare ビュー（Phase 1 最優先・1 画面非スクロール＋プレイリスト部のみ独立スクロール）**:
-     - 大型 **HOST / WAV 切替トグル**
-     - トランスポート（Play/Pause、シークバー、ループ切替、現在時間/総時間）
-     - レベルメーター（Canvas 2D、`devicePixelRatio` 上限 `2` クランプ、`document.hidden` 時 rAF 完全停止）
-     - プレイリスト一覧（タップで `mixcompare.selectTrack`）
-     - `HOST_GAIN` / `PLAYLIST_GAIN` フェーダー、LPF ON/OFF・カットオフ
+   - **MixCompare ビュー**: プラグイン版のウィンドウ（MixCompare の `webui/src/App.tsx`）をほぼそのまま再現する。上から順に:
+     - プレイリスト（ファイル名は拡張子を薄く、長さは等幅。選択中は `primary.dark`。タップで `mixcompare.selectTrack`）。ファイルの追加・保存・クリア・並べ替えは PC 側の操作なので出さない。
+     - トランスポート: トラック名と「現在時間 / 総時間」（ループ中はループ範囲も）、ループ範囲を重ねたシークバー（タップした位置へ。指を離したときに 1 回だけシークする）、ボタンは**2 段**（1 段目: 前の曲 / 再生・一時停止 / 次の曲、2 段目: Loop・In へ戻る・In・Out のグループと Sync to Host）。Sync to Host 中は再生・ループ・シークを無効にする（プラグインと同じ）。
+     - HOST (DAW) / PLAYLIST 切替: プラグインと同じ画像（`products/mixcompare/assets`、スマホ向けに幅 1100px へ縮小）。タップで切り替え。
+     - フェーダーとメーター: 左右に HOST / PLAYLIST のゲインフェーダー（中央で -15dB の指数カーブ）、中央に 4 本のメーターと目盛り、Peak / RMS / Momentary の切替ボタン。Peak・RMS は L/R とピークホールド（タップでリセット）、Momentary は LKFS 1 本とプラグインのホールド値（タップで `mixcompare.meteringReset`）。
+     - Low Pass Filter: スイッチ、カットオフ値（タップで入力。`2k` / `800` など）、500Hz を中央にした対数スライダー。
+     - 画面に収まるときはプレイリストが残りの高さを使う。小さい画面では全体がスクロールし、プレイリストは最低 96px を保って中だけスクロールする。
    - **ZeroEQ / ZeroComp / ZeroLimit ビュー（Phase 2）**
    - **Synth-80 / Synth81Z Performance View（Phase 3）**
 
@@ -79,6 +80,7 @@
       store/            WS クライアント（接続・再接続・購読）、ジェスチャー（begin → rAF 間引きの set → end）、エコー抑制と trailing reconciliation、メーター受信、Demo Mode の駆動
       hooks.ts          useParam（begin / set / end / commit）・useActiveInstance・useInstanceState・useInvokeCommand
       components/       TouchFader・ParamFader・LevelMeterCanvas・ControlScreen（共通ヘッダ＋消失バナー）
+      zero/             Zero シリーズの操作子（製品ビューで共有）: ZeroVerticalFader・ZeroHorizontalSlider・ZeroMeterBar・ZeroMeterScale・useMeterHold / useMeterValue・meterScale
       views/            ペアリング・インスタンス一覧・汎用ビュー
       demo/             Demo Mode の模擬インスタンスの型と、汎用ビュー確認用の模擬インスタンス
     products/
@@ -88,6 +90,10 @@
 
 - **製品の追加**: `src/products/<pluginType>/` にビュー（任意で Demo 用の `DemoInstance`）を作り、`registry.ts` の `PRODUCTS` に加える。製品側は WebSocket と store に直接触れない（Biome の `noRestrictedGlobals` / `noRestrictedImports` で禁止）。
 - **汎用ビュー**: `instance.snapshot` のパラメータ記述から、宣言順に操作子を並べる。`float` → フェーダー（`displayText` を表示）、`bool` → トグル（0.5 以上で ON）、ラベルが 2 個以上の `enum` → ラベルごとのボタン（正規化値 = index / (個数 − 1)）、ラベルのない `enum` と未知の `kind` → フェーダー。操作は製品ビューと同じ core の begin / set / end を通る。
+- **Zero シリーズの操作子（`core/zero/`）**: ZeroEQ / ZeroComp / ZeroLimit / MixCompare の WebUI は同じ部品の系統（縦フェーダーの見た目、横スライダー、キャンバスのメーター）なので、製品ビューはここから組む。範囲・カーブ・目盛りは引数で渡す（MixCompare のメーターは -60..0dB で -24dB を中央、ZeroComp / Limit は -30..0dB で -15dB）。色は `zeroControlColors`（`design/tokens.ts`）。スマホ向けに操作だけ変えている:
+  - 縦フェーダーは**相対ドラッグ**（触れただけでは値が飛ばない）、**ダブルタップで既定値**（プラグインの Ctrl+クリックの代わり）、値の欄をタップして入力。指が動くまで DAW のジェスチャーを始めないので、触れただけで空のオートメーションが残らない。
+  - 横スライダーはタップした位置へ移る。つまみは常に表示（スマホにはホバーがない）。
+  - メーターは 1 本の rAF ループ（`meterTicker`）で全部描き、ページが隠れている間は止める。数値表示は 100ms 以下に間引いて再描画する。
 - **デザイン**: スマホ UI も `src/design/`（`zeroTheme`・`zero.css`・`Panel` / `SectionLabel` / `ProductHeader`）を使う。`src/index.css` にはスマホ固有の規則（`100dvh`・`overscroll-behavior`・タップハイライト）だけを置く。
 - **型**: プロトコルの型は `protocol/schema/` から生成し、手書きしない（ADR-06）。
 - **Lint / Format**: Biome（`bun run lint` = `biome check`、`bun run format` = `biome check --write`）。対象は `src/`（`admin/`・`design/`・生成型を除く）・`scripts/`・設定ファイル。

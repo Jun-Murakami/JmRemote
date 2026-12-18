@@ -31,18 +31,31 @@ describe('MixCompare demo', () => {
     expect(decoded?.levels?.length).toBe(meterLayout.levelFields.length);
   });
 
-  it('advances the transport only while playing and not being dragged', () => {
+  it('moves the playback position (positionSec) only while playing, like the plugin', () => {
     const params: Record<string, ParamDescriptor> = {};
     for (const p of createDemoSnapshot().params) if (isParamDescriptor(p)) params[p.id] = p;
     const tick = mixCompareDemo.tick;
     if (!tick) throw new Error('MixCompare demo has no tick');
 
-    const moving = tick({ tSec: 1, params, isGesturing: () => false });
-    expect(moving.paramChanges?.map((c) => c.id)).toEqual(['TRANSPORT_SEEK_NORM']);
-    expect(tick({ tSec: 1, params, isGesturing: () => true }).paramChanges).toEqual([]);
+    // The position goes out as a state patch at about 10 Hz; the seek parameter is not moved.
+    const positions: number[] = [];
+    for (let i = 0; i <= 60; i++) {
+      const out = tick({ tSec: i / 30, params, isGesturing: () => false });
+      expect(out.paramChanges ?? []).toEqual([]);
+      const pos = out.statePatch?.positionSec;
+      if (typeof pos === 'number') positions.push(pos);
+    }
+    expect(positions.length).toBeGreaterThan(10);
+    expect(positions[positions.length - 1]).toBeGreaterThan(positions[0]);
 
     const paused = { ...params, TRANSPORT_PLAYING: { ...params.TRANSPORT_PLAYING, value: 0 } };
-    expect(tick({ tSec: 1, params: paused, isGesturing: () => false }).paramChanges).toEqual([]);
+    const still: unknown[] = [];
+    for (let i = 61; i <= 90; i++) {
+      const pos = tick({ tSec: i / 30, params: paused, isGesturing: () => false }).statePatch
+        ?.positionSec;
+      if (pos !== undefined) still.push(pos);
+    }
+    expect(still).toEqual([]);
   });
 
   it('selects a track on mixcompare.selectTrack and ignores other commands', () => {
@@ -52,7 +65,7 @@ describe('MixCompare demo', () => {
         { command: 'mixcompare.selectTrack', args: { trackId: 'trk_02' } },
         state,
       ),
-    ).toEqual({ activeTrackId: 'trk_02' });
+    ).toEqual({ activeTrackId: 'trk_02', durationSec: 188.5, positionSec: 0 });
     expect(mixCompareDemo.invokeCommand?.({ command: 'ui.identify', args: {} }, state)).toBeNull();
   });
 });

@@ -602,7 +602,7 @@ export interface MixCompareTrack {
   durationSec: number;
 }
 /**
- * MixCompare の構造化状態（instance.snapshot の state / state.update の patch）。MixCompare は state.update でも毎回 3 フィールドすべてを送る（部分更新はしない）。フルパスは絶対に含めない。
+ * MixCompare の構造化状態（instance.snapshot の state / state.update の patch）。activeTrackId・durationSec・playlist は常に 3 つ一緒に送る。positionSec は再生中に 10Hz 以下で単独の patch として送る（止まっているときは変化したときだけ）。hostSyncCapable は変化したときに送る。フルパスは絶対に含めない。
  */
 export interface MixCompareState {
   /**
@@ -617,4 +617,12 @@ export interface MixCompareState {
    * @maxItems 1000
    */
   playlist: MixCompareTrack[];
+  /**
+   * 再生位置（秒）。古いプラグインは送らない。
+   */
+  positionSec?: number;
+  /**
+   * Sync to Host が使えるか（ホストが再生位置を伝えているか）。古いプラグインは送らない。
+   */
+  hostSyncCapable?: boolean;
 }
