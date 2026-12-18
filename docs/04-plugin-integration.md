@@ -41,7 +41,9 @@ JmRemote/cpp/
 | フレームワーク層 | JmRemote `cpp/adapters/{juce,iplug2}` | パラメータ監視（RT 安全）、Message Thread / `OnIdle` への受け渡し、ライフタイム管理、ジェスチャー変換 | 触れない（APVTS / `IParam` の一般 API のみ） |
 | 製品結線層 | **各プラグインのリポジトリ** | 公開するパラメータの選別、固有コマンド（例: `mixcompare.selectTrack`）、状態 JSON（プレイリスト等）、メーター構成 | 触れる |
 
-- 製品結線層は「どのパラメータ・コマンド・状態をスマホに見せるか」の宣言と、そのハンドラだけを持つ。製品の Processor に直接ぶら下げず、`RemoteBinding`（仮称）のような独立したクラスにまとめると、製品側の差分が 1 か所に収まる。
+- 製品結線層は「どのパラメータ・コマンド・状態をスマホに見せるか」の宣言と、そのハンドラだけを持つ。製品の Processor に直接ぶら下げず、`RemoteBinding` のような独立したクラスにまとめると、製品側の差分が 1 か所に収まる（MixCompare の実例は下記）。
+- **取り込み（Phase 2-B で実装）**: JmRemote の `cpp/CMakeLists.txt` が入口で、`jmremote::client`（通信層）と `jmremote::juce_adapter`（JUCE アダプタ、ヘッダオンリーの INTERFACE ターゲット）を提供する。製品側は `FetchContent_Declare(jmremote GIT_REPOSITORY … GIT_TAG <タグ> SOURCE_SUBDIR cpp)` → `FetchContent_MakeAvailable(jmremote)` → `target_link_libraries(<plugin> PRIVATE jmremote::juce_adapter)`。手元では `-DFETCHCONTENT_SOURCE_DIR_JMREMOTE=<JmRemote>` で差し替える。
+- **JUCE アダプタの製品側オプション（`jmremote::JuceBridgeOptions`）**: `exposedParamIds`（スマホに見せるパラメータ ID と並び順。指定外のパラメータはハブから届いても無視される。空なら全パラメータ＝非推奨）と `instanceId`（プラグイン状態に保存した ID。再読込後も同じインスタンスとしてスマホに見せる。`instanceId()` で取得して保存する）。
 - 固有コマンド名と `args` は `protocol/` のスキーマに登録してから実装する（ハブのホワイトリストもスキーマと一致させる）。
 
 ## 2. オーディオスレッド安全性（全製品共通・厳守事項）
@@ -76,8 +78,9 @@ JmRemote/cpp/
 
 ### MixCompare 実コード整合（第 1 ターゲット・JUCE 継続 — ADR-07）
 実コード（`MixCompare/plugin/src/ParameterIDs.h`, `PluginEditor.cpp`）に合わせて以下を整備する：
-- **実 APVTS パラメータ**: `SOURCE_SELECT`, `HOST_GAIN`, `PLAYLIST_GAIN`, `LPF_ENABLED`, `LPF_FREQ` に加え、既に非オートメーション APVTS 化済みのトランスポート（`TRANSPORT_PLAYING`, `TRANSPORT_LOOP_ENABLED`, `TRANSPORT_SEEK_NORM`, `LOOP_START_NORM`, `LOOP_END_NORM`, `PLAYLIST_CURRENT_INDEX_NORM`）をそのまま双方向同期する。
-- **`PluginEditor` 依存の解消**: 現在 `PluginEditor` 内に実装されている `handlePlaylistAction`（選曲等）および `metering_reset` ロジックを `PluginProcessor` 側へ抽出し、Editor 閉でも `JuceRemoteBridge` から安全に実行可能にする。
+- **公開パラメータ（Phase 2-C で実装）**: `SOURCE_SELECT`, `HOST_GAIN`, `PLAYLIST_GAIN`, `LPF_ENABLED`, `LPF_FREQ`, `TRANSPORT_PLAYING`, `TRANSPORT_LOOP_ENABLED`, `TRANSPORT_SEEK_NORM`, `LOOP_START_NORM`, `LOOP_END_NORM`。`HOST_SYNC_*`・`METERING_MODE`・`PLAYLIST_CURRENT_INDEX_NORM` などの内部用は出さない（選曲は `mixcompare.selectTrack` コマンド）。
+- **共有メータースナップショット（Phase 2-A で実装）**: `MeteringService::getTruePeakLevelAndDecay` は読むたびに減衰を進めるため、Processor の 60Hz タイマー（`juce::TimedCallback`）だけが呼び、結果を Editor とリモートで共有する。タイマーは読み手がいる間だけ動く（`acquireMeterSnapshot` / `releaseMeterSnapshot` の参照カウント）。メータリングのリセットも `PluginProcessor::resetMetering(type)` に集約した。`handlePlaylistAction` はファイルダイアログ以外すでに Processor 呼び出しだったため、選曲だけを製品結線層から `selectPlaylistItem` で行う。
+- **製品結線層 `plugin/src/remote/RemoteBinding`（Phase 2-C で実装）**: コマンド `ui.identify` / `mixcompare.selectTrack` / `mixcompare.meteringReset`、状態 `MixCompareState`（`PlaylistManager::Listener` で変化を拾い 10Hz 以下にまとめて `state.update`。ハブへ再接続したときも今の状態を送り直す）、メーター（購読中だけスナップショットを要求 Hz で送る。並びは `hostPeakL, hostPeakR, playlistPeakL, playlistPeakR, lufsM`）。Processor は最初の Remote ON で作り、デストラクタの最初に破棄する。"Remote ON" とインスタンス ID はプラグイン状態の `Remote` 子ノードに保存し、セッション読込時はメッセージスレッドで復元する。ビルドは `MIXCOMPARE_ENABLE_REMOTE`（既定 OFF。JmRemote の公開までは OSS ビルドに影響させない）。
 - **識別（OQ-02）**: 任意ニックネーム（ValueTree / セッション保存）と、`ui.identify` 受信時の PC エディタ枠点滅（Editor 開時のみ）をサポート。
 
 ### ZeroEQ / ZeroComp / ZeroLimit（Phase 3）

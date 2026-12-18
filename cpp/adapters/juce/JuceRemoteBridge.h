@@ -11,6 +11,17 @@
 
 namespace jmremote {
 
+/// Product-specific choices for a JuceRemoteBridge (docs/04 §1 "3 層構造": the product binding
+/// layer in the plugin repository decides these; the adapter stays product-agnostic).
+struct JuceBridgeOptions {
+    /// Parameter IDs shown on the phone, in this order. Empty = every APVTS parameter.
+    /// Products should list them explicitly so internal parameters stay private.
+    std::vector<std::string> exposedParamIds;
+    /// Stable instance id, saved in the plugin state so a phone recognises the same plugin
+    /// across reloads. Empty = a random id for this bridge's lifetime (see instanceId()).
+    std::string instanceId;
+};
+
 /**
  * JUCE AudioProcessorValueTreeState adapter for JmRemote (header-only for easy plugin integration).
  *
@@ -31,23 +42,35 @@ public:
                      std::string pluginType,
                      std::string pluginName,
                      std::string pluginVersion,
-                     std::string formatName)
+                     std::string formatName,
+                     JuceBridgeOptions options = {})
         : apvts_(apvts),
           pluginType_(std::move(pluginType)),
           pluginName_(std::move(pluginName)),
           pluginVersion_(std::move(pluginVersion)),
           formatName_(std::move(formatName)),
           alive_(std::make_shared<std::atomic<bool>>(true)) {
-        instanceId_ = juce::Uuid().toDashedString().toStdString();
+        instanceId_ = options.instanceId.empty() ? juce::Uuid().toDashedString().toStdString()
+                                                 : std::move(options.instanceId);
         auto& params = apvts_.processor.getParameters();
-        paramList_.reserve(static_cast<size_t>(params.size()));
-        paramIdsRaw_.reserve(static_cast<size_t>(params.size()));
-        for (auto* p : params) {
-            if (auto* withId = dynamic_cast<juce::AudioProcessorParameterWithID*>(p)) {
-                const size_t idx = paramList_.size();
-                paramList_.push_back(withId);
-                paramIdsRaw_.push_back(withId->paramID.toStdString());
-                idToIndex_[paramIdsRaw_.back()] = idx;
+        auto add = [this](juce::AudioProcessorParameterWithID* withId) {
+            const size_t idx = paramList_.size();
+            paramList_.push_back(withId);
+            paramIdsRaw_.push_back(withId->paramID.toStdString());
+            idToIndex_[paramIdsRaw_.back()] = idx;
+        };
+        if (options.exposedParamIds.empty()) {
+            paramList_.reserve(static_cast<size_t>(params.size()));
+            for (auto* p : params)
+                if (auto* withId = dynamic_cast<juce::AudioProcessorParameterWithID*>(p)) add(withId);
+        } else {
+            // Only the listed parameters exist for the phone: unknown IDs from the hub are ignored
+            // by findParam(), so a phone can never touch an internal parameter.
+            for (const auto& id : options.exposedParamIds) {
+                auto* withId = dynamic_cast<juce::AudioProcessorParameterWithID*>(
+                    apvts_.getParameter(juce::String(id)));
+                jassert(withId != nullptr); // listed ID must exist in the APVTS
+                if (withId != nullptr && idToIndex_.count(id) == 0) add(withId);
             }
         }
         dirtyFlags_ = std::make_unique<std::atomic<bool>[]>(paramList_.size());
@@ -176,6 +199,8 @@ public:
     }
 
     bool isEnabled() const { return enabled_.load(); }
+    /// The id this plugin instance registers with (persist it to keep it stable across reloads).
+    const std::string& instanceId() const { return instanceId_; }
     bool isConnected() const { return client_.isConnected(); }
     bool isMeterSubscribed() const { return meterSubscribed_.load(std::memory_order_acquire); }
 
