@@ -1,6 +1,8 @@
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import { useRef } from 'react';
+import { monoFontFamily, SectionLabel, zeroColors } from '../../design';
+import { insetSurface, insetTrackBorder } from './surfaces';
 
 interface TouchFaderProps {
   label: string;
@@ -26,7 +28,7 @@ export function TouchFader({
   defaultNorm,
   displayText,
   disabled = false,
-  accentColor = '#4fc3f7',
+  accentColor = zeroColors.primary,
   onBegin,
   onChange,
   onEnd,
@@ -55,11 +57,14 @@ export function TouchFader({
 
   return (
     <Box sx={{ width: '100%', opacity: disabled ? 0.45 : 1 }}>
-      <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 0.5 }}>
-        <Typography variant="caption" sx={{ color: '#b0bec5', fontWeight: 600, letterSpacing: 0.4 }}>
-          {label}
-        </Typography>
-        <Typography variant="caption" className="mono" sx={{ color: '#e6eef2', fontWeight: 600 }}>
+      <Box
+        sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', mb: 0.5 }}
+      >
+        <SectionLabel>{label}</SectionLabel>
+        <Typography
+          variant="caption"
+          sx={{ fontFamily: monoFontFamily, color: 'text.primary', fontWeight: 600 }}
+        >
           {displayText}
         </Typography>
       </Box>
@@ -107,8 +112,8 @@ export function TouchFader({
           position: 'relative',
           height: 44,
           borderRadius: 1.5,
-          bgcolor: '#14191c',
-          border: '1px solid #303a40',
+          bgcolor: insetSurface,
+          border: `1px solid ${insetTrackBorder}`,
           overflow: 'hidden',
           touchAction: 'none',
           userSelect: 'none',

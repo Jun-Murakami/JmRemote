@@ -5,11 +5,7 @@
 // the wire is a valid ClientToHubMessage, and that it applies the hub-to-client fixtures.
 
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import {
-  listFixtures,
-  unionMembers,
-  validate,
-} from '../../protocol/__tests__/protocolFixtures';
+import { listFixtures, unionMembers, validate } from '../../../protocol/__tests__/protocolFixtures';
 import { useRemoteStore } from '../remoteStore';
 
 class MockWebSocket {
@@ -55,7 +51,7 @@ class MockWebSocket {
 }
 
 const hubToClient = new Map(
-  listFixtures('valid/hub-to-client').map((f) => [f.name.split('/').pop()!, f.text]),
+  listFixtures('valid/hub-to-client').map((f) => [f.name.split('/').pop() ?? f.name, f.text]),
 );
 function fixture(file: string): string {
   const text = hubToClient.get(file);

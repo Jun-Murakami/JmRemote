@@ -3,7 +3,7 @@
 
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, relative } from 'node:path';
-import { GENERATED_PATH, WEB_ROOT, generateProtocolTypes } from './protocolTypegen';
+import { GENERATED_PATH, generateProtocolTypes, WEB_ROOT } from './protocolTypegen';
 
 const source = await generateProtocolTypes();
 const previous = await readFile(GENERATED_PATH, 'utf8').catch(() => null);

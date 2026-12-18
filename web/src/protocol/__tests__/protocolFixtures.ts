@@ -1,10 +1,10 @@
 // Test helpers: locate protocol/ on disk, load fixtures, and validate with Ajv against the schema.
 // Node-only (fs). Not a test file itself (no .test. in the name).
 
-import Ajv, { type ErrorObject, type ValidateFunction } from 'ajv';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, parse as parsePath, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import Ajv, { type ErrorObject, type ValidateFunction } from 'ajv';
 
 export {
   CHANNEL_UNIONS,

@@ -17,16 +17,12 @@ import type {
 } from '../generated/messages';
 
 describe('generated protocol types', () => {
-  it(
-    'are up to date with protocol/schema/messages.schema.json (run `bun run gen:protocol`)',
-    async () => {
-      const expected = await generateProtocolTypes();
-      const committed = readFileSync(GENERATED_PATH, 'utf8').replace(/\r\n/g, '\n');
-      const stale = 'generated/messages.ts is stale: run `bun run gen:protocol`';
-      expect(committed === expected, stale).toBe(true);
-    },
-    60_000,
-  );
+  it('are up to date with protocol/schema/messages.schema.json (run `bun run gen:protocol`)', async () => {
+    const expected = await generateProtocolTypes();
+    const committed = readFileSync(GENERATED_PATH, 'utf8').replace(/\r\n/g, '\n');
+    const stale = 'generated/messages.ts is stale: run `bun run gen:protocol`';
+    expect(committed === expected, stale).toBe(true);
+  }, 60_000);
 
   it('are discriminated unions on `type` / `command` (checked by tsc)', () => {
     expectTypeOf<ClientToHubMessage['type']>().toEqualTypeOf<

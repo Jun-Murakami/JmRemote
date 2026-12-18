@@ -1,37 +1,32 @@
+// The phone's protocol client (docs/05 §3): one WebSocket to the hub's /client, the session
+// (pairing, memory-only session token, heartbeat, reconnect), subscriptions, the parameter gesture
+// path (begin → rAF-throttled set → end) with echo suppression and trailing reconciliation, and
+// the binary meter feed. Product-independent: product views reach it only through ../hooks.ts and
+// the core components, never directly.
+
 import { create } from 'zustand';
 import {
-  buildDemoMeterFrame,
-  createDemoSnapshot,
-  DEMO_INSTANCE_ID,
-  DEMO_INSTANCES,
-  formatDemoDisplayText,
-} from '../protocol/demoMock';
-import {
-  decodeBinaryMeterFrame,
-  isNewerSeq,
-  isParamDescriptor,
-  nextCommandId,
-  parseHubToClientMessage,
-  PROTOCOL_VERSION,
   type ClientToHubMessage,
   type CommandInvokePayload,
   type CommandRequest,
   type DecodedMeterFrame,
+  decodeBinaryMeterFrame,
   type ErrorCode,
+  encodeLevelMeterFrame,
   type HubToClientMessage,
   type InstanceSnapshot,
+  isNewerSeq,
+  isParamDescriptor,
+  nextCommandId,
   type ParamDescriptor,
+  PROTOCOL_VERSION,
   type PublicInstanceInfo,
-} from '../protocol/types';
+  parseHubToClientMessage,
+} from '../../protocol/types';
+import type { DemoInstance } from '../demo/types';
 
 export type ConnectionPhase =
-  | 'idle'
-  | 'connecting'
-  | 'pending_approval'
-  | 'connected'
-  | 'reconnecting'
-  | 'fatal_auth'
-  | 'demo';
+  'idle' | 'connecting' | 'pending_approval' | 'connected' | 'reconnecting' | 'fatal_auth' | 'demo';
 
 export interface MeterSink {
   latestLevels: Float32Array | null;
@@ -55,12 +50,20 @@ interface RemoteStoreState {
   clientId: string | null;
   instances: PublicInstanceInfo[];
   activeInstanceId: string | null;
+  /**
+   * The open instance as last listed by the hub. Kept after the instance disappears from
+   * `instances.list` (activeInstanceMissing), so its product view stays up with the controls locked.
+   */
+  activeInstance: PublicInstanceInfo | null;
   activeInstanceMissing: boolean;
   snapshot: InstanceSnapshot | null;
   params: Record<string, ParamDescriptor>;
 
   connectWithPairToken: (pairToken: string) => void;
-  enterDemoMode: () => void;
+  /** The QR link carried a pair parameter that is not a valid token: show an error, send nothing. */
+  reportInvalidPairLink: () => void;
+  /** Runs without a hub against simulated instances; opens the first one. */
+  enterDemoMode: (instances: readonly DemoInstance[]) => void;
   exitDemoMode: () => void;
   selectInstance: (instanceId: string) => void;
   leaveInstance: () => void;
@@ -81,6 +84,9 @@ let pingTimer: number | null = null;
 let pongTimeoutTimer: number | null = null;
 let demoTimer: number | null = null;
 let demoSeq = 0;
+let demoInstances: readonly DemoInstance[] = [];
+/** The simulated instance that is open in Demo Mode (null on the instance list). */
+let activeDemo: DemoInstance | null = null;
 
 const activeGestures = new Set<string>();
 const suppressEchoUntil = new Map<string, number>();
@@ -140,24 +146,27 @@ function scheduleReconcile(
 ) {
   const prev = pendingReconcile.get(paramId);
   if (prev) window.clearTimeout(prev.timer);
-  const timer = window.setTimeout(() => {
-    pendingReconcile.delete(paramId);
-    if (activeGestures.has(paramId)) return;
-    useRemoteStore.setState((st) => {
-      const existing = st.params[paramId];
-      if (!existing) return st;
-      return {
-        params: {
-          ...st.params,
-          [paramId]: {
-            ...existing,
-            value,
-            displayText: displayText ?? existing.displayText,
+  const timer = window.setTimeout(
+    () => {
+      pendingReconcile.delete(paramId);
+      if (activeGestures.has(paramId)) return;
+      useRemoteStore.setState((st) => {
+        const existing = st.params[paramId];
+        if (!existing) return st;
+        return {
+          params: {
+            ...st.params,
+            [paramId]: {
+              ...existing,
+              value,
+              displayText: displayText ?? existing.displayText,
+            },
           },
-        },
-      };
-    });
-  }, Math.max(10, delayMs));
+        };
+      });
+    },
+    Math.max(10, delayMs),
+  );
   pendingReconcile.set(paramId, { value, displayText, timer });
 }
 
@@ -176,6 +185,47 @@ function handleBinaryMessage(buf: ArrayBuffer) {
   meterSink.lastSeq = decoded.seq;
   if (decoded.levels) meterSink.latestLevels = decoded.levels;
   if (decoded.spectrum) meterSink.latestSpectrum = decoded.spectrum;
+}
+
+/** Opens `snap` as the active instance (subscribe response, or a demo instance being opened). */
+function applySnapshot(snap: InstanceSnapshot) {
+  const st = useRemoteStore.getState();
+  const paramMap: Record<string, ParamDescriptor> = {};
+  for (const p of snap.params ?? []) {
+    if (isParamDescriptor(p)) {
+      paramMap[p.id] = p;
+      continue;
+    }
+    // compact snapshot: values only, definitions are the ones already held for this schemaHash
+    const known = st.params[p.id];
+    if (known) {
+      paramMap[p.id] = {
+        ...known,
+        value: p.value,
+        displayText: p.displayText ?? known.displayText,
+      };
+    }
+  }
+  meterSink.shortId = snap.instanceShortId;
+  meterSink.lastSeq = null;
+  meterSink.latestLevels = null;
+  meterSink.latestSpectrum = null;
+  const listed = st.instances.find((i) => i.instanceId === snap.instanceId);
+  const kept = st.activeInstance?.instanceId === snap.instanceId ? st.activeInstance : null;
+  useRemoteStore.setState({
+    snapshot: snap,
+    params: paramMap,
+    activeInstanceId: snap.instanceId,
+    activeInstance: listed ?? kept,
+    activeInstanceMissing: false,
+  });
+}
+
+function resetMeterSink() {
+  meterSink.latestLevels = null;
+  meterSink.latestSpectrum = null;
+  meterSink.lastSeq = null;
+  meterSink.shortId = null;
 }
 
 const FATAL_AUTH_CODES: ReadonlySet<ErrorCode> = new Set<ErrorCode>([
@@ -233,43 +283,18 @@ function handleHubMessage(msg: HubToClientMessage) {
     }
     case 'instances.list': {
       const list = msg.payload.instances ?? [];
-      const stillExists = st.activeInstanceId
-        ? list.some((i) => i.instanceId === st.activeInstanceId)
-        : true;
+      const listed = st.activeInstanceId
+        ? list.find((i) => i.instanceId === st.activeInstanceId)
+        : undefined;
       useRemoteStore.setState({
         instances: list,
-        activeInstanceMissing: st.activeInstanceId ? !stillExists : false,
+        activeInstance: listed ?? st.activeInstance,
+        activeInstanceMissing: st.activeInstanceId ? listed === undefined : false,
       });
       break;
     }
     case 'instance.snapshot': {
-      const snap = msg.payload;
-      const paramMap: Record<string, ParamDescriptor> = {};
-      for (const p of snap.params ?? []) {
-        if (isParamDescriptor(p)) {
-          paramMap[p.id] = p;
-          continue;
-        }
-        // compact snapshot: values only, definitions are the ones already held for this schemaHash
-        const known = st.params[p.id];
-        if (known) {
-          paramMap[p.id] = {
-            ...known,
-            value: p.value,
-            displayText: p.displayText ?? known.displayText,
-          };
-        }
-      }
-      meterSink.shortId = snap.instanceShortId;
-      meterSink.lastSeq = null;
-      meterSink.latestLevels = null;
-      meterSink.latestSpectrum = null;
-      useRemoteStore.setState({
-        snapshot: snap,
-        params: paramMap,
-        activeInstanceId: snap.instanceId,
-        activeInstanceMissing: false,
-      });
+      applySnapshot(msg.payload);
       break;
     }
     case 'param.update': {
@@ -343,8 +368,8 @@ function handleHubMessage(msg: HubToClientMessage) {
       }
       break;
     }
-    case 'command.result':
     default:
+      // command.result (nothing waits for it yet) and types this build does not know.
       break;
   }
 }
@@ -454,6 +479,7 @@ export const useRemoteStore = create<RemoteStoreState>((set, get) => ({
   clientId: null,
   instances: [],
   activeInstanceId: null,
+  activeInstance: null,
   activeInstanceMissing: false,
   snapshot: null,
   params: {},
@@ -463,69 +489,76 @@ export const useRemoteStore = create<RemoteStoreState>((set, get) => ({
     openWebSocket(pairToken);
   },
 
-  enterDemoMode: () => {
+  reportInvalidPairLink: () => {
+    set({
+      phase: 'idle',
+      approvalCode: null,
+      errorMessage:
+        'QR コードの内容を読み取れませんでした。PC の QR コードを再度読み取ってください。',
+    });
+  },
+
+  enterDemoMode: (instances: readonly DemoInstance[]) => {
     clearTimers();
     if (ws) {
       ws.onclose = null;
       ws.close();
       ws = null;
     }
-    const snap = createDemoSnapshot();
-    const paramMap: Record<string, ParamDescriptor> = {};
-    for (const p of snap.params) if (isParamDescriptor(p)) paramMap[p.id] = p;
-    meterSink.shortId = snap.instanceShortId;
-    meterSink.lastSeq = null;
+    demoInstances = instances;
+    activeDemo = null;
     demoSeq = 0;
-
     set({
       phase: 'demo',
       clientId: 'demo-client',
-      instances: DEMO_INSTANCES,
-      activeInstanceId: DEMO_INSTANCE_ID,
+      instances: instances.map((d) => d.info),
+      activeInstanceId: null,
+      activeInstance: null,
       activeInstanceMissing: false,
-      snapshot: snap,
-      params: paramMap,
+      snapshot: null,
+      params: {},
       errorMessage: null,
     });
+    const first = instances[0];
+    if (first) get().selectInstance(first.info.instanceId);
 
     stopDemoTimer();
     const startTs = performance.now();
     demoTimer = window.setInterval(() => {
-      if (document.hidden) return;
-      const st = get();
-      const playing = (st.params.TRANSPORT_PLAYING?.value ?? 0) >= 0.5;
-      demoSeq += 1;
-      const tSec = (performance.now() - startTs) / 1000;
-      handleBinaryMessage(buildDemoMeterFrame(demoSeq, tSec, playing));
-      if (playing && !activeGestures.has('TRANSPORT_SEEK_NORM')) {
-        const curSeek = st.params.TRANSPORT_SEEK_NORM?.value ?? 0;
-        const nextSeek = (curSeek + 1 / (30 * 214)) % 1;
-        set((cur) => {
-          const p = cur.params.TRANSPORT_SEEK_NORM;
-          if (!p) return cur;
-          return {
-            params: {
-              ...cur.params,
-              TRANSPORT_SEEK_NORM: {
-                ...p,
-                value: nextSeek,
-                displayText: formatDemoDisplayText('TRANSPORT_SEEK_NORM', nextSeek),
-              },
-            },
-          };
-        });
+      const demo = activeDemo;
+      if (document.hidden || !demo?.tick) return;
+      const out = demo.tick({
+        tSec: (performance.now() - startTs) / 1000,
+        params: get().params,
+        isGesturing: (paramId) => activeGestures.has(paramId),
+      });
+      if (out.levels) {
+        demoSeq += 1;
+        handleBinaryMessage(encodeLevelMeterFrame(demo.info.instanceShortId, demoSeq, out.levels));
       }
+      const changes = out.paramChanges ?? [];
+      if (changes.length === 0) return;
+      set((cur) => {
+        const next = { ...cur.params };
+        for (const { id, value } of changes) {
+          const p = next[id];
+          if (p) next[id] = { ...p, value, displayText: demo.formatDisplayText(id, value) };
+        }
+        return { params: next };
+      });
     }, 33);
   },
 
   exitDemoMode: () => {
     stopDemoTimer();
-    meterSink.latestLevels = null;
-    meterSink.lastSeq = null;
+    demoInstances = [];
+    activeDemo = null;
+    resetMeterSink();
     set({
       phase: 'idle',
       instances: [],
       activeInstanceId: null,
+      activeInstance: null,
       snapshot: null,
       params: {},
     });
@@ -534,10 +567,17 @@ export const useRemoteStore = create<RemoteStoreState>((set, get) => ({
   selectInstance: (instanceId: string) => {
     const st = get();
     if (st.phase === 'demo') {
-      set({ activeInstanceId: instanceId });
+      const demo = demoInstances.find((d) => d.info.instanceId === instanceId);
+      if (!demo) return;
+      activeDemo = demo;
+      applySnapshot(demo.createSnapshot());
       return;
     }
-    set({ activeInstanceId: instanceId, activeInstanceMissing: false });
+    set({
+      activeInstanceId: instanceId,
+      activeInstance: st.instances.find((i) => i.instanceId === instanceId) ?? null,
+      activeInstanceMissing: false,
+    });
     sendJson({
       v: PROTOCOL_VERSION,
       type: 'instance.subscribe',
@@ -559,11 +599,15 @@ export const useRemoteStore = create<RemoteStoreState>((set, get) => ({
         payload: { instanceId: st.activeInstanceId },
       });
     }
-    meterSink.latestLevels = null;
-    meterSink.latestSpectrum = null;
-    meterSink.lastSeq = null;
-    meterSink.shortId = null;
-    set({ activeInstanceId: null, activeInstanceMissing: false, snapshot: null, params: {} });
+    activeDemo = null;
+    resetMeterSink();
+    set({
+      activeInstanceId: null,
+      activeInstance: null,
+      activeInstanceMissing: false,
+      snapshot: null,
+      params: {},
+    });
   },
 
   beginParam: (paramId: string) => {
@@ -587,8 +631,11 @@ export const useRemoteStore = create<RemoteStoreState>((set, get) => ({
     set((cur) => {
       const existing = cur.params[paramId];
       if (!existing) return cur;
+      // Connected: the plugin's param.update brings the new displayText. Demo: simulate it.
       const displayText =
-        cur.phase === 'demo' ? formatDemoDisplayText(paramId, clamped) : existing.displayText;
+        cur.phase === 'demo' && activeDemo
+          ? activeDemo.formatDisplayText(paramId, clamped)
+          : existing.displayText;
       return {
         params: {
           ...cur.params,
@@ -645,18 +692,14 @@ export const useRemoteStore = create<RemoteStoreState>((set, get) => ({
     const targetId = instanceId ?? st.activeInstanceId;
     if (!targetId) return;
     if (st.phase === 'demo') {
-      if (request.command === 'mixcompare.selectTrack') {
-        const { trackId } = request.args;
-        set((cur) => {
-          if (!cur.snapshot) return cur;
-          return {
-            snapshot: {
-              ...cur.snapshot,
-              state: { ...cur.snapshot.state, activeTrackId: trackId },
-            },
-          };
-        });
-      }
+      const demo = activeDemo;
+      if (!demo?.invokeCommand || targetId !== demo.info.instanceId) return;
+      set((cur) => {
+        if (!cur.snapshot) return cur;
+        const patch = demo.invokeCommand?.(request, cur.snapshot.state);
+        if (!patch) return cur;
+        return { snapshot: { ...cur.snapshot, state: { ...cur.snapshot.state, ...patch } } };
+      });
       return;
     }
     if (st.phase === 'connected') {

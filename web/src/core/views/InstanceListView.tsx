@@ -1,9 +1,10 @@
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
-import Chip from '@mui/material/Chip';
 import Paper from '@mui/material/Paper';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
+import { ProductHeader } from '../../design';
+import { StatusChip } from '../components/StatusChip';
 import { useRemoteStore } from '../store/remoteStore';
 
 export function InstanceListView() {
@@ -12,6 +13,7 @@ export function InstanceListView() {
   const selectInstance = useRemoteStore((s) => s.selectInstance);
   const invokeCommand = useRemoteStore((s) => s.invokeCommand);
   const exitDemoMode = useRemoteStore((s) => s.exitDemoMode);
+  const demo = phase === 'demo';
 
   return (
     <Box
@@ -24,32 +26,26 @@ export function InstanceListView() {
         pb: 'max(16px, env(safe-area-inset-bottom))',
       }}
     >
-      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
-        <Typography variant="h6" sx={{ color: '#4fc3f7', fontWeight: 700 }}>
-          JmRemote — プラグイン一覧
-        </Typography>
-        <Stack direction="row" spacing={1} alignItems="center">
-          <Chip
-            size="small"
-            label={phase === 'demo' ? 'DEMO' : 'CONNECTED'}
-            sx={{
-              bgcolor: phase === 'demo' ? '#ffab00' : '#2e7d32',
-              color: phase === 'demo' ? '#14191c' : '#fff',
-              fontWeight: 700,
-            }}
-          />
-          {phase === 'demo' && (
-            <Button size="small" variant="outlined" onClick={exitDemoMode}>
-              終了
-            </Button>
-          )}
-        </Stack>
+      <Box sx={{ mb: 2 }}>
+        <ProductHeader
+          name="JmRemote — プラグイン一覧"
+          right={
+            <Stack direction="row" spacing={1} alignItems="center">
+              <StatusChip label={demo ? 'DEMO' : 'CONNECTED'} demo={demo} />
+              {demo && (
+                <Button size="small" variant="outlined" onClick={exitDemoMode}>
+                  終了
+                </Button>
+              )}
+            </Stack>
+          }
+        />
       </Box>
 
       <Box sx={{ flex: 1, overflowY: 'auto' }}>
         {instances.length === 0 ? (
-          <Paper sx={{ p: 3, bgcolor: '#252c31', textAlign: 'center', borderRadius: 2 }}>
-            <Typography variant="body2" sx={{ color: '#90a4ae' }}>
+          <Paper elevation={2} sx={{ p: 3, textAlign: 'center', borderRadius: 2 }}>
+            <Typography variant="body2" color="text.secondary">
               接続中のプラグインがありません。DAW で対応プラグインの Remote を ON にしてください。
             </Typography>
           </Paper>
@@ -58,11 +54,10 @@ export function InstanceListView() {
             {instances.map((inst) => (
               <Paper
                 key={inst.instanceId}
+                elevation={2}
                 sx={{
                   p: 2,
-                  bgcolor: '#252c31',
                   borderRadius: 2,
-                  border: '1px solid #333e45',
                   display: 'flex',
                   justifyContent: 'space-between',
                   alignItems: 'center',
@@ -71,12 +66,12 @@ export function InstanceListView() {
               >
                 <Box
                   onClick={() => selectInstance(inst.instanceId)}
-                  sx={{ flex: 1, cursor: 'pointer', touchAction: 'manipulation' }}
+                  sx={{ flex: 1, minWidth: 0, cursor: 'pointer', touchAction: 'manipulation' }}
                 >
-                  <Typography variant="subtitle1" sx={{ fontWeight: 700, color: '#e6eef2' }}>
+                  <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
                     {inst.pluginName}
                   </Typography>
-                  <Typography variant="caption" sx={{ color: '#90a4ae' }}>
+                  <Typography variant="caption" color="text.secondary">
                     {inst.nickname || inst.trackName || inst.instanceId} ・ {inst.format}
                   </Typography>
                 </Box>
@@ -95,7 +90,7 @@ export function InstanceListView() {
                     size="small"
                     variant="contained"
                     onClick={() => selectInstance(inst.instanceId)}
-                    sx={{ bgcolor: '#4fc3f7', color: '#0c1317', fontWeight: 700, touchAction: 'manipulation' }}
+                    sx={{ fontWeight: 700, touchAction: 'manipulation' }}
                   >
                     開く
                   </Button>

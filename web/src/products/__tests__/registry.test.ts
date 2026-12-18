@@ -1,0 +1,74 @@
+// pluginType → view, and the Demo Mode instances assembled from the products.
+
+import { describe, expect, it } from 'vitest';
+import { GenericView } from '../../core';
+import { validate } from '../../protocol/__tests__/protocolFixtures';
+import {
+  type InstanceSnapshotMessage,
+  type InstancesListMessage,
+  PROTOCOL_VERSION,
+} from '../../protocol/types';
+import { MixCompareView } from '../mixcompare/MixCompareView';
+import { demoInstances, PRODUCTS, resolveProductView } from '../registry';
+
+describe('resolveProductView', () => {
+  it('returns the product view for a registered pluginType', () => {
+    expect(resolveProductView('mixcompare')).toBe(MixCompareView);
+  });
+
+  it('falls back to the generic view for anything else', () => {
+    for (const pluginType of [
+      'zeroeq',
+      'MixCompare', // pluginType is matched exactly
+      '',
+      null,
+      undefined,
+      'constructor', // not an Object.prototype lookup
+      '__proto__',
+      'toString',
+    ]) {
+      expect(resolveProductView(pluginType), String(pluginType)).toBe(GenericView);
+    }
+  });
+
+  it('has one entry per pluginType', () => {
+    const types = PRODUCTS.map((p) => p.pluginType);
+    expect(new Set(types).size).toBe(types.length);
+  });
+});
+
+describe('demoInstances', () => {
+  it('cover every product view and the generic fallback', () => {
+    const views = demoInstances.map((d) => resolveProductView(d.info.pluginType));
+    for (const product of PRODUCTS) expect(views).toContain(product.View);
+    expect(views).toContain(GenericView);
+  });
+
+  it('have distinct instance IDs and short IDs', () => {
+    const ids = demoInstances.map((d) => d.info.instanceId);
+    const shortIds = demoInstances.map((d) => d.info.instanceShortId);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(new Set(shortIds).size).toBe(shortIds.length);
+  });
+
+  it('send what a hub would: valid instances.list and instance.snapshot messages', () => {
+    const list: InstancesListMessage = {
+      v: PROTOCOL_VERSION,
+      type: 'instances.list',
+      payload: { instances: demoInstances.map((d) => d.info) },
+    };
+    expect(validate('HubToClientMessage', list).errors).toBe('');
+    for (const demo of demoInstances) {
+      const snapshot = demo.createSnapshot();
+      const msg: InstanceSnapshotMessage = {
+        v: PROTOCOL_VERSION,
+        type: 'instance.snapshot',
+        payload: snapshot,
+      };
+      expect(validate('HubToClientMessage', msg).errors, demo.info.instanceId).toBe('');
+      expect(snapshot.instanceId).toBe(demo.info.instanceId);
+      expect(snapshot.instanceShortId).toBe(demo.info.instanceShortId);
+      expect(snapshot.schemaHash).toBe(demo.info.schemaHash);
+    }
+  });
+});

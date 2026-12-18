@@ -10,6 +10,8 @@
     "build:admin": "tsc --noEmit -p tsconfig.json && vite build -c vite.admin.config.ts",
     "preview": "vite preview",
     "gen:protocol": "bun scripts/gen-protocol-types.ts",
+    "lint": "biome check .",
+    "format": "biome check --write .",
     "test:run": "vitest run",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.node.json"
   },
@@ -25,6 +27,7 @@
     "zustand": "^5.0.0"
   },
   "devDependencies": {
+    "@biomejs/biome": "2.6.11",
     "@types/node": "^24.0.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",

@@ -1,4 +1,4 @@
-import type { JsonObject, MixCompareState, MixCompareTrack } from './types';
+import type { JsonObject, MixCompareState, MixCompareTrack } from '../../protocol/types';
 
 /**
  * Reads MixCompare's product state out of `instance.snapshot.state` (after any `state.update`

@@ -1,7 +1,7 @@
 // decodeBinaryMeterFrame against protocol/fixtures/binary.
 
 import { describe, expect, it } from 'vitest';
-import { decodeBinaryMeterFrame } from '../types';
+import { decodeBinaryMeterFrame, encodeLevelMeterFrame } from '../types';
 import { hexToArrayBuffer, listFixtures } from './protocolFixtures';
 
 interface ValidBinaryFixture {
@@ -66,5 +66,14 @@ describe('binary meter frames', () => {
 
   it.each(rejectedByClient)('rejects $name', ({ fixture }) => {
     expect(decodeBinaryMeterFrame(hexToArrayBuffer(fixture.hex))).toBeNull();
+  });
+
+  // Demo Mode feeds its meters through the decoder with frames from encodeLevelMeterFrame().
+  const levelFrames = valid.filter(({ fixture }) => fixture.expect.levels !== undefined);
+  it.each(levelFrames)('encodeLevelMeterFrame reproduces $name', ({ fixture }) => {
+    const { instanceShortId, seq, levels = [] } = fixture.expect;
+    const bytes = new Uint8Array(encodeLevelMeterFrame(instanceShortId, seq, levels));
+    const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+    expect(hex).toBe(fixture.hex.toLowerCase());
   });
 });

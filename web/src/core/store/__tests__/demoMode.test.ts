@@ -1,0 +1,110 @@
+// @vitest-environment jsdom
+//
+// Demo Mode drives simulated instances through the same store paths as a hub session.
+
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { genericDemoInstance } from '../../demo/genericDemo';
+import type { DemoInstance } from '../../demo/types';
+import { meterSink, useRemoteStore } from '../remoteStore';
+
+const fakeProduct: DemoInstance = {
+  info: {
+    instanceId: 'demo-fake-1',
+    instanceShortId: 5,
+    pluginType: 'fake',
+    pluginName: 'Fake',
+    trackName: 'Track',
+    nickname: '',
+    format: 'Demo',
+    schemaHash: 'fake-1',
+  },
+  createSnapshot: () => ({
+    instanceId: 'demo-fake-1',
+    instanceShortId: 5,
+    schemaHash: 'fake-1',
+    compact: false,
+    meterLayout: { levelFields: ['peak'], spectrumBins: 0 },
+    params: [
+      { id: 'GAIN', name: 'Gain', kind: 'float', defaultNorm: 0, value: 0, displayText: '0%' },
+    ],
+    state: { selected: 'a' },
+  }),
+  formatDisplayText: (_paramId, norm) => `${Math.round(norm * 100)}%`,
+  tick: () => ({ levels: [0.5] }),
+  invokeCommand: (request) =>
+    request.command === 'mixcompare.selectTrack' ? { selected: request.args.trackId } : null,
+};
+
+describe('Demo Mode', () => {
+  beforeAll(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+  });
+
+  afterAll(() => {
+    useRemoteStore.getState().exitDemoMode();
+    vi.useRealTimers();
+  });
+
+  it('lists every simulated instance and opens the first', () => {
+    useRemoteStore.getState().enterDemoMode([fakeProduct, genericDemoInstance]);
+    const st = useRemoteStore.getState();
+    expect(st.phase).toBe('demo');
+    expect(st.instances.map((i) => i.instanceId)).toEqual(['demo-fake-1', 'demo-generic-1']);
+    expect(st.activeInstanceId).toBe('demo-fake-1');
+    expect(st.activeInstance?.pluginType).toBe('fake');
+    expect(Object.keys(st.params)).toEqual(['GAIN']);
+  });
+
+  it('feeds meters through the binary decoder and simulates display texts', () => {
+    vi.advanceTimersByTime(100);
+    expect(meterSink.shortId).toBe(5);
+    expect(Array.from(meterSink.latestLevels ?? [])).toEqual([0.5]);
+
+    const { beginParam, setParam, endParam } = useRemoteStore.getState();
+    beginParam('GAIN');
+    setParam('GAIN', 0.25);
+    endParam('GAIN');
+    expect(useRemoteStore.getState().params.GAIN).toMatchObject({
+      value: 0.25,
+      displayText: '25%',
+    });
+  });
+
+  it('applies the instance’s own command handling', () => {
+    const { invokeCommand } = useRemoteStore.getState();
+    invokeCommand({ command: 'mixcompare.selectTrack', args: { trackId: 'b' } });
+    expect(useRemoteStore.getState().snapshot?.state).toEqual({ selected: 'b' });
+    invokeCommand({ command: 'ui.identify', args: {} });
+    expect(useRemoteStore.getState().snapshot?.state).toEqual({ selected: 'b' });
+  });
+
+  it('opens another instance from the list, and the first one again', () => {
+    const store = useRemoteStore;
+    store.getState().leaveInstance();
+    expect(store.getState()).toMatchObject({ activeInstanceId: null, params: {} });
+
+    store.getState().selectInstance('demo-generic-1');
+    expect(store.getState().activeInstance?.pluginType).toBe('demo-generic');
+    expect(Object.keys(store.getState().params)).toEqual([
+      'DRIVE',
+      'MODE',
+      'BYPASS',
+      'MIX',
+      'OUTPUT',
+    ]);
+
+    store.getState().leaveInstance();
+    store.getState().selectInstance('demo-fake-1');
+    expect(Object.keys(store.getState().params)).toEqual(['GAIN']);
+  });
+
+  it('leaves Demo Mode without a socket', () => {
+    useRemoteStore.getState().exitDemoMode();
+    expect(useRemoteStore.getState()).toMatchObject({
+      phase: 'idle',
+      instances: [],
+      activeInstanceId: null,
+    });
+    expect(meterSink.shortId).toBeNull();
+  });
+});

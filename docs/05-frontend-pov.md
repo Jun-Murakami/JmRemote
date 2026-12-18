@@ -5,7 +5,7 @@
 既存 6 製品の `webui` と完全に揃え、デザイントークン・コンポーネント資産を再利用する。
 
 - **ビルド / 言語**: Vite + TypeScript（`strict`、`any` 禁止）
-- **UI**: React 19 + MUI。**デザインシステムは MixCompare を含む Zero シリーズを踏襲する**（ADR-11）。共通モジュール `web/src/design/`（`zeroTheme`・色トークン・`ProductHeader` / `Panel` / `SectionLabel`・`zero.css`）は各製品の `webui/src/theme/index.ts` と `App.css` を写したもの（ウィンドウ背景 `#606F77` / パネル `#252525` / primary `#4fc3f7` / accent `#ffab00` / Jost・Red Hat Mono / 角丸 8）。製品側のテーマが変わったらここも直す。ハブ管理画面は適用済み、スマホ UI はこれから組む段階で順次載せ替える
+- **UI**: React 19 + MUI。**デザインシステムは MixCompare を含む Zero シリーズを踏襲する**（ADR-11）。共通モジュール `web/src/design/`（`zeroTheme`・色トークン・`ProductHeader` / `Panel` / `SectionLabel`・`zero.css`）は各製品の `webui/src/theme/index.ts` と `App.css` を写したもの（ウィンドウ背景 `#606F77` / パネル `#252525` / primary `#4fc3f7` / accent `#ffab00` / Jost・Red Hat Mono / 角丸 8）。製品側のテーマが変わったらここも直す。ハブ管理画面とスマホ UI の両方が使う
 - **フォント**: `@fontsource/jost`（ラベル）、`@fontsource/red-hat-mono`（数値表示）
 - **状態管理**: Zustand + `useSyncExternalStore`（WS 購読に `useEffect` を乱用しない）
 - **Lint / Format**: Biome（**`crypto.randomUUID` / `crypto.subtle` / `navigator.clipboard` / `navigator.wakeLock` 等の Secure Context 必須 API を静的ルールで禁止**し、コマンド ID は単調増加カウンタ `cmd-${++seq}` を使用）
@@ -65,9 +65,29 @@
 ## 4. 本開発でのフロントエンド構成（v1.2）
 
 - **製品専用ビューが主役（ADR-09）**: PoV で評価された「専用タッチ UI＋手元への即時フィードバック」を全製品で再現する。自動生成の汎用ビューは、専用ビューのない製品・新パラメータ用のフォールバックに限る。
-- **ディレクトリ構成**: 製品非依存の `src/core/`（プロトコル・store・接続管理・ジェスチャー・エコー抑制・メーター描画）と、製品ごとの `src/products/<pluginType>/`（専用ビュー）に分ける。製品ビューは core の hooks / コンポーネントだけを使い、WebSocket に直接触れない。
+- **ディレクトリ構成**（2-D で分割済み）:
+
+  ```
+  web/src/
+    App.tsx, main.tsx   スマホ UI のエントリ。接続フェーズで画面を選び、開いているインスタンスのビューをレジストリから引く
+    protocol/           生成型（generated/）・受信ヘルパ・メーターのデコーダ。生成先のパスを固定するため core の外に置くが、core の一部として扱う
+    core/               製品非依存。製品からは core/index.ts の公開分だけを使う
+      store/            WS クライアント（接続・再接続・購読）、ジェスチャー（begin → rAF 間引きの set → end）、エコー抑制と trailing reconciliation、メーター受信、Demo Mode の駆動
+      hooks.ts          useParam（begin / set / end / commit）・useActiveInstance・useInstanceState・useInvokeCommand
+      components/       TouchFader・ParamFader・LevelMeterCanvas・ControlScreen（共通ヘッダ＋消失バナー）
+      views/            ペアリング・インスタンス一覧・汎用ビュー
+      demo/             Demo Mode の模擬インスタンスの型と、汎用ビュー確認用の模擬インスタンス
+    products/
+      registry.ts       pluginType → 製品ビュー。未登録の pluginType は汎用ビュー
+      mixcompare/       専用ビュー・状態の読み取り・Demo データ
+  ```
+
+- **製品の追加**: `src/products/<pluginType>/` にビュー（任意で Demo 用の `DemoInstance`）を作り、`registry.ts` の `PRODUCTS` に加える。製品側は WebSocket と store に直接触れない（Biome の `noRestrictedGlobals` / `noRestrictedImports` で禁止）。
+- **汎用ビュー**: `instance.snapshot` のパラメータ記述から、宣言順に操作子を並べる。`float` → フェーダー（`displayText` を表示）、`bool` → トグル（0.5 以上で ON）、ラベルが 2 個以上の `enum` → ラベルごとのボタン（正規化値 = index / (個数 − 1)）、ラベルのない `enum` と未知の `kind` → フェーダー。操作は製品ビューと同じ core の begin / set / end を通る。
+- **デザイン**: スマホ UI も `src/design/`（`zeroTheme`・`zero.css`・`Panel` / `SectionLabel` / `ProductHeader`）を使う。`src/index.css` にはスマホ固有の規則（`100dvh`・`overscroll-behavior`・タップハイライト）だけを置く。
 - **型**: プロトコルの型は `protocol/schema/` から生成し、手書きしない（ADR-06）。
-- **Lint**: Biome を導入し、Secure Context 必須 API の禁止ルールを有効にする（§1）。
+- **Lint / Format**: Biome（`bun run lint` = `biome check`、`bun run format` = `biome check --write`）。対象は `src/`（`admin/`・`design/`・生成型を除く）・`scripts/`・設定ファイル。
+- **Secure Context ガード（§1）**: GritQL プラグイン `web/lint/no-secure-context-apis.grit` が、`src/` での `randomUUID` / `subtle` / `clipboard` / `wakeLock` / `serviceWorker` へのアクセス（`a.b`・`a['b']`・分割代入）をエラーにする。オブジェクト名を問わないので別名経由も検出する。プラグインが効いていることは Vitest（`src/core/__tests__/secureContextGuard.test.ts`）で確認する。
 
 ## 5. PoV マイルストーン（v1.1 時点の計画・参考）
 

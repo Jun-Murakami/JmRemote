@@ -3,7 +3,8 @@
 // Every message / payload shape comes from ./generated/messages.ts, which is generated from
 // protocol/schema/messages.schema.json (the single source of truth, ADR-06; regenerate with
 // `bun run gen:protocol`). This module re-exports those types and adds the hand-written runtime
-// helpers: binary meter decoder, command IDs, sequence comparison, pairing fragment parsing.
+// helpers: binary meter decoder (and the level-frame encoder Demo Mode uses), command IDs,
+// sequence comparison, pairing fragment parsing.
 // Everything here must stay safe in a non-Secure Context (http://, no crypto.randomUUID).
 
 import type {
@@ -90,6 +91,32 @@ export function isNewerSeq(seq: number, lastSeq: number | null): boolean {
   return ((seq - lastSeq) | 0) > 0;
 }
 
+/**
+ * Builds a FrameType 1 (Level) frame: the inverse of decodeBinaryMeterFrame for levels. The phone
+ * never sends binary frames; this is for Demo Mode (which feeds its meters through the same
+ * decoder as real hub frames) and for tests.
+ */
+export function encodeLevelMeterFrame(
+  instanceShortId: number,
+  seq: number,
+  levels: readonly number[],
+): ArrayBuffer {
+  const payloadBytes = levels.length * 4;
+  const buf = new ArrayBuffer(BINARY_HEADER_BYTES + payloadBytes);
+  const view = new DataView(buf);
+  view.setUint8(0, BINARY_MAGIC_0);
+  view.setUint8(1, BINARY_MAGIC_1);
+  view.setUint8(2, PROTOCOL_VERSION);
+  view.setUint8(3, 1);
+  view.setUint32(4, instanceShortId, true);
+  view.setUint32(8, seq, true);
+  view.setUint32(12, payloadBytes, true);
+  levels.forEach((level, i) => {
+    view.setFloat32(BINARY_HEADER_BYTES + i * 4, level, true);
+  });
+  return buf;
+}
+
 export function decodeBinaryMeterFrame(buf: ArrayBuffer): DecodedMeterFrame | null {
   if (buf.byteLength < BINARY_HEADER_BYTES) return null;
   const view = new DataView(buf);
@@ -121,20 +148,26 @@ export function decodeBinaryMeterFrame(buf: ArrayBuffer): DecodedMeterFrame | nu
   return null;
 }
 
-export interface ParsedPairFragment {
-  pairToken: string;
-  hubId?: string;
-}
+/** `pairToken` in the QR fragment: a 256-bit token in lowercase hex (`Token256` in the schema). */
+const PAIR_TOKEN_PATTERN = /^[0-9a-f]{64}$/;
+
+export type ParsedPairFragment =
+  | { kind: 'pair'; pairToken: string; hubId?: string }
+  /** The fragment has a `pair` parameter, but it is not a 256-bit hex token. */
+  | { kind: 'malformed' };
 
 /**
- * Parses #v=1&pair=<token>&hub=<hubId> and clears URL fragment via history.replaceState.
+ * Parses the QR fragment `#v=1&pair=<token>&hub=<hubId>`. Returns null when there is no `pair`
+ * parameter. The caller scrubs the fragment from the URL (history.replaceState) for any non-null
+ * result, malformed included, and never sends a malformed token to the hub.
  */
 export function consumePairFragment(hash: string): ParsedPairFragment | null {
   const trimmed = hash.startsWith('#') ? hash.slice(1) : hash;
   if (!trimmed) return null;
   const params = new URLSearchParams(trimmed);
   const pairToken = params.get('pair');
-  if (!pairToken) return null;
+  if (pairToken === null) return null;
+  if (!PAIR_TOKEN_PATTERN.test(pairToken)) return { kind: 'malformed' };
   const hubId = params.get('hub') ?? undefined;
-  return { pairToken, hubId };
+  return { kind: 'pair', pairToken, hubId };
 }

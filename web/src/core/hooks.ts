@@ -1,0 +1,93 @@
+// What product views use to talk to the open instance. Everything goes through the core store, so
+// gestures always take the begin → set → end path with rAF throttling and echo suppression, and
+// no view touches the WebSocket.
+
+import { useMemo } from 'react';
+import type {
+  CommandRequest,
+  JsonObject,
+  ParamDescriptor,
+  PublicInstanceInfo,
+} from '../protocol/types';
+import { type ConnectionPhase, useRemoteStore } from './store/remoteStore';
+
+export interface ParamControl {
+  /** Current definition and value; undefined until the snapshot lists the parameter. */
+  param: ParamDescriptor | undefined;
+  /** Continuous gestures (faders): begin on touch, set while dragging, end on release. */
+  begin: () => void;
+  set: (norm: number) => void;
+  end: () => void;
+  /**
+   * A discrete change (button, toggle, choice) as one whole gesture: begin → set → end.
+   * Ignored while the instance is missing (docs/05 §2: controls lock when the plugin is gone).
+   */
+  commit: (norm: number) => void;
+}
+
+/** One parameter of the open instance. Re-renders only when that parameter changes. */
+export function useParam(paramId: string): ParamControl {
+  const param = useRemoteStore((s) => s.params[paramId]);
+  const beginParam = useRemoteStore((s) => s.beginParam);
+  const setParam = useRemoteStore((s) => s.setParam);
+  const endParam = useRemoteStore((s) => s.endParam);
+  const actions = useMemo(
+    () => ({
+      begin: () => beginParam(paramId),
+      set: (norm: number) => setParam(paramId, norm),
+      end: () => endParam(paramId),
+      commit: (norm: number) => {
+        if (useRemoteStore.getState().activeInstanceMissing) return;
+        beginParam(paramId);
+        setParam(paramId, norm);
+        endParam(paramId);
+      },
+    }),
+    [paramId, beginParam, setParam, endParam],
+  );
+  return { param, ...actions };
+}
+
+/** Parameter IDs of the open instance in snapshot order (the order the plugin declares them). */
+export function useParamIds(): string[] {
+  const params = useRemoteStore((s) => s.snapshot?.params);
+  return useMemo(() => (params ?? []).map((p) => p.id), [params]);
+}
+
+export interface ActiveInstance {
+  /** As listed by the hub (kept while the instance is missing). */
+  info: PublicInstanceInfo | null;
+  /** The plugin is gone (DAW closed, plugin removed): lock the controls and offer the way back. */
+  missing: boolean;
+  /** Back to the instance list (unsubscribes). */
+  leave: () => void;
+  /** Flashes the plugin's window on the PC (`ui.identify`). */
+  identify: () => void;
+}
+
+export function useActiveInstance(): ActiveInstance {
+  const info = useRemoteStore((s) => s.activeInstance);
+  const missing = useRemoteStore((s) => s.activeInstanceMissing);
+  const leave = useRemoteStore((s) => s.leaveInstance);
+  const invokeCommand = useRemoteStore((s) => s.invokeCommand);
+  const identify = useMemo(
+    () => () => invokeCommand({ command: 'ui.identify', args: {} }),
+    [invokeCommand],
+  );
+  return { info, missing, leave, identify };
+}
+
+/** The product's structured state (`instance.snapshot.state` with `state.update` patches merged). */
+export function useInstanceState(): JsonObject | undefined {
+  return useRemoteStore((s) => s.snapshot?.state);
+}
+
+/** Sends a product command (`command.invoke`) to the open instance. */
+export function useInvokeCommand(): (request: CommandRequest) => void {
+  const invokeCommand = useRemoteStore((s) => s.invokeCommand);
+  return useMemo(() => (request: CommandRequest) => invokeCommand(request), [invokeCommand]);
+}
+
+export function useConnectionPhase(): ConnectionPhase {
+  return useRemoteStore((s) => s.phase);
+}

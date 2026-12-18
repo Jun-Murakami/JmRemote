@@ -1,19 +1,13 @@
+/* Phone-only rules on top of design/zero.css (imported first in main.tsx), docs/05 §2–3. */
+
+/* Full dynamic viewport (not 100vh: the iOS address bar resizes it). zero.css sizes #root. */
 html,
-body,
-#root {
-  margin: 0;
-  padding: 0;
-  width: 100%;
+body {
   height: 100dvh;
-  overflow: hidden;
-  overscroll-behavior: none;
-  background-color: #1a2024;
-  color: #e6eef2;
-  font-family: 'Jost', system-ui, -apple-system, sans-serif;
-  -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
 }
 
-.mono {
-  font-family: 'Red Hat Mono', ui-monospace, SFMono-Regular, monospace;
+/* No pull-to-refresh on the root either (a reload ends the memory-only session). */
+#root {
+  overscroll-behavior: none;
 }

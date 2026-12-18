@@ -5,12 +5,12 @@ import {
   CHANNEL_UNIONS,
   createAjv,
   listFixtures,
+  type ProtocolChannel,
   refName,
   schema,
   tryParseJson,
   unionMembers,
   validate,
-  type ProtocolChannel,
 } from './protocolFixtures';
 
 const CHANNELS = Object.keys(CHANNEL_UNIONS) as ProtocolChannel[];

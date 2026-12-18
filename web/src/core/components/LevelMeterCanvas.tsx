@@ -1,16 +1,28 @@
 import Box from '@mui/material/Box';
 import { useEffect, useRef } from 'react';
+import { monoFontFamily, zeroColors } from '../../design';
 import { meterSink } from '../store/remoteStore';
+import { insetSurface, insetTrackBorder, meterClip, meterTrack } from './surfaces';
+
+/** One horizontal bar: `index` picks the value out of the FrameType 1 levels. */
+export interface MeterBar {
+  label: string;
+  index: number;
+  color: string;
+}
 
 interface LevelMeterCanvasProps {
   active: boolean;
+  /** Pass a constant (module-level) array: a new array restarts the draw loop. */
+  bars: readonly MeterBar[];
+  height?: number;
 }
 
 /**
- * Renders 30-60Hz level meters directly to Canvas 2D without React re-renders.
+ * Renders 30-60Hz level meters (values 0..1) directly to Canvas 2D without React re-renders.
  * Clamps DPR to max 2 and pauses rAF completely when document is hidden.
  */
-export function LevelMeterCanvas({ active }: LevelMeterCanvasProps) {
+export function LevelMeterCanvas({ active, bars, height = 76 }: LevelMeterCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   // One justified effect: drives imperative Canvas 2D rAF loop synced to document visibility.
@@ -37,33 +49,28 @@ export function LevelMeterCanvas({ active }: LevelMeterCanvasProps) {
           if (ctx) {
             ctx.save();
             ctx.scale(dpr, dpr);
-            ctx.fillStyle = '#14191c';
+            ctx.fillStyle = insetSurface;
             ctx.fillRect(0, 0, w, h);
 
             const levels = meterSink.latestLevels;
-            const bars = [
-              { label: 'HOST L', val: levels?.[0] ?? 0, color: '#4fc3f7' },
-              { label: 'HOST R', val: levels?.[1] ?? 0, color: '#4fc3f7' },
-              { label: 'WAV L', val: levels?.[2] ?? 0, color: '#ffab00' },
-              { label: 'WAV R', val: levels?.[3] ?? 0, color: '#ffab00' },
-            ];
-            const rowH = (h - 10) / bars.length;
+            const rowH = (h - 10) / Math.max(1, bars.length);
             const labelW = 54;
             const barMaxW = Math.max(20, w - labelW - 10);
 
-            ctx.font = '600 10px "Red Hat Mono", monospace';
+            ctx.font = `600 10px ${monoFontFamily}`;
             ctx.textBaseline = 'middle';
 
             bars.forEach((b, idx) => {
               const y = 5 + idx * rowH;
-              ctx.fillStyle = '#90a4ae';
+              ctx.fillStyle = zeroColors.textSecondary;
               ctx.fillText(b.label, 6, y + rowH * 0.5);
 
-              ctx.fillStyle = '#232c31';
+              ctx.fillStyle = meterTrack;
               ctx.fillRect(labelW, y + 2, barMaxW, rowH - 4);
 
-              const clamped = Math.min(1, Math.max(0, b.val));
-              ctx.fillStyle = clamped > 0.92 ? '#ef5350' : b.color;
+              const value = levels?.[b.index] ?? 0;
+              const clamped = Math.min(1, Math.max(0, Number.isFinite(value) ? value : 0));
+              ctx.fillStyle = clamped > 0.92 ? meterClip : b.color;
               ctx.fillRect(labelW, y + 2, barMaxW * clamped, rowH - 4);
             });
             ctx.restore();
@@ -88,16 +95,16 @@ export function LevelMeterCanvas({ active }: LevelMeterCanvasProps) {
       document.removeEventListener('visibilitychange', onVis);
       if (rafId !== null) window.cancelAnimationFrame(rafId);
     };
-  }, [active]);
+  }, [active, bars]);
 
   return (
     <Box
       sx={{
         width: '100%',
-        height: 76,
+        height,
         borderRadius: 1.5,
         overflow: 'hidden',
-        border: '1px solid #303a40',
+        border: `1px solid ${insetTrackBorder}`,
       }}
     >
       <canvas ref={canvasRef} style={{ width: '100%', height: '100%', display: 'block' }} />

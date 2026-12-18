@@ -1,0 +1,15 @@
+engine biome(1.0)
+language js(typescript, jsx)
+
+or {
+  JsStaticMemberExpression(member = $name),
+  JsComputedMemberExpression(member = $name),
+  JsObjectBindingPatternShorthandProperty(identifier = $name),
+  JsObjectBindingPatternProperty(member = $name)
+} where {
+  $name <: r"['\"`]?(?:randomUUID|subtle|clipboard|wakeLock|serviceWorker)['\"`]?",
+  register_diagnostic(
+    span = $name,
+    message = "Secure-Context-only API: the phone UI is served over plain http on the LAN, where this does not exist (docs/05-frontend-pov.md §1)."
+  )
+}
