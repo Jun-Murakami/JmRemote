@@ -38,7 +38,8 @@
 | [docs/05-frontend-pov.md](docs/05-frontend-pov.md) | スマホ Web アプリ PoV UI/UX、iOS Safari 非 Secure Context 対策、Canvas 最適化、Capacitor 移行パス | Frontend / UX Engineer |
 | [docs/06-review-checklist.md](docs/06-review-checklist.md) | マルチエージェント・レビューチェックリスト、OQ-01〜07 決定記録、レビューログ | All Reviewers / QA |
 | [docs/07-pov-report.md](docs/07-pov-report.md) | MixCompare での PoV 結果、守るべき体験、本開発の受け入れ基準、PoV コードの課題 | All |
-| [docs/08-roadmap.md](docs/08-roadmap.md) | 本開発のフェーズ・作業順序・完了条件 | Tech Lead |
+| [docs/08-roadmap.md](docs/08-roadmap.md) | 本開発のフェーズ・作業順序・完了条件・既知の課題 | Tech Lead |
+| [docs/09-hub-distribution.md](docs/09-hub-distribution.md) | Tauri 版ハブのビルド・振る舞い・署名と配布の手順 | Tech Lead / Release |
 | [protocol/README.md](protocol/README.md) | プロトコル v1 の正（JSON Schema・フィクスチャ）と互換性ルール | Architect / 全実装者 |
 
 ## リポジトリ構成とビルド
@@ -46,9 +47,9 @@
 | ディレクトリ | 中身 | 主なコマンド |
 | :--- | :--- | :--- |
 | `protocol/` | JSON Schema（`schema/`）とフィクスチャ（`fixtures/`） | — （各実装のテストから参照） |
-| `hub/` | Rust ワークスペース（`crates/hub-core`, `apps/hub-cli`） | `cargo test`（先に `web` をビルドして `web/dist` を用意する） |
+| `hub/` | Rust ワークスペース（`crates/hub-core`, `apps/hub-cli`, `apps/hub-tauri`） | `cargo test`（先に `web` で `bun run build`）。Tauri 版は `bun run build:admin` のあと `cargo build -p jmremote-hub-tauri`（[09](docs/09-hub-distribution.md)） |
 | `cpp/jmremote-client/` | C++17 WS クライアント | `cmake -S cpp/jmremote-client -B build -DJMREMOTE_BUILD_TESTS=ON` → `ctest` |
 | `cpp/adapters/juce/` | JUCE アダプタ（ヘッダオンリー） | 各プラグインのビルドで使用 |
-| `web/` | スマホ向け React アプリ | `bun install` → `bun run build` / `bun run test:run` |
+| `web/` | スマホ向け React アプリ（`index.html`）とハブ管理画面（`admin.html`） | `bun install` → `bun run build` / `bun run build:admin` / `bun run test:run` |
 
 PoV 時点のスナップショットはタグ `pov-0.1` に残してある。

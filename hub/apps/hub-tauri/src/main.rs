@@ -1,0 +1,457 @@
+//! JmRemote Hub desktop app (docs/08-roadmap.md Phase 1-B, ADR-04).
+//!
+//! Runs `jmremote-hub-core` in-process and gives it a tray icon and a management window
+//! (`web/admin.html`, built to `web/dist-admin`): QR pairing, device approval, connected phones
+//! and plugins, LAN interface choice, quit.
+//!
+//! Lifecycle rules (docs/01-architecture.md §4):
+//! - one hub per user: the Tauri single-instance plugin focuses the running app, and hub-core's
+//!   per-user lock also keeps the CLI and the app from running at the same time;
+//! - closing the window only hides it; the hub keeps running in the tray;
+//! - quitting stops the listeners, then deletes `hub.json`, then exits;
+//! - no auto-updater and no other outbound network access.
+
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+use jmremote_hub_core::admin::{admin_status, AdminStatus};
+use jmremote_hub_core::security::{
+    list_private_lan_interfaces, load_or_create_hub_id, LanInterface,
+};
+use jmremote_hub_core::state::HubState;
+use jmremote_hub_core::{start_hub, HubConfig, HubHandle};
+use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
+use tauri::menu::{MenuBuilder, MenuItemBuilder, PredefinedMenuItem};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::{AppHandle, Emitter, Manager, RunEvent, State, UserAttentionType, WindowEvent};
+use tokio::sync::Mutex;
+
+/// Event the management window listens to; emitted whenever approvals, phones or plugins change.
+const HUB_CHANGED_EVENT: &str = "hub-changed";
+const MAIN_WINDOW: &str = "main";
+const SETTINGS_FILE: &str = "settings.json";
+
+type CmdResult<T = ()> = Result<T, String>;
+
+// ---------------------------------------------------------------------------------------------
+// State
+// ---------------------------------------------------------------------------------------------
+
+struct HubSlot {
+    handle: Option<HubHandle>,
+    /// Why the hub is not running.
+    error: Option<String>,
+    hub_id: Option<String>,
+    settings: Settings,
+    settings_path: Option<PathBuf>,
+}
+
+struct AppState {
+    hub: Mutex<HubSlot>,
+    quitting: AtomicBool,
+}
+
+/// Saved in the app config dir. Only the user's interface choice for now.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Settings {
+    /// LAN interface name chosen in the window; `None` = automatic.
+    preferred_interface: Option<String>,
+}
+
+impl HubSlot {
+    fn save_settings(&self) {
+        let Some(path) = &self.settings_path else {
+            return;
+        };
+        if let Some(dir) = path.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        match serde_json::to_string_pretty(&self.settings) {
+            Ok(json) => {
+                if let Err(e) = std::fs::write(path, json) {
+                    tracing::warn!("could not save settings: {e}");
+                }
+            }
+            Err(e) => tracing::warn!("could not encode settings: {e}"),
+        }
+    }
+
+    /// Starts the hub on the preferred interface (or the automatic choice when it is gone).
+    async fn start(&mut self) {
+        let lan_interface = self.settings.preferred_interface.as_ref().and_then(|name| {
+            list_private_lan_interfaces()
+                .into_iter()
+                .find(|i| &i.name == name)
+        });
+        let config = HubConfig {
+            lan_interface,
+            hub_id: self.hub_id.clone(),
+            ..HubConfig::default()
+        };
+        match start_hub(config).await {
+            Ok(handle) => {
+                tracing::info!("hub listening on {}", handle.qr_url);
+                self.handle = Some(handle);
+                self.error = None;
+            }
+            Err(e) => {
+                tracing::error!("hub failed to start: {e}");
+                self.error = Some(match e.kind() {
+                    std::io::ErrorKind::ResourceBusy => "別の JmRemote Hub（アプリまたは CLI）が起動しています。そちらを終了してから「再試行」を押してください。".to_string(),
+                    std::io::ErrorKind::AddrInUse => format!("待ち受けに使えるポートが空いていません（{e}）。他のアプリを終了してから「再試行」を押してください。"),
+                    _ => format!("ハブを起動できませんでした: {e}"),
+                });
+            }
+        }
+    }
+
+    async fn stop(&mut self) {
+        if let Some(handle) = self.handle.take() {
+            handle.shutdown().await;
+        }
+    }
+
+    fn running_state(&self) -> CmdResult<HubState> {
+        self.handle
+            .as_ref()
+            .map(|h| h.state.clone())
+            .ok_or_else(|| "ハブが起動していません。".to_string())
+    }
+}
+
+fn load_settings(path: &Option<PathBuf>) -> Settings {
+    path.as_ref()
+        .and_then(|p| std::fs::read_to_string(p).ok())
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default()
+}
+
+// ---------------------------------------------------------------------------------------------
+// View for the management window (keep in step with web/src/admin/hubApi.ts)
+// ---------------------------------------------------------------------------------------------
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct HubView {
+    running: bool,
+    error: Option<String>,
+    status: Option<AdminStatus>,
+    interfaces: Vec<LanInterface>,
+    preferred_interface: Option<String>,
+    platform: &'static str,
+}
+
+// ---------------------------------------------------------------------------------------------
+// Commands
+// ---------------------------------------------------------------------------------------------
+
+#[tauri::command]
+async fn hub_view(app: State<'_, AppState>) -> CmdResult<HubView> {
+    let slot = app.hub.lock().await;
+    let status = match &slot.handle {
+        Some(h) => Some(admin_status(&h.state).await),
+        None => None,
+    };
+    Ok(HubView {
+        running: slot.handle.is_some(),
+        error: slot.error.clone(),
+        status,
+        interfaces: list_private_lan_interfaces(),
+        preferred_interface: slot.settings.preferred_interface.clone(),
+        platform: std::env::consts::OS,
+    })
+}
+
+#[tauri::command]
+async fn approve_device(app: State<'_, AppState>, request_id: String) -> CmdResult {
+    decide(&app, &request_id, true).await
+}
+
+#[tauri::command]
+async fn reject_device(app: State<'_, AppState>, request_id: String) -> CmdResult {
+    decide(&app, &request_id, false).await
+}
+
+async fn decide(app: &AppState, request_id: &str, approve: bool) -> CmdResult {
+    let hub = app.hub.lock().await.running_state()?;
+    if hub.decide_approval(request_id, approve).await {
+        Ok(())
+    } else {
+        Err("この承認依頼は期限切れか、すでに処理されています。".into())
+    }
+}
+
+#[tauri::command]
+async fn disconnect_device(app: State<'_, AppState>, client_id: String) -> CmdResult {
+    let hub = app.hub.lock().await.running_state()?;
+    if hub.revoke_client(&client_id).await {
+        Ok(())
+    } else {
+        Err("このスマホはすでに切断されています。".into())
+    }
+}
+
+#[tauri::command]
+async fn disconnect_all_devices(app: State<'_, AppState>) -> CmdResult {
+    let hub = app.hub.lock().await.running_state()?;
+    hub.revoke_all_clients().await;
+    Ok(())
+}
+
+#[tauri::command]
+async fn renew_qr(app: State<'_, AppState>) -> CmdResult {
+    let hub = app.hub.lock().await.running_state()?;
+    hub.rotate_pair_token().await;
+    Ok(())
+}
+
+/// Switches the LAN interface phones connect through (restarts the hub). `None` = automatic.
+#[tauri::command]
+async fn select_interface(app: State<'_, AppState>, name: Option<String>) -> CmdResult {
+    let mut slot = app.hub.lock().await;
+    slot.settings.preferred_interface = name;
+    slot.save_settings();
+    slot.stop().await;
+    slot.start().await;
+    match &slot.error {
+        Some(e) => Err(e.clone()),
+        None => Ok(()),
+    }
+}
+
+#[tauri::command]
+async fn retry_start(app: State<'_, AppState>) -> CmdResult {
+    let mut slot = app.hub.lock().await;
+    if slot.handle.is_none() {
+        slot.start().await;
+    }
+    match &slot.error {
+        Some(e) => Err(e.clone()),
+        None => Ok(()),
+    }
+}
+
+#[tauri::command]
+fn quit_hub(app: AppHandle) {
+    request_quit(&app);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Window, tray and lifecycle
+// ---------------------------------------------------------------------------------------------
+
+fn show_main_window(app: &AppHandle) {
+    if let Some(w) = app.get_webview_window(MAIN_WINDOW) {
+        let _ = w.unminimize();
+        let _ = w.show();
+        let _ = w.set_focus();
+    }
+}
+
+/// Quits in the documented order: stop the hub (listeners, then `hub.json`), then exit.
+fn request_quit(app: &AppHandle) {
+    let state = app.state::<AppState>();
+    if state.quitting.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        {
+            let state = app.state::<AppState>();
+            let mut slot = state.hub.lock().await;
+            slot.stop().await;
+        }
+        app.exit(0);
+    });
+}
+
+fn build_tray(app: &tauri::App) -> tauri::Result<()> {
+    let show = MenuItemBuilder::with_id("show", "ウィンドウを表示").build(app)?;
+    let renew = MenuItemBuilder::with_id("renew", "QR を更新").build(app)?;
+    let separator = PredefinedMenuItem::separator(app)?;
+    let quit = MenuItemBuilder::with_id("quit", "JmRemote Hub を終了").build(app)?;
+    let menu = MenuBuilder::new(app)
+        .items(&[&show, &renew, &separator, &quit])
+        .build()?;
+
+    let mut tray = TrayIconBuilder::with_id("main")
+        .tooltip("JmRemote Hub")
+        .menu(&menu)
+        .show_menu_on_left_click(false)
+        .on_menu_event(|app, event| match event.id().as_ref() {
+            "show" => show_main_window(app),
+            "renew" => {
+                let app = app.clone();
+                tauri::async_runtime::spawn(async move {
+                    let hub = {
+                        let state = app.state::<AppState>();
+                        let slot = state.hub.lock().await;
+                        slot.running_state()
+                    };
+                    if let Ok(hub) = hub {
+                        hub.rotate_pair_token().await;
+                        let _ = app.emit(HUB_CHANGED_EVENT, ());
+                    }
+                    show_main_window(&app);
+                });
+            }
+            "quit" => request_quit(app),
+            _ => {}
+        })
+        .on_tray_icon_event(|tray, event| {
+            if let TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Up,
+                ..
+            } = event
+            {
+                show_main_window(tray.app_handle());
+            }
+        });
+    if let Some(icon) = app.default_window_icon() {
+        tray = tray.icon(icon.clone());
+    }
+    tray.build(app)?;
+    Ok(())
+}
+
+/// Watches the hub and (1) tells the window to refresh when something changed, (2) brings the
+/// window to the front when a phone asks for approval, even if it was hidden in the tray.
+fn spawn_change_watcher(app: AppHandle) {
+    tauri::async_runtime::spawn(async move {
+        let mut last_fingerprint = String::new();
+        let mut known_requests: HashSet<String> = HashSet::new();
+        let mut tick = tokio::time::interval(Duration::from_millis(400));
+        loop {
+            tick.tick().await;
+            let hub = {
+                let state = app.state::<AppState>();
+                let slot = state.hub.lock().await;
+                slot.handle.as_ref().map(|h| h.state.clone())
+            };
+            let fingerprint = match &hub {
+                Some(hub) => fingerprint(hub, &mut known_requests, &app).await,
+                None => "stopped".to_string(),
+            };
+            if fingerprint != last_fingerprint {
+                last_fingerprint = fingerprint;
+                let _ = app.emit(HUB_CHANGED_EVENT, ());
+            }
+        }
+    });
+}
+
+async fn fingerprint(
+    hub: &HubState,
+    known_requests: &mut HashSet<String>,
+    app: &AppHandle,
+) -> String {
+    let pending = hub.list_pending_approvals().await;
+    let requests: HashSet<String> = pending.iter().map(|p| p.request_id.clone()).collect();
+    if requests.iter().any(|r| !known_requests.contains(r)) {
+        show_main_window(app);
+        if let Some(w) = app.get_webview_window(MAIN_WINDOW) {
+            let _ = w.request_user_attention(Some(UserAttentionType::Critical));
+        }
+    }
+    *known_requests = requests;
+
+    let mut clients: Vec<String> = hub
+        .list_connected_clients()
+        .await
+        .into_iter()
+        .map(|c| format!("{}:{}", c.client_id, c.connected))
+        .collect();
+    clients.sort();
+    let g = hub.inner.read().await;
+    let mut instances: Vec<&str> = g.plugins.keys().map(String::as_str).collect();
+    instances.sort();
+    let mut pending_ids: Vec<&String> = known_requests.iter().collect();
+    pending_ids.sort();
+    format!(
+        "{pending_ids:?}|{clients:?}|{instances:?}|{}|{}",
+        g.pair_token.token, g.pair_token.consumed
+    )
+}
+
+fn main() {
+    tracing_subscriber::fmt()
+        .with_env_filter(
+            tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()),
+        )
+        .init();
+
+    let app = tauri::Builder::default()
+        // Must be first: a second launch hands over to the running app and exits.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            show_main_window(app);
+        }))
+        .invoke_handler(tauri::generate_handler![
+            hub_view,
+            approve_device,
+            reject_device,
+            disconnect_device,
+            disconnect_all_devices,
+            renew_qr,
+            select_interface,
+            retry_start,
+            quit_hub
+        ])
+        .setup(|app| {
+            let settings_path = app
+                .path()
+                .app_config_dir()
+                .ok()
+                .map(|dir| dir.join(SETTINGS_FILE));
+            let hub_id = match load_or_create_hub_id() {
+                Ok(id) => Some(id),
+                Err(e) => {
+                    tracing::warn!(
+                        "could not read or save the hub id ({e}); using a temporary one"
+                    );
+                    None
+                }
+            };
+            let mut slot = HubSlot {
+                handle: None,
+                error: None,
+                hub_id,
+                settings: load_settings(&settings_path),
+                settings_path,
+            };
+            tauri::async_runtime::block_on(slot.start());
+            app.manage(AppState {
+                hub: Mutex::new(slot),
+                quitting: AtomicBool::new(false),
+            });
+            build_tray(app)?;
+            spawn_change_watcher(app.handle().clone());
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            // Closing the window keeps the hub running in the tray.
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                let quitting = window.state::<AppState>().quitting.load(Ordering::SeqCst);
+                if !quitting {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
+            }
+        })
+        .build(tauri::generate_context!())
+        .expect("failed to build the JmRemote Hub app");
+
+    app.run(|app, event| {
+        // Any other exit path (OS logout, last window gone) still goes through the ordered stop.
+        if let RunEvent::ExitRequested { api, .. } = event {
+            if !app.state::<AppState>().quitting.load(Ordering::SeqCst) {
+                api.prevent_exit();
+                request_quit(app);
+            }
+        }
+    });
+}

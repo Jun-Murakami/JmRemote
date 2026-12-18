@@ -442,6 +442,7 @@ async fn running_hub_sends_only_schema_valid_messages() {
         lan_port_range: (20865, 20885),
         write_lock_file: false,
         auto_approve_for_tests: true,
+        hub_id: None,
     })
     .await
     .expect("start hub");

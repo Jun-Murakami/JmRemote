@@ -3,6 +3,14 @@ resolver = "2"
 members = [
     "crates/hub-core",
     "apps/hub-cli",
+    "apps/hub-tauri",
+]
+# The Tauri app needs the WebView toolchain (WebView2 / WebKitGTK) and a built
+# web/dist-admin, so plain `cargo build` / `cargo test` / `cargo clippy` at the
+# workspace root skip it. Build it with `-p jmremote-hub-tauri` (see README).
+default-members = [
+    "crates/hub-core",
+    "apps/hub-cli",
 ]
 
 [workspace.package]

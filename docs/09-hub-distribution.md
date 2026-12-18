@@ -1,0 +1,85 @@
+# 09. ハブ（Tauri アプリ）のビルドと配布（v1.2）
+
+ロードマップ Phase 1-B（[08](08-roadmap.md)）で作った Tauri 版ハブ `hub/apps/hub-tauri` のビルド方法と、配布に向けた署名・公証の手順をまとめる。**署名付きの配布パイプラインはまだ作っていない**（本書は調査結果と手順の記録）。
+
+## 1. 構成
+
+| 部分 | 場所 | 内容 |
+| :--- | :--- | :--- |
+| アプリ本体 | `hub/apps/hub-tauri/` | Tauri v2。`hub-core` を同一プロセスで起動し、トレイ・管理ウィンドウ・単一起動・終了順序を担当 |
+| 管理画面 | `web/admin.html` + `web/src/admin/` | React 19 + MUI。`bun run build:admin` で `web/dist-admin/` に出力し、Tauri がアプリに埋め込む |
+| スマホ UI | `web/index.html` + `web/src/` | `bun run build` で `web/dist/` に出力し、`hub-core` が埋め込んで LAN に配信する |
+
+管理画面とスマホ UI は**ビルド出力先を分けている**（OQ-09 の決定）。管理画面は LAN に配信されないので、スマホやほかの端末から開かれることはない。
+
+## 2. 開発時のビルドと起動
+
+```powershell
+cd web
+bun install
+bun run build         # スマホ UI → web/dist（hub-core が埋め込む）
+bun run build:admin   # 管理画面 → web/dist-admin（Tauri が埋め込む）
+cd ../hub
+cargo build -p jmremote-hub-tauri
+./target/debug/jmremote-hub.exe
+```
+
+- `hub/` のワークスペースは `default-members` に Tauri アプリを含めていない。`cargo build` / `cargo test` / `cargo clippy` を素で実行するとコアと CLI だけが対象になる（WebView のビルド環境と `web/dist-admin` を要求しないため）。Tauri アプリは `-p jmremote-hub-tauri` で明示する。
+- デバッグビルドはコンソールが開き、ログが見える（`RUST_LOG=debug` で詳細）。リリースビルドはコンソールなし（`windows_subsystem = "windows"`）。
+- 管理画面だけを直すときは `bun run build:admin` のあと Tauri アプリを再ビルドする（`frontendDist` はコンパイル時に埋め込まれる）。
+
+## 3. アプリの振る舞い（docs/01 §4 の実装）
+
+| 項目 | 実装 |
+| :--- | :--- |
+| 二重起動防止 | (1) Tauri の single-instance プラグイン：2 つ目の起動は既存ウィンドウを前面に出して終了する。(2) `hub-core` のユーザー単位の排他ロック（`hub.lock` に OS のファイルロック）：Tauri 版と CLI 版も同時には動かない（後から起動した方が「別の JmRemote Hub が起動しています」で止まる） |
+| ハブ ID | `hub-id` ファイルに永続化。Tauri 版と CLI 版で共通（Windows / macOS は `hub.json` と同じフォルダ、Linux は `$XDG_CONFIG_HOME/jmremote`） |
+| ウィンドウを閉じる | 非表示にするだけ（トレイに常駐し、ハブは動き続ける） |
+| トレイ | 左クリックでウィンドウ表示。メニュー：ウィンドウを表示 / QR を更新 / JmRemote Hub を終了 |
+| 承認依頼 | 新しい依頼が来ると、非表示でもウィンドウを前面に出し、タスクバーで注意を引く |
+| ネットワークの切り替え | ハブを同じプロセス内で再起動する（スマホとプラグインはいったん切断。プラグインは自動再接続）。選択はアプリの設定フォルダの `settings.json` に保存 |
+| 自動選択 | デフォルトルート側のプライベート IPv4 を優先し、VMware / VirtualBox などの仮想アダプタは後ろに回す。VPN・Docker・WSL のインターフェースは候補に出さない |
+| 終了 | 全接続を閉じてリスナーを止める → `hub.json` を削除 → ロックを解放 → 終了（3 秒の猶予つき。実測は 1 ミリ秒未満） |
+| 外部通信 | なし。自動アップデータは入れていない（ADR-04） |
+
+## 4. 配布用ビルド（未実施・手順）
+
+Tauri の配布物（インストーラ・`.app`・`.dmg` など）は Tauri CLI で作る。CLI はまだ依存に入れていない。
+
+```powershell
+cd hub/apps/hub-tauri
+bunx @tauri-apps/cli@2 build    # web の 2 つのビルドを済ませてから
+```
+
+- アイコンは `hub/apps/hub-tauri/icons/`（仮のデザイン。正式なアイコンができたら `tauri icon` で一式を作り直す）。
+- `tauri.conf.json` の `bundle.targets` は `"all"`。Windows は NSIS / MSI、macOS は `.app` / `.dmg`、Linux は `.deb` / AppImage など。
+
+### Windows（Authenticode）
+
+既存プラグインの `build_windows.ps1` と同じ Azure Key Vault の証明書を、同じ `azuresigntool` で使う。Tauri は `bundle.windows.signCommand` に書いたコマンドを、署名する各ファイル（`%1`）に対して実行する。
+
+```json
+{
+  "bundle": {
+    "windows": {
+      "signCommand": "azuresigntool sign -kvu %AZURE_KEYVAULT_URL% -kvc %AZURE_CERT_NAME% -kvm -tr http://timestamp.digicert.com -td sha256 -fd sha256 %1"
+    }
+  }
+}
+```
+
+- 認証は既存スクリプトと同じく `-kvm`（`AZURE_CLIENT_ID` / `AZURE_TENANT_ID` / `AZURE_CLIENT_SECRET`、または `az login`）。秘密情報は設定ファイルに書かない。
+- 環境変数の展開がこの書き方で効くかは、配布パイプラインを作るときに確認する（効かなければ `signCommand` から小さな PowerShell スクリプトを呼ぶ）。
+
+### macOS（署名・公証）
+
+- 署名 ID は `bundle.macOS.signingIdentity` か環境変数 `APPLE_SIGNING_IDENTITY`（`security find-identity -v -p codesigning` で確認）。
+- 公証は App Store Connect API（`APPLE_API_ISSUER` / `APPLE_API_KEY` / `APPLE_API_KEY_PATH`）か Apple ID（`APPLE_ID` / `APPLE_PASSWORD`（アプリ固有パスワード）/ `APPLE_TEAM_ID`）を環境変数で渡すと、`tauri build` が行う。既存プラグインの `build_macos.zsh` の notarytool 設定と揃える。
+- 初回起動時にローカルネットワーク／着信接続の許可ダイアログが出る（管理画面の説明文に記載済み）。
+
+## 5. 未確認・未実装
+
+- macOS / Linux でのビルドと動作（Windows 11 でのみ確認）。
+- 配布用バンドルの作成と署名・公証（本書 §4 の手順は未実行）。
+- OS ログイン時の自動起動（設計上は任意。未実装）。
+- 正式なアプリアイコン。

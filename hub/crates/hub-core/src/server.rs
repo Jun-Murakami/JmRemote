@@ -130,8 +130,16 @@ async fn handle_plugin_socket(socket: WebSocket, state: HubState) {
     let _ = out_tx.send(OutboundMsg::Text(encode(&ack, None))).await;
 
     // Main plugin receive loop (15s idle timeout via ping/pong or traffic)
-    while let Ok(Some(Ok(msg))) = tokio::time::timeout(Duration::from_secs(15), ws_rx.next()).await
-    {
+    // Ends on idle timeout, socket close/error, or hub shutdown (closes the connection).
+    let mut stop = state.shutdown_signal();
+    loop {
+        let msg = tokio::select! {
+            _ = stop.wait_for(|stopping| *stopping) => break,
+            next = tokio::time::timeout(Duration::from_secs(15), ws_rx.next()) => match next {
+                Ok(Some(Ok(msg))) => msg,
+                _ => break,
+            },
+        };
         match msg {
             Message::Text(txt) => {
                 // Invalid or unknown messages from a plugin are ignored (docs/02 §7).
@@ -303,8 +311,16 @@ async fn handle_client_socket(socket: WebSocket, state: HubState, peer_ip: std::
     let _ = out_tx.send(OutboundMsg::Text(list_txt)).await;
 
     // Authenticated client loop (15s idle timeout; client sends 5s sys.ping)
-    while let Ok(Some(Ok(msg))) = tokio::time::timeout(Duration::from_secs(15), ws_rx.next()).await
-    {
+    // Ends on idle timeout, socket close/error, or hub shutdown (closes the connection).
+    let mut stop = state.shutdown_signal();
+    loop {
+        let msg = tokio::select! {
+            _ = stop.wait_for(|stopping| *stopping) => break,
+            next = tokio::time::timeout(Duration::from_secs(15), ws_rx.next()) => match next {
+                Ok(Some(Ok(msg))) => msg,
+                _ => break,
+            },
+        };
         match msg {
             Message::Text(txt) => {
                 {
@@ -480,32 +496,7 @@ async fn admin_status_handler(
     if !addr.ip().is_loopback() {
         return StatusCode::FORBIDDEN.into_response();
     }
-    let qr_url = state.current_qr_url().await;
-    let pending = state.list_pending_approvals().await;
-    let clients = state.list_connected_clients().await;
-    let instances = {
-        let g = state.inner.read().await;
-        g.plugins
-            .values()
-            .map(|p| p.to_public_info())
-            .collect::<Vec<_>>()
-    };
-    let qr_svg = qrcode::QrCode::new(qr_url.as_bytes())
-        .map(|code| {
-            code.render::<qrcode::render::svg::Color>()
-                .min_dimensions(200, 200)
-                .build()
-        })
-        .unwrap_or_default();
-
-    Json(json!({
-        "qrUrl": qr_url,
-        "qrSvg": qr_svg,
-        "pendingApprovals": pending,
-        "connectedClients": clients,
-        "instances": instances
-    }))
-    .into_response()
+    Json(crate::admin::admin_status(&state).await).into_response()
 }
 
 async fn admin_rotate_qr_handler(

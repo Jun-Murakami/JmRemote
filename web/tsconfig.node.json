@@ -10,7 +10,8 @@
     "src/**/*.test.ts",
     "src/**/*.test.tsx",
     "scripts",
-    "vite.config.ts"
+    "vite.config.ts",
+    "vite.admin.config.ts"
   ],
   "exclude": []
 }

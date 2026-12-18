@@ -74,38 +74,91 @@ impl LanInterface {
 }
 
 /// Returns RFC 1918 private IPv4 interfaces, excluding VPN / virtual adapters where possible.
+/// Private IPv4 interfaces phones can reach, best first: the one carrying the default route,
+/// then other physical-looking adapters, then virtual machine adapters (VMware, VirtualBox).
+/// VPN tunnels and container/WSL switches are left out entirely. The first entry is what the
+/// hub uses when the user has not chosen one (docs/01-architecture.md §5).
 pub fn list_private_lan_interfaces() -> Vec<LanInterface> {
-    let mut results = Vec::new();
     let Ok(ifaces) = if_addrs::get_if_addrs() else {
-        return results;
+        return Vec::new();
     };
-    for iface in ifaces {
-        if iface.is_loopback() {
-            continue;
+    let candidates = ifaces
+        .into_iter()
+        .filter(|iface| !iface.is_loopback() && !is_excluded_interface(&iface.name))
+        .filter_map(|iface| match iface.addr {
+            if_addrs::IfAddr::V4(v4) if is_rfc1918(v4.ip) => Some(LanInterface {
+                name: iface.name,
+                ip: v4.ip,
+                netmask: v4.netmask,
+            }),
+            _ => None,
+        })
+        .collect();
+    rank_lan_interfaces(candidates, default_route_ipv4())
+}
+
+/// VPN tunnels and container / WSL virtual switches: never offered.
+fn is_excluded_interface(name: &str) -> bool {
+    let lower = name.to_lowercase();
+    [
+        "tailscale",
+        "wireguard",
+        "docker",
+        "vethernet",
+        "wsl",
+        "zerotier",
+        "utun",
+        "tun",
+    ]
+    .iter()
+    .any(|k| lower.contains(k))
+}
+
+/// Virtual machine host adapters: offered for manual choice, but never picked automatically
+/// ahead of a real network.
+fn is_virtual_machine_interface(name: &str) -> bool {
+    let lower = name.to_lowercase();
+    [
+        "vmware",
+        "vmnet",
+        "virtualbox",
+        "vbox",
+        "host-only",
+        "hyper-v",
+        "parallels",
+    ]
+    .iter()
+    .any(|k| lower.contains(k))
+}
+
+/// Orders candidates: default-route interface first, VM adapters last, otherwise OS order.
+fn rank_lan_interfaces(
+    mut candidates: Vec<LanInterface>,
+    default_route: Option<Ipv4Addr>,
+) -> Vec<LanInterface> {
+    // Stable sort keeps the OS order within each group.
+    candidates.sort_by_key(|i| {
+        if Some(i.ip) == default_route {
+            0
+        } else if is_virtual_machine_interface(&i.name) {
+            2
+        } else {
+            1
         }
-        let lower = iface.name.to_lowercase();
-        if lower.contains("tailscale")
-            || lower.contains("wireguard")
-            || lower.contains("docker")
-            || lower.contains("vethernet")
-            || lower.contains("wsl")
-            || lower.contains("zerotier")
-            || lower.contains("utun")
-            || lower.contains("tun")
-        {
-            continue;
-        }
-        if let if_addrs::IfAddr::V4(v4) = iface.addr {
-            if is_rfc1918(v4.ip) {
-                results.push(LanInterface {
-                    name: iface.name,
-                    ip: v4.ip,
-                    netmask: v4.netmask,
-                });
-            }
-        }
+    });
+    candidates
+}
+
+/// The local IPv4 address the OS would use to reach the outside world, i.e. the interface with
+/// the default route. Connecting a UDP socket only consults the routing table: no packet is
+/// sent (the target is the TEST-NET-3 documentation address).
+fn default_route_ipv4() -> Option<Ipv4Addr> {
+    let socket = std::net::UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).ok()?;
+    socket.connect((Ipv4Addr::new(203, 0, 113, 1), 9)).ok()?;
+    match socket.local_addr().ok()?.ip() {
+        IpAddr::V4(ip) if !ip.is_unspecified() => Some(ip),
+        _ => None,
     }
-    results
 }
 
 pub fn is_rfc1918(ip: Ipv4Addr) -> bool {
@@ -174,12 +227,7 @@ pub fn user_state_dir() -> PathBuf {
 /// Atomically writes hub.json into user-private directory.
 pub fn write_hub_lock_file(info: &HubLockInfo) -> std::io::Result<PathBuf> {
     let dir = user_state_dir();
-    fs::create_dir_all(&dir)?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(&dir, fs::Permissions::from_mode(0o700))?;
-    }
+    create_private_dir(&dir)?;
 
     let tmp_name = format!("hub.{}.tmp", &generate_token_256()[..16]);
     let tmp_path = dir.join(tmp_name);
@@ -214,15 +262,191 @@ pub fn remove_hub_lock_file() {
     let _ = fs::remove_file(path);
 }
 
+/// Returns the user-private directory for persistent hub settings (`hub-id`).
+///
+/// Same place as [`user_state_dir`] on Windows and macOS. On Linux the state dir is
+/// `$XDG_RUNTIME_DIR` (cleared at logout), so persistent settings go to `$XDG_CONFIG_HOME`.
+pub fn user_config_dir() -> PathBuf {
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        if let Ok(cfg) = std::env::var("XDG_CONFIG_HOME") {
+            if !cfg.is_empty() {
+                return PathBuf::from(cfg).join("jmremote");
+            }
+        }
+        if let Ok(home) = std::env::var("HOME") {
+            return PathBuf::from(home).join(".config").join("jmremote");
+        }
+    }
+    user_state_dir()
+}
+
+fn create_private_dir(dir: &std::path::Path) -> std::io::Result<()> {
+    fs::create_dir_all(dir)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(dir, fs::Permissions::from_mode(0o700))?;
+    }
+    Ok(())
+}
+
+/// Loads the persistent hub id (`hub-id` in [`user_config_dir`]), creating it on first use.
+///
+/// The id identifies "this PC's hub" to phones across restarts, whichever launcher (Tauri app or
+/// CLI) started it. A missing or corrupt file is replaced by a new UUID v4.
+pub fn load_or_create_hub_id() -> std::io::Result<String> {
+    load_or_create_hub_id_in(&user_config_dir())
+}
+
+/// [`load_or_create_hub_id`] in an explicit directory (used by tests).
+pub fn load_or_create_hub_id_in(dir: &std::path::Path) -> std::io::Result<String> {
+    let path = dir.join("hub-id");
+    if let Ok(text) = fs::read_to_string(&path) {
+        if let Ok(id) = uuid::Uuid::parse_str(text.trim()) {
+            return Ok(id.hyphenated().to_string());
+        }
+    }
+    create_private_dir(dir)?;
+    let id = uuid::Uuid::new_v4().hyphenated().to_string();
+    let tmp_path = dir.join(format!("hub-id.{}.tmp", &generate_token_256()[..16]));
+    {
+        let mut opts = fs::OpenOptions::new();
+        opts.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            opts.mode(0o600);
+        }
+        let mut f = opts.open(&tmp_path)?;
+        f.write_all(id.as_bytes())?;
+        f.sync_all()?;
+    }
+    #[cfg(target_os = "windows")]
+    if path.exists() {
+        let _ = fs::remove_file(&path);
+    }
+    fs::rename(&tmp_path, &path)?;
+    Ok(id)
+}
+
+/// An exclusive, per-user lock that a hub holds while it publishes `hub.json`
+/// (docs/01-architecture.md §4). Held by an OS file lock on `hub.lock` (LockFileEx on Windows,
+/// flock on Unix), so it is released automatically if the process dies.
+#[derive(Debug)]
+pub struct HubInstanceLock {
+    _file: fs::File,
+}
+
+/// Takes the per-user hub lock in [`user_state_dir`].
+///
+/// Fails with [`std::io::ErrorKind::ResourceBusy`] when another hub (Tauri app or CLI) of the
+/// same user is running.
+pub fn acquire_hub_instance_lock() -> std::io::Result<HubInstanceLock> {
+    acquire_hub_instance_lock_in(&user_state_dir())
+}
+
+/// [`acquire_hub_instance_lock`] in an explicit directory (used by tests).
+pub fn acquire_hub_instance_lock_in(dir: &std::path::Path) -> std::io::Result<HubInstanceLock> {
+    create_private_dir(dir)?;
+    let mut opts = fs::OpenOptions::new();
+    opts.read(true).write(true).create(true).truncate(false);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.mode(0o600);
+    }
+    let file = opts.open(dir.join("hub.lock"))?;
+    match file.try_lock() {
+        Ok(()) => Ok(HubInstanceLock { _file: file }),
+        Err(fs::TryLockError::WouldBlock) => Err(std::io::Error::new(
+            std::io::ErrorKind::ResourceBusy,
+            ALREADY_RUNNING_MESSAGE,
+        )),
+        Err(fs::TryLockError::Error(e)) => Err(e),
+    }
+}
+
+/// Error text for a second hub of the same user.
+pub const ALREADY_RUNNING_MESSAGE: &str =
+    "Another JmRemote Hub (app or CLI) is already running for this user";
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn temp_dir(tag: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "jmremote-test-{tag}-{}",
+            &generate_token_256()[..8]
+        ));
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn test_hub_id_is_created_once_and_reused() {
+        let dir = temp_dir("hubid");
+        let first = load_or_create_hub_id_in(&dir).unwrap();
+        assert!(uuid::Uuid::parse_str(&first).is_ok());
+        assert_eq!(load_or_create_hub_id_in(&dir).unwrap(), first);
+        // A corrupt file is replaced by a fresh id.
+        fs::write(dir.join("hub-id"), "not-a-uuid").unwrap();
+        let replaced = load_or_create_hub_id_in(&dir).unwrap();
+        assert_ne!(replaced, first);
+        assert!(uuid::Uuid::parse_str(&replaced).is_ok());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_instance_lock_is_exclusive_and_released_on_drop() {
+        let dir = temp_dir("lock");
+        let lock = acquire_hub_instance_lock_in(&dir).unwrap();
+        let second = acquire_hub_instance_lock_in(&dir).unwrap_err();
+        assert_eq!(second.kind(), std::io::ErrorKind::ResourceBusy);
+        drop(lock);
+        let again = acquire_hub_instance_lock_in(&dir);
+        assert!(again.is_ok());
+        drop(again);
+        let _ = fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn test_sanitize_device_name_strips_bidi_and_controls() {
         let dirty = "iPhone\u{202E}evil\n\t Safari";
         let clean = sanitize_device_name(dirty);
         assert_eq!(clean, "iPhoneevil Safari");
+    }
+
+    #[test]
+    fn test_interface_ranking_prefers_default_route_and_demotes_vm_adapters() {
+        let iface = |name: &str, ip: [u8; 4]| LanInterface {
+            name: name.into(),
+            ip: Ipv4Addr::from(ip),
+            netmask: Ipv4Addr::new(255, 255, 255, 0),
+        };
+        let os_order = vec![
+            iface("VMware Network Adapter VMnet1", [192, 168, 59, 1]),
+            iface("Ethernet 3", [192, 168, 56, 1]),
+            iface("Wi-Fi", [192, 168, 11, 3]),
+            iface("VirtualBox Host-Only Network", [192, 168, 99, 1]),
+        ];
+        let ranked = rank_lan_interfaces(os_order.clone(), Some(Ipv4Addr::new(192, 168, 11, 3)));
+        let names: Vec<&str> = ranked.iter().map(|i| i.name.as_str()).collect();
+        assert_eq!(
+            names,
+            [
+                "Wi-Fi",
+                "Ethernet 3",
+                "VMware Network Adapter VMnet1",
+                "VirtualBox Host-Only Network"
+            ]
+        );
+        // Without a default route: physical-looking first, VM adapters last.
+        let ranked = rank_lan_interfaces(os_order, None);
+        assert_eq!(ranked[0].name, "Ethernet 3");
+        assert!(is_excluded_interface("Tailscale"));
+        assert!(!is_excluded_interface("Wi-Fi"));
     }
 
     #[test]

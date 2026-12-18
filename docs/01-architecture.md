@@ -71,9 +71,10 @@ macOS App Sandbox（AUHostingService / GarageBand）での子プロセス起動�
 
 1. **通常時**: プラグインを起動しても LAN ポートは一切開かない。ユーザーが `jmremote-hub` を起動しない限りネットワーク待ち受けは存在しない。
 2. **ハブ起動**: ユーザーが `jmremote-hub` を起動（Tauri 版はトレイ常駐・OS ログイン時の自動起動を任意で選べる）すると：
-   - OS 排他ロック（Windows Named Mutex / POSIX `flock`）を取得して二重起動を防止。（※PoV 実装には未搭載。2 つ目のハブが別ポートで起動して `hub.json` を上書きしてしまう。Phase 1 で実装する）
+   - ユーザー単位の排他ロック（`hub.json` と同じフォルダの `hub.lock` に OS のファイルロック：Windows は LockFileEx、Unix は flock）を取得して二重起動を防止。Tauri 版と CLI 版の同時起動も防ぐ。プロセスが落ちればロックは OS が解放する。Tauri 版は加えて single-instance プラグインで 2 つ目の起動を既存ウィンドウへ引き渡す。
    - `127.0.0.1:<loopback_port>`（探索レンジ `18765–18785`）および選択された単一プライベート IPv4 `<lan_ip>:<lan_port>`（探索レンジ `8765–8785`）に明示バインド（`0.0.0.0` / `[::]` 禁止）。
    - ユーザー専用ディレクトリ（`0700`）へ原子的 `rename` で `hub.json` を書き出す。
+   - ハブ ID は `hub-id` に永続化し、起動のたびに同じ値を使う（Tauri 版と CLI 版で共通）。
 3. **プラグイン合流**: プラグイン UI で「Remote ON」にすると `127.0.0.1` のハブへ接続・登録する。ハブ未起動時は UI に「JmRemote Hub を起動してください」と案内する（非致命的）。
 4. **切断スコープの分離**:
    - プラグイン側の「Remote OFF」＝**自インスタンスのハブ切断のみ**（他トラックのプラグインやハブ本体は止めない）。
@@ -105,4 +106,5 @@ macOS App Sandbox（AUHostingService / GarageBand）での子プロセス起動�
 - **ADR-06（プロトコルの単一ソース）** — *v1.2*: プロトコル v1 の正は [`protocol/`](../protocol/README.md) の JSON Schema とフィクスチャとし、[02](02-protocol.md) は解説文書と位置付ける。Rust（hub）・TypeScript（web）・C++（jmremote-client）は**同じフィクスチャを読むテスト**で整合を保証する。PoV では 3 言語で別々に手書きしており、C++ はキー名の文字列検索で JSON を読んでいた（構造を見ないため、入れ子に同名キーがあると誤読する）。6 製品 × 3 言語に広げる前に契約を一本化する。C++ の JSON 処理は `jmremote::detail` 内の自前最小パーサとし、nlohmann/json 等は同梱しない（ヘッダを PIMPL で隠しても、同じバイナリ内で Synth-80 同梱の別バージョンとリンクされると ODR 違反になりうるため）。
 - **ADR-07（各製品のフレームワーク）** — *v1.2*: MixCompare / ZeroEQ / ZeroComp / ZeroLimit は **JUCE を継続**する（いずれも OSS として公開しているため、JUCE のライセンス条件と両立する）。Synth-80 / Synth81Z は iPlug2。MixCompare の `iPlug2-migration` ブランチは JmRemote の前提にしない。したがって**先に作り込むアダプタは JUCE 用**で、MixCompare で固めたものを Zero シリーズへそのまま展開し、iPlug2 アダプタは Synth 統合時（Phase 4）に作る。
 - **ADR-08（プラグイン統合の 3 層構造）** — *v1.2*: プラグイン側を (1) 通信層 `cpp/jmremote-client`（フレームワーク非依存）、(2) フレームワーク層 `cpp/adapters/{juce,iplug2}`（パラメータ監視・スレッド受け渡し・ライフタイム）、(3) **製品結線層（各プラグインのリポジトリ側）**（公開パラメータ・固有コマンド・状態 JSON・メーター構成）に分ける。製品の内部構造に触れるコードは (3) にだけ置き、JmRemote には持ち込まない。取り込みは `FetchContent`（タグ固定）とし、手元の開発時は `-DFETCHCONTENT_SOURCE_DIR_JMREMOTE=<JmRemote のパス>` で差し替える（CI の再現性と手元の編集ループを両立）。PoV の `add_subdirectory(../JmRemote/...)` は廃止する。
+- **ADR-10（ハブ管理画面は `web/` の別エントリ）** — *v1.2*: Tauri 版ハブの管理画面（QR・承認・端末管理）は、スマホ UI と同じ `web/` に別エントリ `admin.html` として置き、`web/dist-admin` に別ビルドして Tauri に埋め込む。理由: (1) React 19 + MUI + TypeScript strict の同じ技術・テーマ・生成型をそのまま使え、別の JS プロジェクトを増やさない、(2) ビルド出力を分けることで、管理画面が LAN に配信されることはない。CLI 版の簡易管理ページ（`/admin`、ループバックのみ）は開発用に残し、データは同じ `hub-core::admin` から取る。
 - **ADR-09（製品専用 UI を主役にする）** — *v1.2*: PoV で最も評価が高かったのは「製品専用のタッチ UI で直感的に操作でき、結果が手元の画面に直接返ってくる」点（[07](07-pov-report.md)）。スマホ UI は**製品ごとの専用ビューを第一級**とし、パラメータ記述から自動生成する汎用ビューは「専用ビュー未実装の製品・新パラメータ」のための**フォールバック**に留める。専用ビューは製品非依存のコア（プロトコル・状態管理・ジェスチャー・エコー抑制・メーター描画）の上に薄く載せ、コア側の改善が全製品に効く構造にする。

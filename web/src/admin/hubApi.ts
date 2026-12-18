@@ -1,0 +1,71 @@
+// Bridge between the hub's PC-side management window (Tauri) and the Rust app.
+//
+// The shapes mirror `HubView` in hub/apps/hub-tauri/src/main.rs and `AdminStatus` in
+// hub/crates/hub-core/src/admin.rs. They are not part of the phone protocol (protocol/), so they
+// are written by hand here; keep the three in step.
+
+import { invoke } from '@tauri-apps/api/core';
+import type { PublicInstanceInfo } from '../protocol/generated/messages';
+
+export interface LanInterface {
+  name: string;
+  ip: string;
+  netmask: string;
+}
+
+export interface PendingApproval {
+  requestId: string;
+  approvalCode: string;
+  deviceName: string;
+  peerIp: string;
+}
+
+export interface ConnectedClient {
+  clientId: string;
+  deviceName: string;
+  peerIp: string;
+  /** false = paired but currently offline (the phone can reconnect with its session). */
+  connected: boolean;
+}
+
+export interface AdminStatus {
+  hubId: string;
+  hubVersion: string;
+  lanInterface: LanInterface;
+  lanUrl: string;
+  qrUrl: string;
+  qrSvg: string;
+  /** The QR's one-time token was used or expired: renew it before pairing another phone. */
+  pairTokenUsed: boolean;
+  pendingApprovals: PendingApproval[];
+  connectedClients: ConnectedClient[];
+  instances: PublicInstanceInfo[];
+}
+
+export type HostPlatform = 'windows' | 'macos' | 'linux' | string;
+
+export interface HubView {
+  running: boolean;
+  /** Why the hub is not running (e.g. another hub is already running). */
+  error: string | null;
+  status: AdminStatus | null;
+  interfaces: LanInterface[];
+  /** Interface name the user picked; null = automatic. */
+  preferredInterface: string | null;
+  platform: HostPlatform;
+}
+
+/** Tauri event emitted by the app whenever approvals, devices or plugins change. */
+export const HUB_CHANGED_EVENT = 'hub-changed';
+
+export const hubApi = {
+  view: () => invoke<HubView>('hub_view'),
+  approve: (requestId: string) => invoke<void>('approve_device', { requestId }),
+  reject: (requestId: string) => invoke<void>('reject_device', { requestId }),
+  disconnect: (clientId: string) => invoke<void>('disconnect_device', { clientId }),
+  disconnectAll: () => invoke<void>('disconnect_all_devices'),
+  renewQr: () => invoke<void>('renew_qr'),
+  selectInterface: (name: string | null) => invoke<void>('select_interface', { name }),
+  retryStart: () => invoke<void>('retry_start'),
+  quit: () => invoke<void>('quit_hub'),
+};

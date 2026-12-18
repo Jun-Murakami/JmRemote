@@ -67,3 +67,26 @@ jobs:
       - run: cmake -S cpp/jmremote-client -B cpp/jmremote-client/build-ci -DJMREMOTE_BUILD_TESTS=ON -DCMAKE_BUILD_TYPE=Debug
       - run: cmake --build cpp/jmremote-client/build-ci --config Debug
       - run: ctest --test-dir cpp/jmremote-client/build-ci -C Debug --output-on-failure
+
+  hub-tauri:
+    name: Hub desktop app (Windows build)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - name: Build web UIs (phone UI for hub-core, management window for Tauri)
+        working-directory: web
+        run: |
+          bun install --frozen-lockfile
+          bun run build
+          bun run build:admin
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: hub
+      - working-directory: hub
+        run: cargo clippy -p jmremote-hub-tauri --all-targets -- -D warnings
+      - working-directory: hub
+        run: cargo build -p jmremote-hub-tauri --release

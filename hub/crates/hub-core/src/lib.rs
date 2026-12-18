@@ -1,25 +1,32 @@
+pub mod admin;
 pub mod protocol;
 pub mod security;
 pub mod server;
 pub mod state;
 
 use crate::security::{
-    list_private_lan_interfaces, remove_hub_lock_file, write_hub_lock_file, HubLockInfo,
-    LanInterface,
+    acquire_hub_instance_lock, list_private_lan_interfaces, remove_hub_lock_file,
+    write_hub_lock_file, HubInstanceLock, HubLockInfo, LanInterface,
 };
 use crate::server::{build_lan_router, build_loopback_router};
 use crate::state::HubState;
 use std::net::{Ipv4Addr, SocketAddr};
 use std::time::Duration;
 use tokio::net::TcpListener;
-use tokio::sync::oneshot;
+use tokio::task::JoinHandle;
 
 pub struct HubConfig {
+    /// LAN interface to serve phones on. `None` picks the first private IPv4 interface.
     pub lan_interface: Option<LanInterface>,
     pub loopback_port_range: (u16, u16),
     pub lan_port_range: (u16, u16),
+    /// Publish the hub for plugins: take the per-user instance lock and write `hub.json`.
+    /// Tests that run several hubs side by side turn this off.
     pub write_lock_file: bool,
     pub auto_approve_for_tests: bool,
+    /// Persistent hub id (see [`security::load_or_create_hub_id`]). `None` = a random id for
+    /// this run only (tests).
+    pub hub_id: Option<String>,
 }
 
 impl Default for HubConfig {
@@ -30,6 +37,7 @@ impl Default for HubConfig {
             lan_port_range: (8765, 8785),
             write_lock_file: true,
             auto_approve_for_tests: false,
+            hub_id: None,
         }
     }
 }
@@ -41,18 +49,29 @@ pub struct HubHandle {
     pub lan_port: u16,
     pub admin_url: String,
     pub qr_url: String,
-    shutdown_tx: Option<oneshot::Sender<()>>,
-    write_lock_file: bool,
+    pub lan_interface: LanInterface,
+    server_tasks: Vec<JoinHandle<()>>,
+    sweeper: JoinHandle<()>,
+    instance_lock: Option<HubInstanceLock>,
 }
 
+/// How long [`HubHandle::shutdown`] waits for the listeners to finish.
+const SHUTDOWN_GRACE: Duration = Duration::from_secs(3);
+
 impl HubHandle {
+    /// Stops the hub in the order required by docs/01-architecture.md §4:
+    /// close every phone/plugin connection and stop the listeners, then delete `hub.json`, then
+    /// release the instance lock.
     pub async fn shutdown(mut self) {
-        if let Some(tx) = self.shutdown_tx.take() {
-            let _ = tx.send(());
+        self.state.begin_shutdown();
+        for task in self.server_tasks.drain(..) {
+            let _ = tokio::time::timeout(SHUTDOWN_GRACE, task).await;
         }
-        if self.write_lock_file {
+        self.sweeper.abort();
+        if self.instance_lock.is_some() {
             remove_hub_lock_file();
         }
+        drop(self.instance_lock.take());
     }
 }
 
@@ -69,7 +88,16 @@ async fn bind_in_range(ip: Ipv4Addr, range: (u16, u16)) -> std::io::Result<(TcpL
     ))
 }
 
+/// Starts the hub. With `write_lock_file`, fails with `ErrorKind::ResourceBusy` when another
+/// hub of the same user is running (see [`security::ALREADY_RUNNING_MESSAGE`]).
 pub async fn start_hub(cfg: HubConfig) -> std::io::Result<HubHandle> {
+    // Take the lock before binding anything, so a second hub fails without side effects.
+    let instance_lock = if cfg.write_lock_file {
+        Some(acquire_hub_instance_lock()?)
+    } else {
+        None
+    };
+
     let lan_iface = match cfg.lan_interface {
         Some(i) => i,
         None => list_private_lan_interfaces()
@@ -91,6 +119,7 @@ pub async fn start_hub(cfg: HubConfig) -> std::io::Result<HubHandle> {
         lan_port,
         loopback_port,
         cfg.auto_approve_for_tests,
+        cfg.hub_id,
     );
 
     let qr_url = state.current_qr_url().await;
@@ -114,10 +143,6 @@ pub async fn start_hub(cfg: HubConfig) -> std::io::Result<HubHandle> {
     let lan_app =
         build_lan_router(state.clone()).into_make_service_with_connect_info::<SocketAddr>();
 
-    let (shutdown_tx, shutdown_rx) = oneshot::channel::<()>();
-    let (sd_lb_tx, sd_lb_rx) = oneshot::channel::<()>();
-    let (sd_lan_tx, sd_lan_rx) = oneshot::channel::<()>();
-
     let sweeper_state = state.clone();
     let sweeper = tokio::spawn(async move {
         let mut interval = tokio::time::interval(Duration::from_secs(2));
@@ -127,28 +152,17 @@ pub async fn start_hub(cfg: HubConfig) -> std::io::Result<HubHandle> {
         }
     });
 
-    tokio::spawn(async move {
-        let _ = axum::serve(loopback_listener, loopback_app)
-            .with_graceful_shutdown(async move {
-                let _ = sd_lb_rx.await;
-            })
-            .await;
-    });
-
-    tokio::spawn(async move {
-        let _ = axum::serve(lan_listener, lan_app)
-            .with_graceful_shutdown(async move {
-                let _ = sd_lan_rx.await;
-            })
-            .await;
-    });
-
-    tokio::spawn(async move {
-        let _ = shutdown_rx.await;
-        let _ = sd_lb_tx.send(());
-        let _ = sd_lan_tx.send(());
-        sweeper.abort();
-    });
+    let mut server_tasks = Vec::new();
+    for (listener, app) in [(loopback_listener, loopback_app), (lan_listener, lan_app)] {
+        let mut stop = state.shutdown_signal();
+        server_tasks.push(tokio::spawn(async move {
+            let _ = axum::serve(listener, app)
+                .with_graceful_shutdown(async move {
+                    let _ = stop.wait_for(|stopping| *stopping).await;
+                })
+                .await;
+        }));
+    }
 
     Ok(HubHandle {
         state,
@@ -157,8 +171,10 @@ pub async fn start_hub(cfg: HubConfig) -> std::io::Result<HubHandle> {
         lan_port,
         admin_url,
         qr_url,
-        shutdown_tx: Some(shutdown_tx),
-        write_lock_file: cfg.write_lock_file,
+        lan_interface: lan_iface,
+        server_tasks,
+        sweeper,
+        instance_lock,
     })
 }
 
@@ -183,6 +199,7 @@ mod tests {
             lan_port_range: (19865, 19885),
             write_lock_file: false,
             auto_approve_for_tests: true,
+            hub_id: None,
         };
         let hub = start_hub(cfg).await.expect("start hub");
         let local_secret = hub.state.inner.read().await.local_secret.clone();

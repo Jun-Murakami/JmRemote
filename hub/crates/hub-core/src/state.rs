@@ -14,7 +14,7 @@ use std::collections::{HashMap, HashSet};
 use std::net::IpAddr;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use tokio::sync::{mpsc, oneshot, RwLock};
+use tokio::sync::{mpsc, oneshot, watch, RwLock};
 use uuid::Uuid;
 
 pub const MAX_CLIENT_CONCURRENT_GESTURES: usize = 4;
@@ -36,6 +36,9 @@ pub type GestureEnd = (mpsc::Sender<OutboundMsg>, String, String);
 pub enum OutboundMsg {
     Text(String),
     Binary(Vec<u8>),
+    /// Sends a Close frame (code 1008 policy violation) with this reason; the peer's close reply
+    /// then ends the connection handler.
+    Close(String),
 }
 
 impl From<OutboundMsg> for Message {
@@ -43,6 +46,10 @@ impl From<OutboundMsg> for Message {
         match m {
             OutboundMsg::Text(s) => Message::Text(s.into()),
             OutboundMsg::Binary(b) => Message::Binary(b.into()),
+            OutboundMsg::Close(reason) => Message::Close(Some(axum::extract::ws::CloseFrame {
+                code: axum::extract::ws::close_code::POLICY,
+                reason: reason.into(),
+            })),
         }
     }
 }
@@ -175,6 +182,8 @@ pub struct HubInner {
 #[derive(Clone)]
 pub struct HubState {
     pub inner: Arc<RwLock<HubInner>>,
+    /// Becomes `true` when the hub shuts down; every connection handler watches it.
+    shutdown: Arc<watch::Sender<bool>>,
 }
 
 impl HubState {
@@ -183,8 +192,9 @@ impl HubState {
         lan_port: u16,
         loopback_port: u16,
         auto_approve_for_tests: bool,
+        hub_id: Option<String>,
     ) -> Self {
-        let hub_id = Uuid::new_v4().to_string();
+        let hub_id = hub_id.unwrap_or_else(|| Uuid::new_v4().to_string());
         let local_secret = generate_token_256();
         let pair_token = PairTokenState {
             token: generate_token_256(),
@@ -212,7 +222,18 @@ impl HubState {
                 unauth_per_ip: HashMap::new(),
                 ip_failures: HashMap::new(),
             })),
+            shutdown: Arc::new(watch::channel(false).0),
         }
+    }
+
+    /// A receiver that turns `true` when the hub begins shutting down.
+    pub fn shutdown_signal(&self) -> watch::Receiver<bool> {
+        self.shutdown.subscribe()
+    }
+
+    /// Tells every listener and connection handler to stop.
+    pub fn begin_shutdown(&self) {
+        self.shutdown.send_replace(true);
     }
 
     pub async fn lan_host(&self) -> String {
@@ -294,7 +315,16 @@ impl HubState {
             let Some(rec) = g.sessions.remove(client_id) else {
                 return false;
             };
-            drop(rec.active_tx);
+            // Tell the phone why (the web app returns to the pairing screen on AUTH_REJECTED),
+            // then close its connection right away instead of at its next message.
+            if let Some(tx) = rec.active_tx {
+                let notice = encode(
+                    &HubToClient::error(ErrorCode::AuthRejected, "Disconnected from the PC"),
+                    None,
+                );
+                let _ = tx.try_send(OutboundMsg::Text(notice));
+                let _ = tx.try_send(OutboundMsg::Close("revoked".into()));
+            }
             let ends = release_client_gestures_locked(&mut g, client_id);
             let stops = release_client_subscriptions_locked(&mut g, client_id);
             (true, ends, stops)

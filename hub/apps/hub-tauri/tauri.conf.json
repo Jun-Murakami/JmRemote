@@ -1,0 +1,40 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "JmRemote Hub",
+  "mainBinaryName": "jmremote-hub",
+  "identifier": "com.bucketrelay.jmremote.hub",
+  "build": {
+    "frontendDist": "../../../web/dist-admin"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "JmRemote Hub",
+        "url": "admin.html",
+        "width": 460,
+        "height": 800,
+        "minWidth": 400,
+        "minHeight": 560,
+        "center": true
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src ipc: http://ipc.localhost",
+      "dangerousDisableAssetCspModification": ["style-src"]
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "category": "Music",
+    "shortDescription": "Control JmRemote-enabled plugins from your phone over the local network",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ]
+  }
+}

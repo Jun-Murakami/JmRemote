@@ -17,7 +17,8 @@
   - Windows: `%LOCALAPPDATA%\JmRemote\hub.json`（現ユーザー SID 限定 DACL）
   - macOS: `~/Library/Application Support/JmRemote/hub.json`
   - Linux: `$XDG_RUNTIME_DIR/jmremote/hub.json`
-- 内容: `{ "pid": 12345, "loopbackPort": 18765, "localSecret": "<256bit hex>", "lanUrl": "http://192.168.1.10:8765" }`
+- 内容: `{ "pid": 12345, "loopbackPort": 18765, "localSecret": "<256bit hex>", "lanUrl": "http://192.168.1.10:8765", "hubId": "<uuid>" }`
+- 同じフォルダに、二重起動防止用の `hub.lock`（OS のファイルロック）と、永続ハブ ID の `hub-id` がある（Linux の `hub-id` は `$XDG_CONFIG_HOME/jmremote/`）。プラグインが読むのは `hub.json` だけ。
 - ※macOS App Sandbox 下でファイル参照できないプラグインは固定デフォルト `18765` への直接接続フォールバック経路を将来検討（詳細は [04-plugin-integration.md](04-plugin-integration.md)）。
 
 ---
