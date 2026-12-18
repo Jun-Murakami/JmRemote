@@ -12,6 +12,7 @@ import { MixCompareView } from '../mixcompare/MixCompareView';
 import { demoInstances, PRODUCTS, resolveProductView } from '../registry';
 import { TinyVuView } from '../tinyvu/TinyVuView';
 import { ZeroCompView } from '../zerocomp/ZeroCompView';
+import { ZeroEqView } from '../zeroeq/ZeroEqView';
 import { ZeroLimitView } from '../zerolimit/ZeroLimitView';
 
 describe('resolveProductView', () => {
@@ -20,11 +21,12 @@ describe('resolveProductView', () => {
     expect(resolveProductView('tinyvu')).toBe(TinyVuView);
     expect(resolveProductView('zerolimit')).toBe(ZeroLimitView);
     expect(resolveProductView('zerocomp')).toBe(ZeroCompView);
+    expect(resolveProductView('zeroeq')).toBe(ZeroEqView);
   });
 
   it('falls back to the generic view for anything else', () => {
     for (const pluginType of [
-      'zeroeq',
+      'synth80',
       'ZeroLimit',
       'MixCompare', // pluginType is matched exactly
       '',

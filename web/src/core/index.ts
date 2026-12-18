@@ -26,7 +26,12 @@ export { enumIndex, enumNorm, isOn } from './params';
 export { GenericView } from './views/GenericView';
 // Zero series controls (faders, sliders, meters) shared by every product view.
 export { formatMeterDb, gainToDb, type MeterScale, meterUnit } from './zero/meterScale';
-export { type LevelFrame, subscribeLevelFrames, subscribeMeterFrames } from './zero/meterTicker';
+export {
+  type LevelFrame,
+  latestSpectrum,
+  subscribeLevelFrames,
+  subscribeMeterFrames,
+} from './zero/meterTicker';
 export { type MeterReader, useMeterHold, useMeterValue } from './zero/useMeterHold';
 export { appendFrameSlices, type WaveformFields, WaveformRing } from './zero/waveformRing';
 export { GR_METER_MAX_DB, grUnit, ZeroGainReductionBar } from './zero/ZeroGainReductionBar';
@@ -42,6 +47,7 @@ export {
   zeroIoReaders,
   zeroWaveformFields,
 } from './zero/ZeroIoMeters';
+export { ZERO_KNOB_SUFFIX_CLASS, ZeroKnob, type ZeroKnobProps } from './zero/ZeroKnob';
 export { ZeroMeterBar } from './zero/ZeroMeterBar';
 export { ZeroMeterScale } from './zero/ZeroMeterScale';
 export { type FaderMark, ZeroVerticalFader } from './zero/ZeroVerticalFader';

@@ -8,6 +8,7 @@ import { mixCompareProduct } from './mixcompare';
 import { tinyVuProduct } from './tinyvu';
 import type { ProductDefinition } from './types';
 import { zeroCompProduct } from './zerocomp';
+import { zeroEqProduct } from './zeroeq';
 import { zeroLimitProduct } from './zerolimit';
 
 export const PRODUCTS: readonly ProductDefinition[] = [
@@ -15,6 +16,7 @@ export const PRODUCTS: readonly ProductDefinition[] = [
   tinyVuProduct,
   zeroLimitProduct,
   zeroCompProduct,
+  zeroEqProduct,
 ];
 
 const viewsByPluginType: ReadonlyMap<string, ComponentType> = new Map(

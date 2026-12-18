@@ -13,6 +13,7 @@ import {
   decodeBinaryMeterFrame,
   type ErrorCode,
   encodeLevelMeterFrame,
+  encodeSpectrumFrame,
   type HubToClientMessage,
   type InstanceSnapshot,
   isNewerSeq,
@@ -682,6 +683,10 @@ export const useRemoteStore = create<RemoteStoreState>((set, get) => ({
       if (out.levels) {
         demoSeq += 1;
         handleBinaryMessage(encodeLevelMeterFrame(demo.info.instanceShortId, demoSeq, out.levels));
+      }
+      if (out.spectrum) {
+        demoSeq += 1;
+        handleBinaryMessage(encodeSpectrumFrame(demo.info.instanceShortId, demoSeq, out.spectrum));
       }
       const patch = out.statePatch;
       if (patch) {

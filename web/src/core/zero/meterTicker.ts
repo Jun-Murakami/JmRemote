@@ -25,6 +25,14 @@ function start() {
   }
 }
 
+/**
+ * The latest FrameType 2 (Spectrum256) frame: Pre then Post bytes (0..255 = -100..0 dB, see
+ * spectrumByteToDb), or null before the first one. Read it from a subscribeMeterFrames listener.
+ */
+export function latestSpectrum(): Uint8Array | null {
+  return meterSink.latestSpectrum;
+}
+
 /** Calls `listener` on every animation frame until the returned function is called. */
 export function subscribeMeterFrames(listener: Listener): () => void {
   if (!visibilityHooked) {
