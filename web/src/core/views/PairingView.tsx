@@ -92,6 +92,7 @@ export function PairingView({ demoInstances }: PairingViewProps) {
                 Check that the JmRemote Hub window on your computer shows the same code, then click
                 Approve there.
               </Typography>
+              <AddToHomeScreenButton />
             </>
           )}
 
