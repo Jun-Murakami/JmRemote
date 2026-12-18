@@ -150,6 +150,7 @@ PoV（[07](07-pov-report.md)）を受けて本開発へ移行する。メンテ�
 | MixCompare | どの DAW がトラック名・色を送るかは未確認（JUCE のラッパーが受け取ることまではソースで確認） | 2-E の実機確認 |
 | MixCompare | 自動接続はハブの起動を `hub.json` の有無だけで判断する。ハブが異常終了して `hub.json` が残ると、ハブがなくても接続処理が動き続ける（Remote: Waiting のまま、2 秒ごとに再試行） | `hub.json` に PID を載せて生存確認するなら 2-E |
 | MixCompare | 自動接続（ハブがあれば Remote ON）は DAW 上で未確認。コンパイルのみ確認 | 2-E の実機確認 |
+| ~~MixCompare~~ | ~~「In へ戻る」を続けて押すと 2 回目以降が効かない（シークを `TRANSPORT_SEEK_NORM` の値の変化で行っており、APVTS と `ParameterAttachment` が同じ値を捨てるため）~~ | 解消：スマホは `mixcompare.seek` コマンド、本体の画面とシークバーは native 関数 `transport_seek`。どちらも `PluginProcessor::requestSeek` で毎回シークする（Web デモはモックの `WebBridgeManager` で同じ関数を処理） |
 | MixCompare | スマホの MixCompare 画面（プラグイン版の再現）に必要な送信（RMS・ソースごとの Momentary とホールド、再生位置、Sync to Host・メーター表示モード）は DAW 上で未確認。Demo Mode とコンパイルのみ確認 | 2-E の実機確認 |
 | MixCompare | VST3 をビルドすると `COPY_PLUGIN_AFTER_BUILD` でシステムの VST3 フォルダへ必ずコピーされる。DAW が読み込み中だと失敗し、インストール済みの版を開発ビルドで上書きしうる | 必要なら CMake オプション化 |
 

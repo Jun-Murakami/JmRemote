@@ -804,6 +804,7 @@ pub const ALLOWED_COMMANDS: &[&str] = &[
     "ui.identify",
     "mixcompare.selectTrack",
     "mixcompare.meteringReset",
+    "mixcompare.seek",
 ];
 
 pub fn is_allowed_command(cmd: &str) -> bool {
@@ -815,6 +816,15 @@ pub fn is_allowed_command(cmd: &str) -> bool {
 struct SelectTrackArgs {
     track_id: String,
 }
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SeekArgs {
+    position_sec: f64,
+}
+
+/// Longest `positionSec` the schema allows (a day).
+const MAX_SEEK_SEC: f64 = 86_400.0;
 
 #[derive(Deserialize)]
 struct MeteringResetArgs {
@@ -843,6 +853,13 @@ impl CommandInvokePayload {
                     a.reset_type.as_deref(),
                     None | Some("momentary") | Some("peak")
                 ))
+            }
+            "mixcompare.seek" => {
+                let a: SeekArgs =
+                    serde_json::from_value(self.args.clone()).map_err(|_| DecodeError::Invalid)?;
+                require(
+                    a.position_sec.is_finite() && (0.0..=MAX_SEEK_SEC).contains(&a.position_sec),
+                )
             }
             _ => Err(DecodeError::CommandForbidden),
         }

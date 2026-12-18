@@ -218,7 +218,8 @@ export const mixCompareDemo: DemoInstance = {
     const dt = sim.lastTickSec < 0 ? 0 : Math.min(0.2, tSec - sim.lastTickSec);
     sim.lastTickSec = tSec;
 
-    // A seek from the phone moves the simulated playhead.
+    // A change of the seek parameter (as from the plugin window) moves the simulated playhead too;
+    // the phone itself seeks with the mixcompare.seek command (see invokeCommand).
     const seekNorm = value('TRANSPORT_SEEK_NORM', sim.lastSeekNorm);
     if (seekNorm !== sim.lastSeekNorm) {
       sim.lastSeekNorm = seekNorm;
@@ -250,6 +251,11 @@ export const mixCompareDemo: DemoInstance = {
       sim.positionSec = 0;
       sim.lastSentPosition = 0;
       return { activeTrackId: track.id, durationSec: track.durationSec, positionSec: 0 };
+    }
+    if (request.command === 'mixcompare.seek') {
+      sim.positionSec = Math.min(sim.durationSec, Math.max(0, request.args.positionSec));
+      sim.lastSentPosition = sim.positionSec;
+      return { positionSec: sim.positionSec };
     }
     if (request.command === 'mixcompare.meteringReset') {
       sim.hostHold = -70;

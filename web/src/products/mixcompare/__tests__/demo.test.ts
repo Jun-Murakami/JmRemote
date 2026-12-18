@@ -68,4 +68,15 @@ describe('MixCompare demo', () => {
     ).toEqual({ activeTrackId: 'trk_02', durationSec: 188.5, positionSec: 0 });
     expect(mixCompareDemo.invokeCommand?.({ command: 'ui.identify', args: {} }, state)).toBeNull();
   });
+
+  it('seeks on every mixcompare.seek, also to the same position twice', () => {
+    const state = createDemoSnapshot().state;
+    const seek = () =>
+      mixCompareDemo.invokeCommand?.(
+        { command: 'mixcompare.seek', args: { positionSec: 32.5 } },
+        state,
+      );
+    expect(seek()).toEqual({ positionSec: 32.5 });
+    expect(seek()).toEqual({ positionSec: 32.5 });
+  });
 });

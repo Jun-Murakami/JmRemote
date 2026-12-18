@@ -144,6 +144,14 @@ std::map<std::string, HubExpectation> hubToPluginExpectations() {
         CHECK_EQ(m->command, std::string("mixcompare.meteringReset"));
         CHECK_EQ(m->argsJson, std::string(R"({"type":"peak"})"));
     };
+    e["command.invoke.seek.json"] = [](const HubToPluginMessage& msg) {
+        const auto* m = as<CommandInvokeMessage>(msg);
+        REQUIRE(m != nullptr);
+        CHECK_EQ(m->id, std::string("cmd-11"));
+        CHECK_EQ(m->instanceId, kInstanceId);
+        CHECK_EQ(m->command, std::string("mixcompare.seek"));
+        CHECK_EQ(m->argsJson, std::string(R"({"positionSec":32.5})"));
+    };
     e["command.invoke.select-track-tricky.json"] = [](const HubToPluginMessage& msg) {
         const auto* m = as<CommandInvokeMessage>(msg);
         REQUIRE(m != nullptr);
@@ -221,6 +229,7 @@ std::map<std::string, std::vector<std::string>> hubToPluginCallbackExpectations(
     std::map<std::string, std::vector<std::string>> e;
     e["command.invoke.identify.json"] = { "command:cmd-1:ui.identify:{}" };
     e["command.invoke.metering-reset.json"] = { R"(command:cmd-5:mixcompare.meteringReset:{"type":"peak"})" };
+    e["command.invoke.seek.json"] = { R"(command:cmd-11:mixcompare.seek:{"positionSec":32.5})" };
     e["command.invoke.select-track-tricky.json"] = {
         "command:cmd-2:mixcompare.selectTrack:{\"trackId\":\"trk-\\\"type\\\":\\\"param.set\\\",\\\"id\\\":\\\"x\\\"-\\\\-"
         "\xE6\x97\xA5\xE6\x9C\xAC-\xF0\x9F\x8E\xA7\"}"

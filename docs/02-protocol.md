@@ -313,7 +313,7 @@
 ```
 
 - 共通コマンド: `ui.identify`（PC 側プラグイン UI の枠を点滅させてインスタンスを視覚識別）。
-- 製品固有コマンド（例）: `mixcompare.selectTrack` (`{ trackId }`), `mixcompare.meteringReset`, `synth.noteOn` / `synth.noteOff`（切断・タイムアウト時の自動 Note-Off 必須）。
+- 製品固有コマンド（例）: `mixcompare.selectTrack` (`{ trackId }`), `mixcompare.meteringReset`, `mixcompare.seek` (`{ positionSec }`。同じ位置でも毎回シークする。値が変わったときしか通知されないパラメータでは、ボタンを続けて押したときに 2 回目以降が効かないため), `synth.noteOn` / `synth.noteOff`（切断・タイムアウト時の自動 Note-Off 必須）。
 - 応答: `command.result`（`{ "id": "cmd-1", "ok": true, "data": {} }` または `{ "ok": false, "error": "COMMAND_FORBIDDEN" }`）。
 
 ---

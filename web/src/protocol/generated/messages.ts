@@ -84,7 +84,10 @@ export type InstanceShortId = number;
  */
 export type HubId = string;
 export type CommandInvokePayload =
-  IdentifyCommand | MixCompareSelectTrackCommand | MixCompareMeteringResetCommand;
+  | IdentifyCommand
+  | MixCompareSelectTrackCommand
+  | MixCompareMeteringResetCommand
+  | MixCompareSeekCommand;
 /**
  * /client 上でスマホが送るメッセージ。
  */
@@ -410,6 +413,20 @@ export interface MixCompareMeteringResetArgs {
    * 省略時は両方をリセット。
    */
   type?: 'momentary' | 'peak';
+}
+/**
+ * MixCompare: 再生位置を秒で指定してシークする。同じ位置でも毎回シークする（シーク用パラメータは値が変わったときしか動かないため、ボタン操作はこちらを使う）。Sync to Host 中はプラグインが無視する。
+ */
+export interface MixCompareSeekCommand {
+  instanceId: InstanceId;
+  command: 'mixcompare.seek';
+  args: MixCompareSeekArgs;
+}
+export interface MixCompareSeekArgs {
+  /**
+   * 秒。曲の長さを超える値はプラグインが曲の長さに丸める。
+   */
+  positionSec: number;
 }
 /**
  * sys.ping への応答。id は ping と同じ。

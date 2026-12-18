@@ -438,6 +438,42 @@
         }
       }
     },
+    "MixCompareSeekCommand": {
+      "title": "MixCompareSeekCommand",
+      "description": "MixCompare: 再生位置を秒で指定してシークする。同じ位置でも毎回シークする（シーク用パラメータは値が変わったときしか動かないため、ボタン操作はこちらを使う）。Sync to Host 中はプラグインが無視する。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "instanceId",
+        "command",
+        "args"
+      ],
+      "properties": {
+        "instanceId": {
+          "$ref": "#/definitions/InstanceId"
+        },
+        "command": {
+          "type": "string",
+          "const": "mixcompare.seek"
+        },
+        "args": {
+          "title": "MixCompareSeekArgs",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "positionSec"
+          ],
+          "properties": {
+            "positionSec": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 86400,
+              "description": "秒。曲の長さを超える値はプラグインが曲の長さに丸める。"
+            }
+          }
+        }
+      }
+    },
     "CommandInvokePayload": {
       "title": "CommandInvokePayload",
       "oneOf": [
@@ -449,6 +485,9 @@
         },
         {
           "$ref": "#/definitions/MixCompareMeteringResetCommand"
+        },
+        {
+          "$ref": "#/definitions/MixCompareSeekCommand"
         }
       ]
     },

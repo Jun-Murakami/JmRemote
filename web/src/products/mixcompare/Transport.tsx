@@ -97,6 +97,15 @@ export function Transport({ playlist, activeTrackId, durationSec }: TransportPro
       invokeCommand({ command: 'mixcompare.selectTrack', args: { trackId: target.id } });
     }
   };
+  // Seeks go out as a command, not as the TRANSPORT_SEEK_NORM parameter: the plugin only reacts to
+  // that parameter when its value changes, so pressing "jump to In" twice (same value) did nothing
+  // the second time. The command seeks every time.
+  const seekTo = (norm: number) => {
+    if (duration <= 0) return;
+    const target = clamp01(norm);
+    pendingRef.current = { pos: target, until: performance.now() + SEEK_PENDING_MS };
+    invokeCommand({ command: 'mixcompare.seek', args: { positionSec: target * duration } });
+  };
   const markIn = () => {
     loopStart.commit(actualPos);
     loopEnd.commit(endNorm > actualPos ? endNorm : 1);
@@ -157,8 +166,7 @@ export function Transport({ playlist, activeTrackId, durationSec }: TransportPro
           dragPosRef.current = null;
           setDragPos(null);
           if (target === null) return;
-          pendingRef.current = { pos: target, until: performance.now() + SEEK_PENDING_MS };
-          seek.commit(target);
+          seekTo(target);
         }}
         overlay={
           isLoop && !noTrack ? (
@@ -254,7 +262,7 @@ export function Transport({ playlist, activeTrackId, durationSec }: TransportPro
             size="small"
             disabled={!isLoop || locked || noTrack}
             color={isLoop ? 'primary' : 'default'}
-            onClick={() => seek.commit(startNorm)}
+            onClick={() => seekTo(startNorm)}
             sx={{ p: 0.5 }}
           >
             <SkipPreviousIcon fontSize="small" />
