@@ -124,9 +124,13 @@ JmRemote/cpp/
 - **プラグインの画面**: タイトル行のクレジットの左に Remote ボタン（MixCompare / TinyVU と同じ。ハブが動いていなければ入手を案内）。スマホの Identify でウィンドウの枠が点滅する。
 - **ビルド**: `ZEROLIMIT_ENABLE_REMOTE`（既定 OFF）。
 
-### ZeroEQ / ZeroComp（Phase 3）
+### ZeroComp（JUCE。4 製品目）
+- ZeroLimit と同じ作り（同じ作者の同じ系統のコードなので、変更もほぼ同じ）。製品結線層 `plugin/src/remote/ZeroCompRemote`、共有メータースナップショット、波形の 2 本目の読み口、Remote ボタンと入手案内、Identify でエディタを開く依頼。
+- 公開パラメータは `THRESHOLD` / `RATIO` / `KNEE_DB` / `ATTACK_MS` / `RELEASE_MS` / `OUTPUT_GAIN` / `AUTO_MAKEUP` / `SIDECHAIN` / `SC_HPF_HZ` / `SC_HPF_SLOPE` / `SC_LPF_HZ` / `SC_LPF_SLOPE` / `MODE` / `METERING_MODE` / `DISPLAY_MODE`。メーターは ZeroLimit と同じ 36 項目・同じ名前（スマホの `ZeroIoMeterBlock` をそのまま使える）。状態と固有コマンドはない。
+- ビルド: `ZEROCOMP_ENABLE_REMOTE`（既定 OFF）。作業用ツリー `ZeroComp-remote`（ブランチ `jmremote`、`main` から分岐）。
+
+### ZeroEQ（Phase 3）
 - **ZeroEQ**: 8 バンド APVTS + `AudioProcessor` 側単一タイマーで生成した Pre/Post 256-bin FFT（Binary FrameType `2`）および Momentary LKFS（FrameType `1`）。
-- **ZeroComp**: 主要 APVTS + I/O・GR メーター（Binary FrameType `1`）。ZeroLimit と同じ部品（`ZeroGainReductionBar` など）で組める。
 
 ---
 

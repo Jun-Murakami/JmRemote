@@ -52,7 +52,11 @@
      - 中央は表示モード（`DISPLAY_MODE`）で切り替え。Metering: IN（L/R）・GR・OUT（L/R）のメーター（-30..0 dB。Momentary は -60..0 LKFS の 1 本）とホールド値（タップでリセット）、下に Peak / RMS / Momentary のボタン。Waveform: 波形（`core/zero/ZeroWaveformView`。右端が今、約 7 秒分。Threshold 超えは灰色、ゲインリダクションは点線から下へ赤）と、細い GR・OUT。Waveform に入るときはプラグインと同じくメーターを Peak に戻す。
      - 下の枠: Metering / Waveform、Multi-band のスイッチと Bands（3 / 4 / 5）、Release（Auto のスイッチ、値をタップして入力、0.01〜1000 ms の対数スライダー。Multi-band のときは無効）。
      - メーターとフェーダーは画面の高さに合わせて伸びる（下の枠を除いた残り。最小 120px）。375×667 でもスクロールしない。
-   - **ZeroEQ / ZeroComp ビュー（Phase 3）**
+   - **ZeroComp ビュー**: 横向き（幅 600px 以上）はプラグイン版のウィンドウ（ZeroComp の `webui/src/App.tsx`）のまま。THRESHOLD・RATIO（1:1 が上の逆向き）・カーブとメーター（Waveform では波形と細い GR / OUT）・OUTPUT、下に 2 列（左: SC HPF・Knee・Mode、右: SC LPF・Attack・Release）。メーターの行は画面の高さに収まるように縮め、下の操作は縦にスクロールする。
+     - 縦向きは組み直す: 1 段目に THRESHOLD・RATIO・カーブ（または波形）と Makeup、2 段目にメーター（IN / GR / OUT と Peak / RMS / Momentary）と OUTPUT、その下に横スライダーをすべて 1 列に積む（サイドチェーン ON なら SC HPF / SC LPF、Knee、Mode、Attack、Release）。
+     - 上に Side-Chain（Off / On）と Metering / Waveform。カーブはプラグインと同じ静的カーブ（ソフトニー、Auto Makeup のぶん上にシフト）、点は今の入力レベル（メーター表示モードに合わせて Peak / RMS の大きい方、Momentary）。波形は ZeroComp の目盛り（-60..0 dB、-24 dB が中央）。
+     - SC HPF / LPF は端で OFF（値の欄も OFF、slope の選択は無効）、互いを越えない（HPF ≤ LPF。片方が OFF なら制約なし）。slope はスマホの標準の選択（`<select>`）で選ぶ。
+   - **ZeroEQ ビュー（Phase 3）**
    - **Synth-80 / Synth81Z Performance View（Phase 3）**
 
 ---
@@ -99,7 +103,7 @@
 
 - **製品の追加**: `src/products/<pluginType>/` にビュー（任意で Demo 用の `DemoInstance`）を作り、`registry.ts` の `PRODUCTS` に加える。製品側は WebSocket と store に直接触れない（Biome の `noRestrictedGlobals` / `noRestrictedImports` で禁止）。
 - **汎用ビュー**: `instance.snapshot` のパラメータ記述から、宣言順に操作子を並べる。`float` → フェーダー（`displayText` を表示）、`bool` → トグル（0.5 以上で ON）、ラベルが 2 個以上の `enum` → ラベルごとのボタン（正規化値 = index / (個数 − 1)）、ラベルのない `enum` と未知の `kind` → フェーダー。操作は製品ビューと同じ core の begin / set / end を通る。
-- **Zero シリーズの操作子（`core/zero/`）**: ZeroLimit で `ZeroGainReductionBar`（上から伸びる GR メーター、0〜30 dB）と `ZeroWaveformView`（波形、slice のリング `waveformRing.ts`）を追加した。波形のように毎フレームのデータを漏らさず使う部品は `subscribeLevelFrames`（届いたフレームごと）で受け、描画は共通の rAF ループ（`subscribeMeterFrames`）で変化があったときだけ行う。 ZeroEQ / ZeroComp / ZeroLimit / MixCompare の WebUI は同じ部品の系統（縦フェーダーの見た目、横スライダー、キャンバスのメーター）なので、製品ビューはここから組む。範囲・カーブ・目盛りは引数で渡す（MixCompare のメーターは -60..0dB で -24dB を中央、ZeroComp / Limit は -30..0dB で -15dB）。色は `zeroControlColors`（`design/tokens.ts`）。スマホ向けに操作だけ変えている:
+- **Zero シリーズの操作子（`core/zero/`）**: ZeroLimit で `ZeroGainReductionBar`（上から伸びる GR メーター、0〜30 dB）と `ZeroWaveformView`（波形、slice のリング `waveformRing.ts`。目盛りと範囲は引数）を追加し、ZeroComp で IN / GR / OUT のメーター一式を `ZeroIoMeterBlock` / `ZeroThinGrOut`（`ZeroIoMeters.tsx`）として共通化した（ZeroLimit と ZeroComp は同じ名前のメーター項目を送る）。波形のように毎フレームのデータを漏らさず使う部品は `subscribeLevelFrames`（届いたフレームごと）で受け、描画は共通の rAF ループ（`subscribeMeterFrames`）で変化があったときだけ行う。 ZeroEQ / ZeroComp / ZeroLimit / MixCompare の WebUI は同じ部品の系統（縦フェーダーの見た目、横スライダー、キャンバスのメーター）なので、製品ビューはここから組む。範囲・カーブ・目盛りは引数で渡す（MixCompare のメーターは -60..0dB で -24dB を中央、ZeroComp / Limit は -30..0dB で -15dB）。色は `zeroControlColors`（`design/tokens.ts`）。スマホ向けに操作だけ変えている:
   - 縦フェーダーは**相対ドラッグ**（触れただけでは値が飛ばない）、**ダブルタップで既定値**（プラグインの Ctrl+クリックの代わり）、値の欄をタップして入力。指が動くまで DAW のジェスチャーを始めないので、触れただけで空のオートメーションが残らない。
   - 横スライダーはタップした位置へ移る。つまみは常に表示（スマホにはホバーがない）。
   - メーターは 1 本の rAF ループ（`meterTicker`）で全部描き、ページが隠れている間は止める。数値表示は 100ms 以下に間引いて再描画する。

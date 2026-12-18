@@ -16,7 +16,7 @@ PoV（[07](07-pov-report.md)）を受けて本開発へ移行する。メンテ�
 | 0 | PoV の保全 | JmRemote / MixCompare | 完了 |
 | 1 | 土台：プロトコル単一ソース・ハブの Tauri 化・ハブ統合テスト・CI | JmRemote | 1-A・1-B（署名パイプライン除く）・1-C 完了、1-D 定義のみ |
 | 2 | MixCompare の製品化（JUCE） | MixCompare / JmRemote | 2-A〜2-D 実装済み、2-E（実機確認・配布）中。トラック名・色の表示を追加（2-C 追補） |
-| 3 | Zero シリーズ統合（ZeroEQ / ZeroComp / ZeroLimit、JUCE） | 各製品 / JmRemote | ZeroLimit 実装済み（実機確認待ち） |
+| 3 | Zero シリーズ統合（ZeroEQ / ZeroComp / ZeroLimit、JUCE） | 各製品 / JmRemote | ZeroLimit・ZeroComp 実装済み（実機確認待ち） |
 | 4 | Synth-80 / Synth81Z 統合（iPlug2） | 各製品 / JmRemote | 未着手 |
 | 5（任意） | Capacitor アプリ化（mDNS・証明書ピニング `wss://`） | JmRemote | 未定 |
 
@@ -117,7 +117,8 @@ PoV（[07](07-pov-report.md)）を受けて本開発へ移行する。メンテ�
 
 ## Phase 3：Zero シリーズ統合（JUCE）
 
-- ZeroEQ（8 バンド EQ・Pre/Post スペクトラム = バイナリ FrameType 2）、ZeroComp（主要パラメータ・GR メーター）。
+- ZeroEQ（8 バンド EQ・Pre/Post スペクトラム = バイナリ FrameType 2）。
+- **ZeroComp — 実装済み（実機確認待ち）**: 作業用ツリー `ZeroComp-remote`（ブランチ `jmremote`）。プラグイン側は ZeroLimit と同じ。スマホは縦向きだけレイアウトを組み直した（[05](05-frontend-pov.md) §2）。
 - **ZeroLimit — 実装済み（実機確認待ち）**: 作業用ツリー `ZeroLimit-remote`（ブランチ `jmremote`、`main` から分岐）。プラグイン側は共有メータースナップショットと波形の 2 本目の読み口を足し、結線は `JuceRemoteSession`（[04](04-plugin-integration.md) §3）。スマホに ZeroLimit ビューと共通部品 `ZeroGainReductionBar` / `ZeroWaveformView`（[05](05-frontend-pov.md) §2）。プロトコルの変更はない（波形 slice は FrameType 1 の `levelFields` で送る。[02](02-protocol.md) §5）。
 - 複数インスタンスの見分け（ニックネーム・`ui.identify`）を実運用で確認する。
 - **2 製品目に広げた時点で、JUCE アダプタと Web コアの API を見直す**（MixCompare 固有の前提が共通部分に紛れ込んでいないか）。
@@ -164,6 +165,7 @@ PoV（[07](07-pov-report.md)）を受けて本開発へ移行する。メンテ�
 | MixCompare | VST3 をビルドすると `COPY_PLUGIN_AFTER_BUILD` でシステムの VST3 フォルダへ必ずコピーされる。DAW が読み込み中だと失敗し、インストール済みの版を開発ビルドで上書きしうる | 必要なら CMake オプション化 |
 | ~~MixCompare~~ | ~~結線層が `JuceRemoteSession` を使わず、同じ処理を Processor に個別に持っている~~ | 解消：`RemoteBinding` は `JuceRemoteSession` に `Product` を渡すだけになった（セッションに `onMeterSubscription` と `pollStatePatch` を追加）。DAW 上では未確認 |
 | MixCompare / TinyVU / ZeroLimit | Identify でエディタを開く依頼（VST3 `requestOpenEditor`・CLAP `request_show`）に、どの DAW が応えるかは未確認。CLAP のホストのポインタは clap-juce-extensions の非公開メンバーから読んでいる（更新で名前が変わればコンパイルエラーになる） | 実機確認 |
+| ZeroComp | DAW・実機では未確認（メーター、カーブの点、波形、サイドチェーンのフィルター、Remote ボタン、Identify、プラグイン本体のメーターの見た目）。リモートあり（Standalone のリンクまで）・なしのコンパイルと Demo Mode のみ確認 | 実機確認 |
 | ZeroLimit | DAW・実機では未確認（メーター、波形、Link、Release、Remote ボタン、Identify）。共有メータースナップショットへの切り替えで、プラグイン本体のメーターの見た目が変わっていないかも未確認。リモートあり・なしのコンパイルと Demo Mode のみ確認 | 実機確認 |
 | ZeroLimit | 波形 slice は 1 フレーム最大 12 個。メーターフレームが落ちるとその分の波形が欠ける（表示は今に追いつく） | 必要なら FrameType 3 |
 | TinyVU | DAW・実機では未確認（自動接続、メーター、モノラル / ステレオの切り替え、Remote ボタン、Identify）。リモートあり・なしのコンパイルと Demo Mode のみ確認 | 実機確認 |
