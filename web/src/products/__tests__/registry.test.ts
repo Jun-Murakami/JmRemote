@@ -10,6 +10,7 @@ import {
 } from '../../protocol/types';
 import { MixCompareView } from '../mixcompare/MixCompareView';
 import { demoInstances, PRODUCTS, resolveProductView } from '../registry';
+import { TestToneView } from '../testtone/TestToneView';
 import { TinyVuView } from '../tinyvu/TinyVuView';
 import { ZeroCompView } from '../zerocomp/ZeroCompView';
 import { ZeroEqView } from '../zeroeq/ZeroEqView';
@@ -22,6 +23,7 @@ describe('resolveProductView', () => {
     expect(resolveProductView('zerolimit')).toBe(ZeroLimitView);
     expect(resolveProductView('zerocomp')).toBe(ZeroCompView);
     expect(resolveProductView('zeroeq')).toBe(ZeroEqView);
+    expect(resolveProductView('testtone')).toBe(TestToneView);
   });
 
   it('falls back to the generic view for anything else', () => {

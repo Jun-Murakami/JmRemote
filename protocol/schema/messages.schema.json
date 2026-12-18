@@ -383,6 +383,22 @@
         }
       }
     },
+    "TestToneState": {
+      "title": "TestToneState",
+      "description": "TestTone の構造化状態（instance.snapshot の state / state.update の patch）。numChannels はメインバスのチャンネル数（1 = モノラルで R の切り替えは意味を持たない、2 = ステレオ）で、変化したときに送る。メーターは送らない（meterLayout は空）。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "numChannels"
+      ],
+      "properties": {
+        "numChannels": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2
+        }
+      }
+    },
     "MixCompareSelectTrackCommand": {
       "title": "MixCompareSelectTrackCommand",
       "description": "MixCompare: プレイリストのトラックを選択する。",

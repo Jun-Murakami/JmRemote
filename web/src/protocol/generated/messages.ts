@@ -742,3 +742,9 @@ export interface MixCompareState {
 export interface TinyVuState {
   numChannels: number;
 }
+/**
+ * TestTone の構造化状態（instance.snapshot の state / state.update の patch）。numChannels はメインバスのチャンネル数（1 = モノラルで R の切り替えは意味を持たない、2 = ステレオ）で、変化したときに送る。メーターは送らない（meterLayout は空）。
+ */
+export interface TestToneState {
+  numChannels: number;
+}

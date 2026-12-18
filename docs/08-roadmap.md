@@ -115,6 +115,12 @@ PoV（[07](07-pov-report.md)）を受けて本開発へ移行する。メンテ�
 - TinyVU 側は作業用ツリー `TinyVU-remote`（ブランチ `jmremote`、`master` から分岐）。ビルドは `TINYVU_ENABLE_REMOTE`（既定 OFF）。
 - そのあと MixCompare の結線層も `JuceRemoteSession` に移した。そのためにセッションへ `onMeterSubscription`（共有メータースナップショットの参照カウント用）と `pollStatePatch`（再生位置などの部分更新）を足した。Processor から自動接続・保存・トラック名の処理（約 170 行）が消え、`RemoteBinding` は MixCompare 固有の宣言とハンドラだけになった。保存形式（子ノード `Remote`）は変えていない。
 
+## Phase 3.5：TestTone（JUCE）— 実装済み（実機確認待ち）
+
+- 作業用ツリー `TestTone-remote`（ブランチ `jmremote`、`main` から分岐）。結線は TinyVU と同じ（`JuceRemoteSession`、Remote ボタンと入手案内、Identify でエディタを開く依頼。[04](04-plugin-integration.md) §3）。
+- プロトコルに `TestToneState`（`numChannels`）。メーターは送らない（JUCE アダプタは、メーターのない製品では `capabilities` から `meters` を外すようにした）。
+- スマホに TestTone ビュー（[05](05-frontend-pov.md) §2）。Demo Mode に TestTone を追加。
+
 ## Phase 3：Zero シリーズ統合（JUCE）
 
 - **ZeroEQ — 実装済み（実機確認待ち）**: 作業用ツリー `ZeroEQ-remote`（ブランチ `jmremote`）。プラグイン側は ZeroComp と同じ作りに、共有スペクトラムスナップショットと Pre / Post スペクトラムの送信（FrameType 2）を足した（[04](04-plugin-integration.md) §3）。JmRemote 側は C++ クライアントの `sendSpectrum`、セッションの `readSpectrum`、コマンド `zeroeq.resetAll`、スマホの ZeroEQ ビューと共通部品 `ZeroKnob`（[05](05-frontend-pov.md) §2）。
@@ -168,6 +174,7 @@ PoV（[07](07-pov-report.md)）を受けて本開発へ移行する。メンテ�
 | ZeroComp | DAW・実機では未確認（メーター、カーブの点、波形、サイドチェーンのフィルター、Remote ボタン、Identify、プラグイン本体のメーターの見た目）。リモートあり（Standalone のリンクまで）・なしのコンパイルと Demo Mode のみ確認 | 実機確認 |
 | ZeroEQ | DAW・実機では未確認（スペクトラム、ノードとノブの操作、Reset All、Remote ボタン、Identify、共有スナップショットに変えたあとのプラグイン本体のメーターとスペクトラムの見た目）。リモートあり（Standalone のリンクまで）・なしのコンパイルと Demo Mode のみ確認。ノブの上下ドラッグと列の横スクロールの両立（`touch-action: pan-x`）は実機のタッチでしか確かめられない | 実機確認 |
 | ZeroEQ | スマホ横向きではグラフが 100px 前後まで小さくなる（バンドの列を優先） | 実機で見て判断 |
+| TestTone | DAW・実機では未確認（パラメータの操作、モノラル / ステレオの切り替え、Remote ボタン、Identify）。リモートあり（Standalone のリンクまで）・なしのコンパイルと Demo Mode のみ確認。モノラル表示（M だけ）は状態の読み取りのテストのみ | 実機確認 |
 | ZeroLimit | DAW・実機では未確認（メーター、波形、Link、Release、Remote ボタン、Identify）。共有メータースナップショットへの切り替えで、プラグイン本体のメーターの見た目が変わっていないかも未確認。リモートあり・なしのコンパイルと Demo Mode のみ確認 | 実機確認 |
 | ZeroLimit | 波形 slice は 1 フレーム最大 12 個。メーターフレームが落ちるとその分の波形が欠ける（表示は今に追いつく） | 必要なら FrameType 3 |
 | TinyVU | DAW・実機では未確認（自動接続、メーター、モノラル / ステレオの切り替え、Remote ボタン、Identify）。リモートあり・なしのコンパイルと Demo Mode のみ確認 | 実機確認 |

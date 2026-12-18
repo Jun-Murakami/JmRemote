@@ -105,7 +105,11 @@ function productStates(): { name: string; field: string; state: unknown; definit
               ? 'patch'
               : null;
       // Fixtures of another product say so in their file name (state.update carries no pluginType).
-      const definition = file.name.includes('tinyvu') ? 'TinyVuState' : 'MixCompareState';
+      const definition = file.name.includes('tinyvu')
+        ? 'TinyVuState'
+        : file.name.includes('testtone')
+          ? 'TestToneState'
+          : 'MixCompareState';
       if (field && msg.payload)
         out.push({ name: file.name, field, state: msg.payload[field], definition });
     }
@@ -124,7 +128,7 @@ describe('product state carried by fixtures', () => {
 
   it('covers every product state definition', () => {
     expect(new Set(states.map((s) => s.definition))).toEqual(
-      new Set(['MixCompareState', 'TinyVuState']),
+      new Set(['MixCompareState', 'TinyVuState', 'TestToneState']),
     );
   });
 

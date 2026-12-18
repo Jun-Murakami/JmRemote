@@ -1,0 +1,90 @@
+{
+  "v": 1,
+  "type": "plugin.register",
+  "payload": {
+    "minV": 1,
+    "maxV": 1,
+    "localSecret": "3f9a1c0e7b2d4f6a8c1e3b5d7f9a2c4e6b8d0f1a3c5e7b9d2f4a6c8e0b1d3f5a",
+    "instanceId": "5d1c7e2a-9b4f-4a6e-8c3d-1f2e3a4b5c6d",
+    "pluginType": "testtone",
+    "pluginName": "TestTone",
+    "pluginVersion": "1.0.5",
+    "schemaHash": "testtone-1.0.5",
+    "format": "VST3",
+    "trackName": "Test Tone",
+    "trackColor": "#e5484d",
+    "nickname": "",
+    "capabilities": [
+      "params",
+      "commands",
+      "identify"
+    ],
+    "meterLayout": {
+      "levelFields": [],
+      "spectrumBins": 0
+    },
+    "params": [
+      {
+        "id": "TONE_TYPE",
+        "name": "Tone Type",
+        "kind": "enum",
+        "defaultNorm": 0.0,
+        "value": 0.0,
+        "labels": [
+          "Sine",
+          "Pink Noise"
+        ],
+        "displayText": "Sine"
+      },
+      {
+        "id": "FREQUENCY",
+        "name": "Frequency",
+        "kind": "float",
+        "minReal": 20.0,
+        "maxReal": 20000.0,
+        "defaultNorm": 0.5663,
+        "value": 0.5663,
+        "unit": "Hz",
+        "displayText": "1000.0"
+      },
+      {
+        "id": "DBFS",
+        "name": "Level",
+        "kind": "float",
+        "minReal": -90.0,
+        "maxReal": 0.0,
+        "defaultNorm": 0.8,
+        "value": 0.8,
+        "unit": "dB",
+        "displayText": "-18.0"
+      },
+      {
+        "id": "ON",
+        "name": "On",
+        "kind": "bool",
+        "defaultNorm": 0.0,
+        "value": 0.0,
+        "displayText": "Off"
+      },
+      {
+        "id": "CH_L",
+        "name": "Channel L",
+        "kind": "bool",
+        "defaultNorm": 1.0,
+        "value": 1.0,
+        "displayText": "On"
+      },
+      {
+        "id": "CH_R",
+        "name": "Channel R",
+        "kind": "bool",
+        "defaultNorm": 1.0,
+        "value": 1.0,
+        "displayText": "On"
+      }
+    ],
+    "initialState": {
+      "numChannels": 2
+    }
+  }
+}

@@ -367,6 +367,64 @@ jmremote::PluginRegistration tinyVuRegistration() {
     return reg;
 }
 
+const std::string kTestToneInstanceId = "5d1c7e2a-9b4f-4a6e-8c3d-1f2e3a4b5c6d";
+
+/// What TestTone's product binding (plugin/src/remote/TestToneRemote.cpp) registers: no meters.
+jmremote::PluginRegistration testToneRegistration() {
+    jmremote::PluginRegistration reg;
+    reg.instanceId = kTestToneInstanceId;
+    reg.pluginType = "testtone";
+    reg.pluginName = "TestTone";
+    reg.pluginVersion = "1.0.5";
+    reg.schemaHash = "testtone-1.0.5";
+    reg.format = "VST3";
+    reg.trackName = "Test Tone";
+    reg.trackColor = "#E5484D";
+    reg.capabilities = { "params", "commands", "identify" };
+
+    auto real = [](const char* id, const char* name, double minReal, double maxReal, double norm,
+                   const char* unit, const char* text) {
+        jmremote::ParamDescriptor d;
+        d.id = id;
+        d.name = name;
+        d.kind = "float";
+        d.minReal = minReal;
+        d.maxReal = maxReal;
+        d.hasRealRange = true;
+        d.defaultNorm = norm;
+        d.value = norm;
+        d.unit = unit;
+        d.displayText = text;
+        return d;
+    };
+    auto toggle = [](const char* id, const char* name, bool on) {
+        jmremote::ParamDescriptor d;
+        d.id = id;
+        d.name = name;
+        d.kind = "bool";
+        d.defaultNorm = on ? 1.0 : 0.0;
+        d.value = d.defaultNorm;
+        d.displayText = on ? "On" : "Off";
+        return d;
+    };
+
+    jmremote::ParamDescriptor toneType;
+    toneType.id = "TONE_TYPE";
+    toneType.name = "Tone Type";
+    toneType.kind = "enum";
+    toneType.labels = { "Sine", "Pink Noise" };
+    toneType.displayText = "Sine";
+    reg.params.push_back(toneType);
+    reg.params.push_back(real("FREQUENCY", "Frequency", 20.0, 20000.0, 0.5663, "Hz", "1000.0"));
+    reg.params.push_back(real("DBFS", "Level", -90.0, 0.0, 0.8, "dB", "-18.0"));
+    reg.params.push_back(toggle("ON", "On", false));
+    reg.params.push_back(toggle("CH_L", "Channel L", true));
+    reg.params.push_back(toggle("CH_R", "Channel R", true));
+
+    reg.initialStateJson = R"({"numChannels":2})";
+    return reg;
+}
+
 } // namespace
 
 namespace {
@@ -432,6 +490,16 @@ std::set<std::string> checkAllPluginToHubEncoders() {
         const auto encoded = encodeStateUpdate(kTinyVuInstanceId, R"({"numChannels":1})");
         CHECK(encoded.has_value());
         if (encoded) expectSameJson(fixture("state.update.tinyvu.json"), *encoded);
+    }
+    {
+        const auto encoded = encodePluginRegister(testToneRegistration(), kLocalSecret);
+        CHECK(encoded.has_value());
+        if (encoded) expectSameJson(fixture("plugin.register.testtone.json"), *encoded);
+    }
+    {
+        const auto encoded = encodeStateUpdate(kTestToneInstanceId, R"({"numChannels":1})");
+        CHECK(encoded.has_value());
+        if (encoded) expectSameJson(fixture("state.update.testtone.json"), *encoded);
     }
     {
         const auto encoded = encodeCommandResult("cmd-3", true, R"({"selected":true})", "");

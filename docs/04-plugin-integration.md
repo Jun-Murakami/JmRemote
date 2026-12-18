@@ -138,6 +138,13 @@ JmRemote/cpp/
 - **固有コマンド**: `zeroeq.resetAll`（メッセージスレッドで、既定値と違うパラメータだけをジェスチャー付きで戻す）。状態（`state`）はない。
 - ビルド: `ZEROEQ_ENABLE_REMOTE`（既定 OFF）。作業用ツリー `ZeroEQ-remote`（ブランチ `jmremote`）。
 
+### TestTone（JUCE。6 製品目）
+- 作り方は TinyVU と同じ（製品結線層 `plugin/src/remote/TestToneRemote`、Remote ボタンと入手案内、Identify でエディタを開く依頼）。
+- 公開パラメータは `TONE_TYPE` / `FREQUENCY` / `DBFS` / `ON` / `CH_L` / `CH_R`（全部）。メーターはない（`levelFields` は空、`readMeters` も持たない。JUCE アダプタは登録の `capabilities` から `meters` を外す）。固有コマンドもない。
+- 状態は `{ "numChannels": 1 | 2 }`（`TestToneState`）。Editor の `channelLayoutChanged` と同じ `getMainBusNumOutputChannels()` を `buildStateJson` で作り、`pollState` でメッセージスレッドから 10Hz で見て、変わったときだけ送る。
+- Editor のタイマーは 30Hz なので、Remote の状態の確認は約 4Hz（8 回に 1 回）にした。Remote ボタンは 450px 幅の固定ウィンドウのタイトル行にそのまま収まる（いちばん長い「Remote: Waiting」でも右に 160px 余る）。
+- ビルド: `TESTTONE_ENABLE_REMOTE`（既定 OFF）。作業用ツリー `TestTone-remote`（ブランチ `jmremote`、`main` から分岐）。
+
 ---
 
 ## 4. iPlug2 アダプタ設計（Synth-80 / Synth81Z — Phase 4）

@@ -162,6 +162,7 @@
 
 - `patch` の中身は製品ごとの State 定義に従う（スキーマの `MixCompareState` / `TinyVuState`）。ハブは中身を解釈せず、トップレベルのキー単位で上書きマージする。
 - TinyVU（`pluginType: "tinyvu"`）の状態は `{ "numChannels": 1 | 2 }` だけで、メインバスのチャンネル数が変わったときに送る。メーターは `levelFields` の `rmsDbL` / `rmsDbR`（短い窓の RMS、dBFS、無音は -120）で、VU の弾道はスマホ側で計算する。固有コマンドはない（`ui.identify` のみ）。
+- TestTone（`pluginType: "testtone"`）の状態も `{ "numChannels": 1 | 2 }`（`TestToneState`。1 = モノラルで R の切り替えは意味を持たない）。メーターは送らない（`meterLayout` は `levelFields: []`・`spectrumBins: 0`。JUCE アダプタはこのとき登録の `capabilities` から `meters` を外す）。固有コマンドはない。
 
 ```json
 // トラック情報の更新（DAW でトラック名・色が変わったとき。全置き換え、trackColor 省略は「色なし」）

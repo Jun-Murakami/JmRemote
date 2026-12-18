@@ -136,7 +136,11 @@ public:
         reg.trackName = trackName_;
         reg.trackColor = trackColor_;
         reg.nickname = nickname_;
-        reg.capabilities = { "params", "meters", "commands", "identify" };
+        // "meters" only for a product that sends any (TestTone, for one, has none).
+        const bool hasMeters = !meterLayout_.levelFields.empty() || meterLayout_.spectrumBins > 0;
+        reg.capabilities = hasMeters
+            ? std::vector<std::string>{ "params", "meters", "commands", "identify" }
+            : std::vector<std::string>{ "params", "commands", "identify" };
         reg.meterLayout = meterLayout_;
         reg.initialStateJson = initialStateJson;
 
