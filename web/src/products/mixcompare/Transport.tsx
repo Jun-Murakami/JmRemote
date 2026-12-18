@@ -32,12 +32,18 @@ interface TransportProps {
 /** After a seek, keep showing the target until the plugin reports a position near it. */
 const SEEK_PENDING_MS = 800;
 
+/**
+ * The plugin's one-row transport is about 340 px wide; on phones up to 380 px wide two gaps are
+ * trimmed by a few pixels so the row stays inside the panel.
+ */
+const NARROW = '@media (max-width: 380px)';
+
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 
 /**
  * MixCompare's transport (Transport.tsx) for the phone: the track and time row, the seek bar with
- * the loop range, then the buttons in two rows (play controls, loop and host sync) so that each
- * button is big enough for a finger. While "Sync to Host" is on, the plugin follows the DAW and
+ * the loop range, then one row of buttons as in the plugin (play controls, the loop group, host
+ * sync). While "Sync to Host" is on, the plugin follows the DAW and
  * the play, loop and seek controls are disabled, as in the plugin.
  */
 export function Transport({ playlist, activeTrackId, durationSec }: TransportProps) {
@@ -174,73 +180,72 @@ export function Transport({ playlist, activeTrackId, durationSec }: TransportPro
         }
       />
 
-      {/* Row 1: previous / play-pause / next */}
+      {/* Buttons in one row, sized and spaced as in the plugin (Transport.tsx) */}
       <Box
-        sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 2, mt: 0.25 }}
+        sx={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          gap: 0.1,
+          rowGap: 0.75,
+          mt: 0.25,
+          mb: 0.75,
+          // Below ~370 px (small Android phones) Sync to Host wraps to a second line instead of
+          // spilling out of the panel.
+          flexWrap: 'wrap',
+          '& .MuiButton-root': { whiteSpace: 'nowrap' },
+        }}
       >
         <IconButton
           aria-label="Previous track"
+          size="small"
           disabled={missing || index <= 0}
           onClick={() => selectAt(index - 1)}
-          sx={{ width: 44, height: 44 }}
+          sx={{ width: 28, height: 28 }}
         >
           <SkipPreviousIcon />
         </IconButton>
         <IconButton
           aria-label={isPlaying ? 'Pause' : 'Play'}
+          size="small"
           disabled={locked || noTrack}
           color={isPlaying ? 'primary' : 'default'}
           onClick={() => playing.commit(isPlaying ? 0 : 1)}
-          sx={{
-            width: 52,
-            height: 52,
-            border: 1,
-            borderColor: isPlaying ? 'primary.main' : 'divider',
-          }}
+          sx={{ width: 28, height: 28 }}
         >
-          {isPlaying ? (
-            <PauseIcon sx={{ fontSize: 30 }} />
-          ) : (
-            <PlayArrowIcon sx={{ fontSize: 30 }} />
-          )}
+          {isPlaying ? <PauseIcon /> : <PlayArrowIcon />}
         </IconButton>
         <IconButton
           aria-label="Next track"
+          size="small"
           disabled={missing || index < 0 || index >= playlist.length - 1}
           onClick={() => selectAt(index + 1)}
-          sx={{ width: 44, height: 44 }}
+          sx={{ width: 28, height: 28 }}
         >
           <SkipNextIcon />
         </IconButton>
-      </Box>
 
-      {/* Row 2: loop group and host sync */}
-      <Box
-        sx={{
-          display: 'flex',
-          justifyContent: 'center',
-          alignItems: 'stretch',
-          gap: 1,
-          mt: 0.75,
-          mb: 0.5,
-        }}
-      >
+        {/* Loop group */}
         <Box
           sx={{
             display: 'flex',
             alignItems: 'center',
+            gap: 0.1,
+            pr: 0.5,
+            ml: 0.25,
+            mr: 0.75,
             border: 1,
             borderColor: isLoop ? 'primary.main' : 'divider',
             borderRadius: 1,
-            pr: 0.5,
+            [NARROW]: { ml: 0, mr: 0.5, pr: 0.25 },
           }}
         >
           <Button
             size="small"
             disabled={locked}
             onClick={() => loop.commit(isLoop ? 0 : 1)}
-            startIcon={<RepeatIcon fontSize="small" sx={{ mr: -0.5 }} />}
-            sx={{ color: isLoop ? 'primary.main' : 'text.primary', minHeight: 36 }}
+            startIcon={<RepeatIcon fontSize="small" sx={{ mr: -0.75 }} />}
+            sx={{ color: isLoop ? 'primary.main' : 'text.primary', mr: -0.5 }}
           >
             Loop
           </Button>
@@ -250,7 +255,7 @@ export function Transport({ playlist, activeTrackId, durationSec }: TransportPro
             disabled={!isLoop || locked || noTrack}
             color={isLoop ? 'primary' : 'default'}
             onClick={() => seek.commit(startNorm)}
-            sx={{ width: 36, height: 36 }}
+            sx={{ p: 0.5 }}
           >
             <SkipPreviousIcon fontSize="small" />
           </IconButton>
@@ -259,7 +264,7 @@ export function Transport({ playlist, activeTrackId, durationSec }: TransportPro
             disabled={!isLoop || locked || noTrack}
             color={isLoop ? 'primary' : 'inherit'}
             onClick={markIn}
-            sx={{ minWidth: 40, minHeight: 36, px: 1, fontWeight: 600 }}
+            sx={{ minWidth: 'auto', px: 0.5, height: 24, lineHeight: 1.2, fontWeight: 600 }}
           >
             In
           </Button>
@@ -268,11 +273,13 @@ export function Transport({ playlist, activeTrackId, durationSec }: TransportPro
             disabled={!isLoop || locked || noTrack}
             color={isLoop ? 'primary' : 'inherit'}
             onClick={() => loopEnd.commit(actualPos)}
-            sx={{ minWidth: 40, minHeight: 36, px: 1, fontWeight: 600 }}
+            sx={{ minWidth: 'auto', px: 0.5, height: 24, lineHeight: 1.2, fontWeight: 600 }}
           >
             Out
           </Button>
         </Box>
+
+        {/* Host sync */}
         <Box
           sx={{
             display: 'flex',
@@ -286,8 +293,13 @@ export function Transport({ playlist, activeTrackId, durationSec }: TransportPro
             size="small"
             disabled={missing || !hostSyncCapable || hostSync.param === undefined}
             onClick={() => hostSync.commit(isSync ? 0 : 1)}
-            startIcon={<SyncIcon fontSize="small" sx={{ mr: -0.5 }} />}
-            sx={{ px: 1.25, minHeight: 36, color: isSync ? 'secondary.main' : 'text.primary' }}
+            startIcon={<SyncIcon fontSize="small" sx={{ mr: -1 }} />}
+            sx={{
+              py: 0.5,
+              px: 1,
+              color: isSync ? 'secondary.main' : 'text.primary',
+              [NARROW]: { px: 0.5 },
+            }}
           >
             Sync to Host
           </Button>

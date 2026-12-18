@@ -5,6 +5,16 @@ import { monoFontFamily } from '../../design';
 import type { MixCompareTrack } from '../../protocol/types';
 import { formatDuration } from './curves';
 
+/** Height of one row (px). */
+export const PLAYLIST_ROW_HEIGHT = 32;
+const LIST_PADDING = 4; // p: 0.5
+const LIST_BORDER = 1;
+/** Rows the playlist always shows; if the screen cannot fit them, the whole view scrolls instead. */
+export const PLAYLIST_MIN_ROWS = 3;
+/** Height of the well with exactly PLAYLIST_MIN_ROWS rows (rows + padding + border). */
+export const PLAYLIST_MIN_HEIGHT =
+  PLAYLIST_MIN_ROWS * PLAYLIST_ROW_HEIGHT + 2 * (LIST_PADDING + LIST_BORDER);
+
 interface PlaylistListProps {
   playlist: readonly MixCompareTrack[];
   activeTrackId: string;
@@ -41,12 +51,13 @@ export const PlaylistList = memo(function PlaylistList({
     <Box
       sx={{
         height: '100%',
-        border: 1,
+        boxSizing: 'border-box',
+        border: LIST_BORDER,
         borderColor: 'divider',
         borderRadius: 1,
         overflowY: 'auto',
         overscrollBehavior: 'contain',
-        p: 0.5,
+        p: `${LIST_PADDING}px`,
       }}
     >
       {playlist.length === 0 ? (
@@ -80,7 +91,8 @@ export const PlaylistList = memo(function PlaylistList({
                 display: 'flex',
                 alignItems: 'center',
                 gap: 1,
-                minHeight: 32,
+                height: PLAYLIST_ROW_HEIGHT,
+                flexShrink: 0,
                 px: 1,
                 borderRadius: 1,
                 cursor: disabled ? 'default' : 'pointer',
