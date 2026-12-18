@@ -33,6 +33,11 @@ export interface MeterSink {
   latestSpectrum: Uint8Array | null;
   lastSeq: number | null;
   shortId: number | null;
+  /**
+   * Called with every accepted level frame as it arrives (not once per animation frame), for
+   * views that must not miss a frame, such as a scrolling waveform fed slice by slice.
+   */
+  frameListeners: Set<(levels: Float32Array) => void>;
 }
 
 // High-frequency meter buffer kept outside React state to avoid 30-60Hz re-renders.
@@ -41,6 +46,7 @@ export const meterSink: MeterSink = {
   latestSpectrum: null,
   lastSeq: null,
   shortId: null,
+  frameListeners: new Set(),
 };
 
 interface RemoteStoreState {
@@ -183,7 +189,11 @@ function handleBinaryMessage(buf: ArrayBuffer) {
   }
   if (!isNewerSeq(decoded.seq, meterSink.lastSeq)) return;
   meterSink.lastSeq = decoded.seq;
-  if (decoded.levels) meterSink.latestLevels = decoded.levels;
+  if (decoded.levels) {
+    const levels = decoded.levels;
+    meterSink.latestLevels = levels;
+    for (const listener of meterSink.frameListeners) listener(levels);
+  }
   if (decoded.spectrum) meterSink.latestSpectrum = decoded.spectrum;
 }
 

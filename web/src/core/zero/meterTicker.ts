@@ -41,3 +41,15 @@ export function subscribeMeterFrames(listener: Listener): () => void {
     }
   };
 }
+
+/**
+ * Calls `listener` with every level frame as it arrives, until the returned function is called.
+ * Unlike subscribeMeterFrames (latest frame, once per animation frame) no frame is skipped: for
+ * data spread over consecutive frames, such as waveform slices.
+ */
+export function subscribeLevelFrames(listener: (levels: Float32Array) => void): () => void {
+  meterSink.frameListeners.add(listener);
+  return () => {
+    meterSink.frameListeners.delete(listener);
+  };
+}
