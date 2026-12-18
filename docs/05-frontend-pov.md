@@ -53,7 +53,7 @@
      - 下の枠: Metering / Waveform、Multi-band のスイッチと Bands（3 / 4 / 5）、Release（Auto のスイッチ、値をタップして入力、0.01〜1000 ms の対数スライダー。Multi-band のときは無効）。
      - メーターとフェーダーは画面の高さに合わせて伸びる（下の枠を除いた残り。最小 120px）。375×667 でもスクロールしない。
    - **ZeroComp ビュー**: 横向き（幅 600px 以上）はプラグイン版のウィンドウ（ZeroComp の `webui/src/App.tsx`）のまま。THRESHOLD・RATIO（1:1 が上の逆向き）・カーブとメーター（Waveform では波形と細い GR / OUT）・OUTPUT、下に 2 列（左: SC HPF・Knee・Mode、右: SC LPF・Attack・Release）。メーターの行は画面の高さに収まるように縮め、下の操作は縦にスクロールする。
-     - 縦向きは組み直す: 1 段目に THRESHOLD・RATIO・カーブ（または波形）と Makeup、2 段目にメーター（IN / GR / OUT と Peak / RMS / Momentary）と OUTPUT、その下に横スライダーをすべて 1 列に積む（サイドチェーン ON なら SC HPF / SC LPF、Knee、Mode、Attack、Release）。
+     - 縦向きは組み直す: 1 段目に THRESHOLD・RATIO・カーブ（または波形）と Makeup、2 段目にメーター（IN / GR / OUT と Peak / RMS / Momentary）と OUTPUT、その下に横スライダーをすべて 1 列に積む（サイドチェーン ON なら SC HPF / SC LPF、Knee、Mode、Attack、Release）。下の操作がなるべく画面に入るよう、1 段目は 90〜130px、2 段目は 80〜110px と低く抑え、見出しの行も詰める（390×844 ではサイドチェーン ON でも Release まで収まる）。
      - 上に Side-Chain（Off / On）と Metering / Waveform。カーブはプラグインと同じ静的カーブ（ソフトニー、Auto Makeup のぶん上にシフト）、点は今の入力レベル（メーター表示モードに合わせて Peak / RMS の大きい方、Momentary）。波形は ZeroComp の目盛り（-60..0 dB、-24 dB が中央）。
      - SC HPF / LPF は端で OFF（値の欄も OFF、slope の選択は無効）、互いを越えない（HPF ≤ LPF。片方が OFF なら制約なし）。slope はスマホの標準の選択（`<select>`）で選ぶ。
    - **ZeroEQ ビュー（Phase 3）**

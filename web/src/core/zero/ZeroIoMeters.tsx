@@ -109,6 +109,7 @@ function LevelColumn({
   momentary,
   width,
   height,
+  header = ZERO_METER_HEADER,
 }: {
   title: string;
   left: MeterReader;
@@ -116,6 +117,7 @@ function LevelColumn({
   momentary: MeterReader | null;
   width: number;
   height: number;
+  header?: number;
 }) {
   const barWidth = Math.max(4, Math.floor((width - GAP) / 2));
   const holdL = useMeterHold(momentary ?? left, momentary ? LKFS_SCALE.minDb : LEVEL_SCALE.minDb);
@@ -124,12 +126,12 @@ function LevelColumn({
     <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', width }}>
       <Box
         sx={{
-          height: ZERO_METER_HEADER,
+          height: header,
           display: 'flex',
           flexDirection: 'column',
           justifyContent: 'space-between',
           alignItems: 'center',
-          pt: '10px',
+          pt: `${Math.max(0, header - 26)}px`,
           pb: '3px',
         }}
       >
@@ -198,16 +200,18 @@ function GrColumn({
   width,
   height,
   compact,
+  header = ZERO_METER_HEADER,
 }: {
   read: MeterReader;
   width: number;
   height: number;
   compact: boolean;
+  header?: number;
 }) {
   const hold = useMeterHold(read, 0);
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', width }}>
-      <Box sx={{ height: ZERO_METER_HEADER, display: 'flex', alignItems: 'flex-end', pb: '3px' }}>
+      <Box sx={{ height: header, display: 'flex', alignItems: 'flex-end', pb: '3px' }}>
         <HeaderLabel width={width}>GR</HeaderLabel>
       </Box>
       <ZeroGainReductionBar read={read} width={width} height={height} compact={compact} />
@@ -302,6 +306,8 @@ export interface ZeroIoMeterBlockProps {
   modeDisabled?: boolean;
   /** The Peak / RMS / Momentary button under the meters. */
   onCycleMode: () => void;
+  /** Height of the label rows above the bars (default ZERO_METER_HEADER; 26 is the least). */
+  headerHeight?: number;
 }
 
 /** IN (L/R), GR and OUT (L/R) with hold read-outs, and the Peak / RMS / Momentary button. */
@@ -312,6 +318,7 @@ export function ZeroIoMeterBlock({
   height,
   modeDisabled = false,
   onCycleMode,
+  headerHeight = ZERO_METER_HEADER,
 }: ZeroIoMeterBlockProps) {
   const grWidth = width < 260 ? 24 : GR_WIDE;
   const columnWidth = Math.max(16, Math.floor((width - grWidth - GAP * 2) / 2));
@@ -327,8 +334,15 @@ export function ZeroIoMeterBlock({
           momentary={modeIndex === 2 ? r.inMomentary : null}
           width={columnWidth}
           height={height}
+          header={headerHeight}
         />
-        <GrColumn read={r.gr} width={grWidth} height={height} compact={false} />
+        <GrColumn
+          read={r.gr}
+          width={grWidth}
+          height={height}
+          compact={false}
+          header={headerHeight}
+        />
         <LevelColumn
           key={`out-${modeIndex}`}
           title="OUT"
@@ -337,6 +351,7 @@ export function ZeroIoMeterBlock({
           momentary={modeIndex === 2 ? r.outMomentary : null}
           width={columnWidth}
           height={height}
+          header={headerHeight}
         />
       </Box>
       <Box
