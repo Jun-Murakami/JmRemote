@@ -129,8 +129,7 @@ function Running({
         [TWO_COLUMNS]: {
           flex: 1,
           minHeight: 0,
-          // The left column holds more (QR with its text, devices, notes): give it a bit more room.
-          gridTemplateColumns: 'minmax(0, 11fr) minmax(0, 9fr)',
+          gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)',
         },
       }}
     >
@@ -149,10 +148,10 @@ function Running({
   );
 }
 
-/** Footer of the window: always visible, never part of a scrolling area. */
+/** Footer of the window: always visible, never part of a scrolling area; Quit sits at the right. */
 function QuitFooter({ onConfirm }: { onConfirm: (c: PendingConfirm) => void }) {
   return (
-    <Box component="footer" sx={{ flexShrink: 0, textAlign: 'center', py: 0.75 }}>
+    <Box component="footer" sx={{ flexShrink: 0, textAlign: 'right', py: 0.75 }}>
       <Button
         color="inherit"
         size="small"
