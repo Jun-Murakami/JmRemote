@@ -800,7 +800,7 @@
     },
     "AuthHelloPayload": {
       "title": "AuthHelloPayload",
-      "description": "次のどれか 1 つで認証する: pairToken（QR から。devicePublicKey を付けると端末を覚えられる）、deviceId + deviceSignature（覚えた端末の再接続）、sessionToken（覚えていない端末の短時間の再接続）。",
+      "description": "次のどれか 1 つで認証する: pairToken（QR から）か pairCode（QR の下に出るコードを手で入力。ホーム画面の Web アプリなど QR を読めない場合）。どちらも devicePublicKey を付けると端末を覚えられる。deviceId + deviceSignature（覚えた端末の再接続）。sessionToken（覚えていない端末の短時間の再接続）。",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -823,6 +823,11 @@
         "sessionToken": {
           "$ref": "#/definitions/Token256"
         },
+        "pairCode": {
+          "description": "QR の下に出るペアリングコード（大文字の Crockford base32 8 文字。I・L・O・U は使わない）。QR と同じく 1 回限り・5 分で失効。",
+          "type": "string",
+          "pattern": "^[0-9A-HJKMNP-TV-Z]{8}$"
+        },
         "deviceName": {
           "type": "string",
           "maxLength": 64
@@ -839,6 +844,18 @@
           "description": "\"jmremote-auth-v1\" ‖ 0 ‖ hubId ‖ 0 ‖ deviceId ‖ 0 ‖ challenge への Ed25519 署名。",
           "$ref": "#/definitions/Ed25519Signature"
         }
+      },
+      "not": {
+        "description": "pairToken と pairCode を一緒に送らない。",
+        "type": "object",
+        "properties": {
+          "pairToken": true,
+          "pairCode": true
+        },
+        "required": [
+          "pairToken",
+          "pairCode"
+        ]
       }
     },
     "AuthPendingPayload": {

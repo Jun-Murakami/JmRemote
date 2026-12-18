@@ -21,6 +21,35 @@ pub fn generate_approval_code() -> String {
     format!("{:03}-{:03}", n / 1000, n % 1000)
 }
 
+/// Characters of a pairing code: Crockford base32 (no I, L, O or U, so it reads back unambiguously).
+pub const PAIR_CODE_ALPHABET: &[u8; 32] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+/// Length of a pairing code (8 characters = 40 bits).
+pub const PAIR_CODE_LEN: usize = 8;
+
+/// A pairing code to type in instead of scanning the QR code (e.g. in an iPhone Home Screen app,
+/// which cannot use the camera over http). Same lifetime and single use as the pair token.
+pub fn generate_pair_code() -> String {
+    let mut bytes = [0u8; PAIR_CODE_LEN];
+    rand::rng().fill_bytes(&mut bytes);
+    bytes
+        .iter()
+        .map(|b| PAIR_CODE_ALPHABET[(b & 31) as usize] as char)
+        .collect()
+}
+
+pub fn valid_pair_code(code: &str) -> bool {
+    code.len() == PAIR_CODE_LEN && code.bytes().all(|c| PAIR_CODE_ALPHABET.contains(&c))
+}
+
+/// `4F7K9QX2` → `4F7K-9QX2` (how the hub window shows it).
+pub fn format_pair_code(code: &str) -> String {
+    if code.len() == PAIR_CODE_LEN {
+        format!("{}-{}", &code[..4], &code[4..])
+    } else {
+        code.to_string()
+    }
+}
+
 /// Constant-time string comparison.
 pub fn ct_eq(a: &str, b: &str) -> bool {
     if a.len() != b.len() {
@@ -414,6 +443,21 @@ pub const ALREADY_RUNNING_MESSAGE: &str =
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pair_codes_are_eight_unambiguous_characters() {
+        for _ in 0..200 {
+            let code = generate_pair_code();
+            assert!(valid_pair_code(&code), "{code}");
+            assert!(!code.contains(['I', 'L', 'O', 'U']));
+        }
+        assert_eq!(format_pair_code("4F7K9QX2"), "4F7K-9QX2");
+        assert!(
+            !valid_pair_code("4f7k9qx2"),
+            "lower case is normalised by the phone"
+        );
+        assert!(!valid_pair_code("4F7K-9QX2"));
+    }
 
     fn temp_dir(tag: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!(

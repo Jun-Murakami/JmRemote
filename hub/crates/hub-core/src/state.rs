@@ -7,8 +7,8 @@ use crate::protocol::{
     PublicInstanceInfo, SnapshotParam, StateUpdatePayload, MAX_TRACK_NAME_CHARS,
 };
 use crate::security::{
-    ct_eq, generate_approval_code, generate_token_256, sanitize_device_name, sanitize_track_name,
-    LanInterface,
+    ct_eq, generate_approval_code, generate_pair_code, generate_token_256, sanitize_device_name,
+    sanitize_track_name, LanInterface,
 };
 use axum::extract::ws::Message;
 use serde::Serialize;
@@ -230,8 +230,17 @@ pub struct PendingApproval {
 #[derive(Debug, Clone)]
 pub struct PairTokenState {
     pub token: String,
+    /// The same pairing as a code to type in ([`generate_pair_code`]); used up with the token.
+    pub code: String,
     pub created_at: Instant,
     pub consumed: bool,
+}
+
+/// What a phone pairs with: the QR's token or the typed code (one pairing for both).
+#[derive(Debug, Clone, Copy)]
+pub enum PairSecret<'a> {
+    Token(&'a str),
+    Code(&'a str),
 }
 
 pub struct PendingCommand {
@@ -340,6 +349,7 @@ impl HubState {
         let local_secret = generate_token_256();
         let pair_token = PairTokenState {
             token: generate_token_256(),
+            code: generate_pair_code(),
             created_at: Instant::now(),
             consumed: false,
         };
@@ -411,6 +421,7 @@ impl HubState {
         let mut g = self.inner.write().await;
         g.pair_token = PairTokenState {
             token: generate_token_256(),
+            code: generate_pair_code(),
             created_at: Instant::now(),
             consumed: false,
         };
@@ -877,16 +888,20 @@ impl HubState {
     /// commitment the phone already holds), and the device can be remembered.
     pub async fn start_pairing(
         &self,
-        pair_token: &str,
+        secret: PairSecret<'_>,
         raw_device_name: &str,
         peer_ip: IpAddr,
         device_public_key: Option<&str>,
         hub_nonce: &[u8; 32],
     ) -> Result<(String, String, oneshot::Receiver<ApprovalDecision>), ErrorCode> {
         let mut g = self.inner.write().await;
+        let matches = match secret {
+            PairSecret::Token(t) => ct_eq(&g.pair_token.token, t),
+            PairSecret::Code(c) => ct_eq(&g.pair_token.code, c),
+        };
         if g.pair_token.consumed
             || Instant::now().duration_since(g.pair_token.created_at) > g.timings.pair_token_ttl
-            || !ct_eq(&g.pair_token.token, pair_token)
+            || !matches
         {
             return Err(ErrorCode::AuthInvalid);
         }

@@ -1,0 +1,11 @@
+{
+  "v": 1,
+  "type": "auth.hello",
+  "payload": {
+    "minV": 1,
+    "maxV": 1,
+    "pairCode": "4F7K9QX2",
+    "deviceName": "iPhone (Safari)",
+    "devicePublicKey": "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a"
+  }
+}

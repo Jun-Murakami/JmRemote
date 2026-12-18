@@ -1,0 +1,10 @@
+{
+  "v": 1,
+  "type": "auth.hello",
+  "payload": {
+    "minV": 1,
+    "maxV": 1,
+    "pairCode": "4F7K9QXO",
+    "deviceName": "iPhone (Safari)"
+  }
+}

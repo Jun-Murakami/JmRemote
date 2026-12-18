@@ -26,6 +26,9 @@ pub struct AdminStatus {
     /// `true` once the current pair token was used (or expired): the QR must be renewed before
     /// another phone can pair.
     pub pair_token_used: bool,
+    /// The QR's pairing as a code to type in (`4F7K-9QX2`), for Home Screen apps that cannot
+    /// scan. Used up together with the QR code.
+    pub pair_code: String,
     pub pending_approvals: Vec<PendingApprovalSummary>,
     pub connected_clients: Vec<ConnectedClientSummary>,
     /// Devices that reconnect without the QR code (most recently seen first).
@@ -67,7 +70,7 @@ pub async fn admin_status(state: &HubState) -> AdminStatus {
     let mut connected_clients = state.list_connected_clients().await;
     connected_clients.sort_by(|a, b| a.client_id.cmp(&b.client_id));
     let remembered_devices = state.list_remembered_devices().await;
-    let (hub_id, lan_interface, lan_url, pair_token_used, instances) = {
+    let (hub_id, lan_interface, lan_url, pair_token_used, pair_code, instances) = {
         let g = state.inner.read().await;
         let instances = sorted_public_instances(&g);
         (
@@ -75,6 +78,7 @@ pub async fn admin_status(state: &HubState) -> AdminStatus {
             g.lan_iface.clone(),
             format!("http://{}:{}", g.lan_iface.ip, g.lan_port),
             g.pair_token.consumed || g.pair_token.created_at.elapsed() > g.timings.pair_token_ttl,
+            crate::security::format_pair_code(&g.pair_token.code),
             instances,
         )
     };
@@ -86,6 +90,7 @@ pub async fn admin_status(state: &HubState) -> AdminStatus {
         qr_svg: qr_svg(&qr_url),
         qr_url,
         pair_token_used,
+        pair_code,
         pending_approvals,
         connected_clients,
         remembered_devices,

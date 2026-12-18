@@ -7,7 +7,7 @@ use crate::protocol::{
 };
 use crate::security::{verify_client_origin, verify_exact_host};
 use crate::state::{
-    build_instances_list_text, ApprovalDecision, HubState, OutboundMsg, UnauthSlot,
+    build_instances_list_text, ApprovalDecision, HubState, OutboundMsg, PairSecret, UnauthSlot,
     MAX_CLIENT_QUEUE,
 };
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
@@ -312,10 +312,16 @@ async fn handle_client_socket(
             .authenticate_session(stoken, out_tx.clone())
             .await
             .map(|(c, t, h)| (c, t, h, None))
-    } else if let Some(ptoken) = hello.pair_token.as_deref().filter(|s| !s.is_empty()) {
+    } else if let Some(secret) = hello
+        .pair_token
+        .as_deref()
+        .filter(|s| !s.is_empty())
+        .map(PairSecret::Token)
+        .or(hello.pair_code.as_deref().map(PairSecret::Code))
+    {
         let device_key = hello.device_public_key.as_deref();
         match state
-            .start_pairing(ptoken, &hello.device_name, peer_ip, device_key, &hub_nonce)
+            .start_pairing(secret, &hello.device_name, peer_ip, device_key, &hub_nonce)
             .await
         {
             Ok((_req_id, approval_code, decision_rx)) => {

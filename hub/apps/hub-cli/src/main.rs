@@ -84,7 +84,7 @@ async fn main() {
         "\nPlugins connect to ws://127.0.0.1:{}/plugin",
         hub.loopback_port
     );
-    print_qr(&hub.qr_url);
+    print_qr(&hub.qr_url, &pair_code_of(&hub.state).await);
     println!("{HELP}\n");
 
     let state = hub.state.clone();
@@ -97,10 +97,15 @@ async fn main() {
     std::process::exit(0);
 }
 
-fn print_qr(url: &str) {
+fn print_qr(url: &str, code: &str) {
     println!("\nScan with the camera of a phone or tablet (each QR code pairs one device):\n");
     println!("{}", qr_terminal(url));
-    println!("  {url}\n");
+    println!("  {url}");
+    println!("  Or enter this code in the JmRemote page (e.g. a Home Screen app): {code}\n");
+}
+
+async fn pair_code_of(state: &HubState) -> String {
+    jmremote_hub_core::security::format_pair_code(&state.inner.read().await.pair_token.code)
 }
 
 /// Resolves when the console window is closed (Windows gives the process a few seconds, enough
@@ -191,7 +196,10 @@ async fn run_console(state: &HubState) {
                 match text.split_whitespace().collect::<Vec<_>>().as_slice() {
                     [] => {}
                     ["q"] | ["quit"] => return,
-                    ["r"] => print_qr(&state.rotate_pair_token().await),
+                    ["r"] => {
+                        let url = state.rotate_pair_token().await;
+                        print_qr(&url, &pair_code_of(state).await);
+                    }
                     ["s"] => print_status(state).await,
                     ["d", n] => disconnect(state, n).await,
                     ["f", n] => forget(state, n).await,

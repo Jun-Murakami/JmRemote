@@ -353,6 +353,13 @@ impl ClientToHub {
                         .as_deref()
                         .is_none_or(|s| crate::devices::decode_hex_exact::<64>(s).is_some()),
                 )?;
+                require(
+                    p.pair_code
+                        .as_deref()
+                        .is_none_or(crate::security::valid_pair_code),
+                )?;
+                // A QR token or a typed code, not both.
+                require(!(p.pair_token.is_some() && p.pair_code.is_some()))?;
                 // A device id and its signature come together.
                 require(p.device_id.is_some() == p.device_signature.is_some())
             }
@@ -746,6 +753,9 @@ pub struct AuthHelloPayload {
     pub pair_token: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub session_token: Option<String>,
+    /// Instead of `pair_token`: the 8-character code the hub window shows under the QR code.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pair_code: Option<String>,
     #[serde(default)]
     pub device_name: String,
     /// With `pair_token`: the phone's Ed25519 public key (hex), to remember the device.

@@ -257,3 +257,78 @@ async fn remembered_devices_survive_a_restart() {
     hub.shutdown().await;
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+// ---------------------------------------------------------------------------------------------
+// Typed pairing code (Home Screen apps cannot scan the QR code over http)
+// ---------------------------------------------------------------------------------------------
+
+async fn pair_code(hub: &HubHandle) -> String {
+    hub.state.inner.read().await.pair_token.code.clone()
+}
+
+fn hello_pair_code(code: &str, k: &SigningKey) -> Value {
+    json!({"v": 1, "type": "auth.hello", "payload": {
+        "minV": 1, "maxV": 1, "pairCode": code, "deviceName": "iPhone",
+        "devicePublicKey": public_hex(k)}})
+}
+
+#[tokio::test]
+async fn the_typed_code_pairs_like_the_qr_and_uses_it_up() {
+    let hub = start(timings(), true).await;
+    let code = pair_code(&hub).await;
+    let token = pair_token(&hub).await;
+    let status = jmremote_hub_core::admin::admin_status(&hub.state).await;
+    assert_eq!(status.pair_code, format!("{}-{}", &code[..4], &code[4..]));
+
+    let mut ws = open_phone_socket(&hub).await;
+    send(&mut ws, hello_pair_code(&code, &key(9))).await;
+    let ok = expect_type(&mut ws, "auth.ok").await;
+    assert!(ok["payload"]["deviceId"]
+        .as_str()
+        .unwrap()
+        .starts_with("dev-"));
+
+    // One pairing per QR: the QR's token is used up by the code, and the code by itself.
+    let mut qr = open_phone_socket(&hub).await;
+    send(&mut qr, hello_pair_with_key(&token, &key(10))).await;
+    let seen = expect_closed(&mut qr, Duration::from_secs(2)).await;
+    assert!(
+        seen.iter().any(|m| error_code(m) == "AUTH_INVALID"),
+        "{seen:?}"
+    );
+    let mut again = open_phone_socket(&hub).await;
+    send(&mut again, hello_pair_code(&code, &key(11))).await;
+    let seen = expect_closed(&mut again, Duration::from_secs(2)).await;
+    assert!(
+        seen.iter().any(|m| error_code(m) == "AUTH_INVALID"),
+        "{seen:?}"
+    );
+
+    // Renewing the QR code gives a new code.
+    hub.state.rotate_pair_token().await;
+    assert_ne!(pair_code(&hub).await, code);
+    hub.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_wrong_code_is_rejected_and_counts_as_a_failure() {
+    let hub = start(timings(), true).await;
+    let right = pair_code(&hub).await;
+    let wrong = if right == "00000000" {
+        "11111111"
+    } else {
+        "00000000"
+    };
+    let mut ws = open_phone_socket(&hub).await;
+    send(&mut ws, hello_pair_code(wrong, &key(12))).await;
+    let seen = expect_closed(&mut ws, Duration::from_secs(2)).await;
+    assert!(
+        seen.iter().any(|m| error_code(m) == "AUTH_INVALID"),
+        "{seen:?}"
+    );
+    // The right code still works afterwards (a wrong guess does not use it up).
+    let mut ok = open_phone_socket(&hub).await;
+    send(&mut ok, hello_pair_code(&right, &key(12))).await;
+    expect_type(&mut ok, "auth.ok").await;
+    hub.shutdown().await;
+}

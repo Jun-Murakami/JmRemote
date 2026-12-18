@@ -505,13 +505,17 @@ export interface AuthHelloMessage {
   payload: AuthHelloPayload;
 }
 /**
- * 次のどれか 1 つで認証する: pairToken（QR から。devicePublicKey を付けると端末を覚えられる）、deviceId + deviceSignature（覚えた端末の再接続）、sessionToken（覚えていない端末の短時間の再接続）。
+ * 次のどれか 1 つで認証する: pairToken（QR から）か pairCode（QR の下に出るコードを手で入力。ホーム画面の Web アプリなど QR を読めない場合）。どちらも devicePublicKey を付けると端末を覚えられる。deviceId + deviceSignature（覚えた端末の再接続）。sessionToken（覚えていない端末の短時間の再接続）。
  */
 export interface AuthHelloPayload {
   minV: number;
   maxV: number;
   pairToken?: Token256;
   sessionToken?: Token256;
+  /**
+   * QR の下に出るペアリングコード（大文字の Crockford base32 8 文字。I・L・O・U は使わない）。QR と同じく 1 回限り・5 分で失効。
+   */
+  pairCode?: string;
   deviceName: string;
   devicePublicKey?: Ed25519PublicKey;
   deviceId?: DeviceId;
