@@ -18,3 +18,6 @@ add_library(jmremote::juce_adapter ALIAS jmremote_juce_adapter)
 target_include_directories(jmremote_juce_adapter INTERFACE
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/adapters/juce>)
 target_link_libraries(jmremote_juce_adapter INTERFACE jmremote::client)
+# Compiled into each consumer once: reads clap-juce-extensions' host pointer (JuceHostEditorRequest.h).
+target_sources(jmremote_juce_adapter INTERFACE
+    ${CMAKE_CURRENT_SOURCE_DIR}/adapters/juce/JuceHostEditorRequest.cpp)

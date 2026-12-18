@@ -1,5 +1,6 @@
 #pragma once
 
+#include "JuceHostEditorRequest.h"
 #include "JuceRemoteBridge.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -29,8 +30,10 @@ namespace jmremote {
  *   only when its text changed. With Product::pollState it is built every tick instead (for a small
  *   state derived from values the processor already publishes, such as a channel count).
  *   Product::pollStatePatch sends a small partial state on its own (e.g. a playback position).
- * - "ui.identify" is handled here (consumeIdentifyRequest() for the editor's frame flash); other
- *   commands go to Product::commandHandler.
+ * - "ui.identify" is handled here: with the editor closed, the DAW is asked to open it (VST3 /
+ *   CLAP, see JuceHostEditorRequest; the processor returns vst3ClientExtensions() from
+ *   getVST3ClientExtensions()), and consumeIdentifyRequest() tells the editor to flash its frame.
+ *   Other commands go to Product::commandHandler.
  *
  * Threads: construct, destroy and call the setters on the message thread, except saveTo /
  * restoreFrom (any thread: getStateInformation / setStateInformation) and setTrackProperties
@@ -74,6 +77,7 @@ public:
     static constexpr juce::uint32 kAutoGraceMs = 1500;
     static constexpr int kTimerHz = 10;
     static constexpr int kHubCheckTicks = 20; // ~2 s at kTimerHz
+    static constexpr juce::uint32 kIdentifyFreshMs = 5000;
 
     JuceRemoteSession(juce::AudioProcessor& processor, juce::AudioProcessorValueTreeState& apvts, Product product)
         : processor_(processor), apvts_(apvts), product_(std::move(product)),
@@ -124,8 +128,16 @@ public:
         return i;
     }
 
-    /// True once after a phone pressed Identify (the editor flashes its frame).
-    bool consumeIdentifyRequest() { return identifyRequested_.exchange(false, std::memory_order_acq_rel); }
+    /// True once after a phone pressed Identify (the editor flashes its frame). A request older than
+    /// kIdentifyFreshMs no longer counts: when the DAW does not open the editor for it, a window
+    /// opened by hand much later should not flash.
+    bool consumeIdentifyRequest() {
+        const auto at = identifyRequestedAtMs_.exchange(0, std::memory_order_acq_rel);
+        return at != 0 && juce::Time::getMillisecondCounter() - at <= kIdentifyFreshMs;
+    }
+
+    /// For AudioProcessor::getVST3ClientExtensions() (lets Identify open the editor in VST3 hosts).
+    juce::VST3ClientExtensions* vst3ClientExtensions() { return hostEditor_.vst3ClientExtensions(); }
 
     /// The product state changed: buildStateJson is sent again within ~100 ms (if its text changed).
     void markStateDirty() { stateDirty_.store(true, std::memory_order_release); }
@@ -272,8 +284,11 @@ private:
         bridge_->setCommandHandler([this](const std::string& cmd, const std::string& args, std::string& data,
                                           std::string& err) {
             if (cmd == "ui.identify") {
-                identifyRequested_.store(true, std::memory_order_release);
-                data = R"({"identified":true})";
+                identifyRequestedAtMs_.store(juce::jmax<juce::uint32>(1, juce::Time::getMillisecondCounter()),
+                                             std::memory_order_release);
+                // Closed editor: ask the DAW to open it (VST3 / CLAP; the host may ignore it).
+                const bool editorRequested = processor_.getActiveEditor() == nullptr && hostEditor_.request();
+                data = editorRequested ? R"({"identified":true,"editorRequested":true})" : R"({"identified":true})";
                 return true;
             }
             if (product_.commandHandler) return product_.commandHandler(cmd, args, data, err);
@@ -331,7 +346,8 @@ private:
     std::atomic<bool> pendingRestore_{ false };
     std::atomic<bool> pendingTrackProperties_{ false };
     std::atomic<bool> stateDirty_{ false };
-    std::atomic<bool> identifyRequested_{ false };
+    std::atomic<juce::uint32> identifyRequestedAtMs_{ 0 };
+    JuceHostEditorRequest hostEditor_; // created with the session, i.e. inside the processor's constructor
 
     const juce::uint32 createdMs_;
     int hubCheckCountdown_ = 0;
