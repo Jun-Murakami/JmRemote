@@ -11,7 +11,8 @@
     "src/**/*.test.tsx",
     "scripts",
     "vite.config.ts",
-    "vite.admin.config.ts"
+    "vite.admin.config.ts",
+    "vite.admin-preview.config.ts"
   ],
   "exclude": []
 }

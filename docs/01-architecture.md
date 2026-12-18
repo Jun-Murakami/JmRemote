@@ -38,7 +38,7 @@ flowchart LR
 | コンポーネント | 言語 / 技術 | 責務 |
 | :--- | :--- | :--- |
 | **`jmremote-hub-core`** | **Rust** (`axum` + `tokio` + `rust-embed`) | ・コアサーバ crate（UI 非依存）<br>・`127.0.0.1` で各プラグインからの登録・Ping/Pong・ジェスチャー参照カウント管理<br>・単一プライベート IPv4 でのスマホ WebUI 静的配信＋認証・セッション管理<br>・プラグイン ↔ スマホ間のメッセージルーティング・メーター購読制御 |
-| **`jmremote-hub`** | **Tauri アプリ（配布物）＋ Rust CLI（開発・CI 用）** | ・`jmremote-hub-core` をラップする独立実行ファイル<br>・Tauri 版: トレイ常駐、QR 表示、接続承認、接続端末一覧・切断（ADR-04 改訂）<br>・CLI 版: `127.0.0.1` のローカル管理画面で同等の操作ができる開発・自動テスト用ランチャー |
+| **`jmremote-hub`** | **Tauri アプリ（配布物）＋ Rust CLI（開発専用・配布しない）** | ・`jmremote-hub-core` をラップする独立実行ファイル<br>・Tauri 版: トレイ常駐、QR 表示、接続承認、接続端末一覧・切断（ADR-04 改訂）<br>・CLI 版: QR をターミナルに描き、接続承認・端末一覧・切断もターミナルで行う開発用ランチャー（ADR-12） |
 | **`jmremote-client`** | **C++17**（ゼロ外部依存の自前最小 RFC 6455 クライアント、PIMPL 隠蔽） | ・各プラグインから `127.0.0.1` のハブへ接続する薄いクライアント<br>・再接続、プロトコル変換、スレッド境界管理<br>・`JuceAdapter`（APVTS 連携）と `IPlug2Adapter`（`IParam` 連携）を提供 |
 | **`jmremote-web`** | **Vite + React 19 + TypeScript (strict) + Zustand + MUI** | ・スマホ向けリモートコントローラー UI<br>・ビルド成果物を `jmremote-hub-core` に `rust-embed` で埋め込み配信<br>・オフラインの Demo Mode（開発・将来ストア審査兼用） |
 
@@ -54,7 +54,7 @@ JmRemote/
   protocol/                # JSON Schema / テストフィクスチャ
   hub/
     crates/hub-core/       # Rust コアサーバ (axum + tokio)
-    apps/hub-cli/          # 開発・CI 用 CLI ランチャー
+    apps/hub-cli/          # 開発専用 CLI ランチャー（ターミナルで QR・承認。配布しない）
     apps/hub-tauri/        # 配布用 Tauri アプリ（トレイ常駐 & 承認 UI、Phase 1 で導入）
   cpp/
     jmremote-client/       # ゼロ外部依存 C++17 WS クライアント (CMake target)
@@ -106,5 +106,7 @@ macOS App Sandbox（AUHostingService / GarageBand）での子プロセス起動�
 - **ADR-06（プロトコルの単一ソース）** — *v1.2*: プロトコル v1 の正は [`protocol/`](../protocol/README.md) の JSON Schema とフィクスチャとし、[02](02-protocol.md) は解説文書と位置付ける。Rust（hub）・TypeScript（web）・C++（jmremote-client）は**同じフィクスチャを読むテスト**で整合を保証する。PoV では 3 言語で別々に手書きしており、C++ はキー名の文字列検索で JSON を読んでいた（構造を見ないため、入れ子に同名キーがあると誤読する）。6 製品 × 3 言語に広げる前に契約を一本化する。C++ の JSON 処理は `jmremote::detail` 内の自前最小パーサとし、nlohmann/json 等は同梱しない（ヘッダを PIMPL で隠しても、同じバイナリ内で Synth-80 同梱の別バージョンとリンクされると ODR 違反になりうるため）。
 - **ADR-07（各製品のフレームワーク）** — *v1.2*: MixCompare / ZeroEQ / ZeroComp / ZeroLimit は **JUCE を継続**する（いずれも OSS として公開しているため、JUCE のライセンス条件と両立する）。Synth-80 / Synth81Z は iPlug2。MixCompare の `iPlug2-migration` ブランチは JmRemote の前提にしない。したがって**先に作り込むアダプタは JUCE 用**で、MixCompare で固めたものを Zero シリーズへそのまま展開し、iPlug2 アダプタは Synth 統合時（Phase 4）に作る。
 - **ADR-08（プラグイン統合の 3 層構造）** — *v1.2*: プラグイン側を (1) 通信層 `cpp/jmremote-client`（フレームワーク非依存）、(2) フレームワーク層 `cpp/adapters/{juce,iplug2}`（パラメータ監視・スレッド受け渡し・ライフタイム）、(3) **製品結線層（各プラグインのリポジトリ側）**（公開パラメータ・固有コマンド・状態 JSON・メーター構成）に分ける。製品の内部構造に触れるコードは (3) にだけ置き、JmRemote には持ち込まない。取り込みは `FetchContent`（タグ固定）とし、手元の開発時は `-DFETCHCONTENT_SOURCE_DIR_JMREMOTE=<JmRemote のパス>` で差し替える（CI の再現性と手元の編集ループを両立）。PoV の `add_subdirectory(../JmRemote/...)` は廃止する。
-- **ADR-10（ハブ管理画面は `web/` の別エントリ）** — *v1.2*: Tauri 版ハブの管理画面（QR・承認・端末管理）は、スマホ UI と同じ `web/` に別エントリ `admin.html` として置き、`web/dist-admin` に別ビルドして Tauri に埋め込む。理由: (1) React 19 + MUI + TypeScript strict の同じ技術・テーマ・生成型をそのまま使え、別の JS プロジェクトを増やさない、(2) ビルド出力を分けることで、管理画面が LAN に配信されることはない。CLI 版の簡易管理ページ（`/admin`、ループバックのみ）は開発用に残し、データは同じ `hub-core::admin` から取る。
+- **ADR-10（ハブ管理画面は `web/` の別エントリ）** — *v1.2*: Tauri 版ハブの管理画面（QR・承認・端末管理）は、スマホ UI と同じ `web/` に別エントリ `admin.html` として置き、`web/dist-admin` に別ビルドして Tauri に埋め込む。理由: (1) React 19 + MUI + TypeScript strict の同じ技術・テーマ・生成型をそのまま使え、別の JS プロジェクトを増やさない、(2) ビルド出力を分けることで、管理画面が LAN に配信されることはない。画面のデータは `hub-core::admin` から同じプロセス内で取る（HTTP は使わない。ADR-12）。
+- **ADR-11（UI のデザインシステムと言語）** — *v1.2*: JmRemote の UI はすべて **MixCompare を含む Zero シリーズのデザインシステムを踏襲**する（スレートのウィンドウ背景、暗いパネル、細い製品名ヘッダー、大文字の小見出し、Jost / Red Hat Mono、primary `#4fc3f7`・accent `#ffab00`）。トークンと部品は `web/src/design/` に集約し、製品の `webui/src/theme/index.ts` と同じ値を保つ。**ハブアプリ（Tauri 版の管理画面・トレイ・エラーメッセージ、開発用 CLI の表示）の UI は英語のみ**。スマホ UI の言語は別途決める。
+- **ADR-12（HTTP の管理 API を持たない・CLI は開発専用）** — *v1.2*: ハブは**管理機能を HTTP で公開しない**。ループバック（127.0.0.1）で待ち受けるのはプラグイン用の `/plugin` だけにする。Tauri 版は管理画面から同じプロセス内の関数を呼び、開発用 CLI は QR をターミナルに描いて承認もターミナルのキー入力で行う。理由: Phase 1-C で塞いだ DNS リバインディング・CSRF の穴は、CLI 用に用意したループバックの管理 API（`/admin/*`）のものだった。Tauri 版はこの API を使っていないのに同じものを公開しており、検査で守るより入口そのものをなくす方が確実。CLI は WebView のビルド環境なしで動かせる開発・デバッグ用、Tauri 版が未確認の OS での逃げ道として残すが、**インストーラや署名の対象にせず配布しない**。テスト用に承認を省くオプションも付けない。
 - **ADR-09（製品専用 UI を主役にする）** — *v1.2*: PoV で最も評価が高かったのは「製品専用のタッチ UI で直感的に操作でき、結果が手元の画面に直接返ってくる」点（[07](07-pov-report.md)）。スマホ UI は**製品ごとの専用ビューを第一級**とし、パラメータ記述から自動生成する汎用ビューは「専用ビュー未実装の製品・新パラメータ」のための**フォールバック**に留める。専用ビューは製品非依存のコア（プロトコル・状態管理・ジェスチャー・エコー抑制・メーター描画）の上に薄く載せ、コア側の改善が全製品に効く構造にする。

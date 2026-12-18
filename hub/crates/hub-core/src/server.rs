@@ -9,14 +9,13 @@ use crate::state::{
     build_instances_list_text, HubState, OutboundMsg, UnauthSlot, MAX_CLIENT_QUEUE,
 };
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
-use axum::extract::{ConnectInfo, Path, State};
+use axum::extract::{ConnectInfo, State};
 use axum::http::{header, HeaderMap, HeaderValue, StatusCode, Uri};
-use axum::response::{Html, IntoResponse, Response};
-use axum::routing::{get, post};
-use axum::{Json, Router};
+use axum::response::{IntoResponse, Response};
+use axum::routing::get;
+use axum::Router;
 use futures_util::{SinkExt, StreamExt};
 use rust_embed::Embed;
-use serde_json::json;
 use std::net::SocketAddr;
 use std::time::Duration;
 use tokio::sync::mpsc;
@@ -52,82 +51,14 @@ fn id_of_client_frame(text: &str) -> Option<String> {
 #[folder = "../../../web/dist"]
 struct WebAssets;
 
+/// The loopback listener (127.0.0.1) serves exactly one thing: the plugin WebSocket. There is
+/// deliberately no HTTP management API here: the Tauri app manages the hub in-process and the
+/// development CLI in its terminal, so no browser can reach management functions at all
+/// (no DNS-rebinding / CSRF surface).
 pub fn build_loopback_router(state: HubState) -> Router {
     Router::new()
         .route("/plugin", get(plugin_ws_handler))
-        .route("/admin", get(admin_page_handler))
-        .route("/admin/status", get(admin_status_handler))
-        .route("/admin/rotate-qr", post(admin_rotate_qr_handler))
-        .route("/admin/approve/{id}", post(admin_approve_handler))
-        .route("/admin/reject/{id}", post(admin_reject_handler))
-        .route("/admin/revoke/{id}", post(admin_revoke_handler))
-        .route("/admin/revoke-all", post(admin_revoke_all_handler))
-        .layer(axum::middleware::map_response(loopback_security_headers))
         .with_state(state)
-}
-
-/// Responses on the loopback listener (the CLI management page and its API) are never framed
-/// (clickjacking on the approve button) or cached (they carry the pair token).
-async fn loopback_security_headers(mut res: Response) -> Response {
-    let h = res.headers_mut();
-    h.insert(header::X_FRAME_OPTIONS, HeaderValue::from_static("DENY"));
-    h.insert(
-        header::CONTENT_SECURITY_POLICY,
-        HeaderValue::from_static("frame-ancestors 'none'"),
-    );
-    h.insert(
-        header::X_CONTENT_TYPE_OPTIONS,
-        HeaderValue::from_static("nosniff"),
-    );
-    h.insert(
-        header::REFERRER_POLICY,
-        HeaderValue::from_static("no-referrer"),
-    );
-    h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
-    res
-}
-
-/// Guards the loopback management page and API (used with the CLI):
-/// - loopback peers only;
-/// - `Host` must be `127.0.0.1:<port>` or `localhost:<port>`. A hostile site that resolves its
-///   own name to 127.0.0.1 (DNS rebinding) sends its own name as Host and is refused;
-/// - browsers must not reach it from another site: `Sec-Fetch-Site` (when sent) must be
-///   `same-origin` or `none`, and requests that change something must carry no `Origin` or this
-///   page's own origin (CSRF on approve / revoke / rotate).
-async fn admin_guard(
-    state: &HubState,
-    headers: &HeaderMap,
-    addr: SocketAddr,
-    mutating: bool,
-) -> Result<(), Response> {
-    let forbidden = || StatusCode::FORBIDDEN.into_response();
-    if !addr.ip().is_loopback() {
-        return Err(forbidden());
-    }
-    let port = state.inner.read().await.loopback_port;
-    let host = headers
-        .get(header::HOST)
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("");
-    let allowed_hosts = [format!("127.0.0.1:{port}"), format!("localhost:{port}")];
-    let Some(host) = allowed_hosts.iter().find(|h| host.eq_ignore_ascii_case(h)) else {
-        return Err(forbidden());
-    };
-    if let Some(site) = headers.get("sec-fetch-site") {
-        let site = site.to_str().unwrap_or("");
-        if site != "same-origin" && site != "none" {
-            return Err(forbidden());
-        }
-    }
-    if mutating {
-        if let Some(origin) = headers.get(header::ORIGIN) {
-            let origin = origin.to_str().unwrap_or("");
-            if !origin.eq_ignore_ascii_case(&format!("http://{host}")) {
-                return Err(forbidden());
-            }
-        }
-    }
-    Ok(())
 }
 
 pub fn build_lan_router(state: HubState) -> Router {
@@ -580,165 +511,3 @@ async fn static_asset_handler(
     );
     resp
 }
-
-// --- Loopback-only Admin UI & API (for PoV pairing approval & device visibility) ---
-
-async fn admin_status_handler(
-    State(state): State<HubState>,
-    headers: HeaderMap,
-    ConnectInfo(addr): ConnectInfo<SocketAddr>,
-) -> Response {
-    if let Err(denied) = admin_guard(&state, &headers, addr, false).await {
-        return denied;
-    }
-    Json(crate::admin::admin_status(&state).await).into_response()
-}
-
-async fn admin_rotate_qr_handler(
-    State(state): State<HubState>,
-    headers: HeaderMap,
-    ConnectInfo(addr): ConnectInfo<SocketAddr>,
-) -> Response {
-    if let Err(denied) = admin_guard(&state, &headers, addr, true).await {
-        return denied;
-    }
-    let url = state.rotate_pair_token().await;
-    Json(json!({ "qrUrl": url })).into_response()
-}
-
-async fn admin_approve_handler(
-    State(state): State<HubState>,
-    headers: HeaderMap,
-    ConnectInfo(addr): ConnectInfo<SocketAddr>,
-    Path(id): Path<String>,
-) -> Response {
-    if let Err(denied) = admin_guard(&state, &headers, addr, true).await {
-        return denied;
-    }
-    let ok = state.decide_approval(&id, true).await;
-    Json(json!({ "ok": ok })).into_response()
-}
-
-async fn admin_reject_handler(
-    State(state): State<HubState>,
-    headers: HeaderMap,
-    ConnectInfo(addr): ConnectInfo<SocketAddr>,
-    Path(id): Path<String>,
-) -> Response {
-    if let Err(denied) = admin_guard(&state, &headers, addr, true).await {
-        return denied;
-    }
-    let ok = state.decide_approval(&id, false).await;
-    Json(json!({ "ok": ok })).into_response()
-}
-
-async fn admin_revoke_handler(
-    State(state): State<HubState>,
-    headers: HeaderMap,
-    ConnectInfo(addr): ConnectInfo<SocketAddr>,
-    Path(id): Path<String>,
-) -> Response {
-    if let Err(denied) = admin_guard(&state, &headers, addr, true).await {
-        return denied;
-    }
-    let ok = state.revoke_client(&id).await;
-    Json(json!({ "ok": ok })).into_response()
-}
-
-async fn admin_revoke_all_handler(
-    State(state): State<HubState>,
-    headers: HeaderMap,
-    ConnectInfo(addr): ConnectInfo<SocketAddr>,
-) -> Response {
-    if let Err(denied) = admin_guard(&state, &headers, addr, true).await {
-        return denied;
-    }
-    state.revoke_all_clients().await;
-    Json(json!({ "ok": true })).into_response()
-}
-
-async fn admin_page_handler(
-    State(state): State<HubState>,
-    headers: HeaderMap,
-    ConnectInfo(addr): ConnectInfo<SocketAddr>,
-) -> Response {
-    if let Err(denied) = admin_guard(&state, &headers, addr, false).await {
-        return denied;
-    }
-    Html(ADMIN_HTML).into_response()
-}
-
-const ADMIN_HTML: &str = r#"<!doctype html>
-<html lang="ja">
-<head>
-<meta charset="utf-8" />
-<meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>JmRemote Hub — Local Admin</title>
-<style>
-  body { font-family: system-ui, sans-serif; background: #1a2024; color: #e6eef2; margin: 24px; max-width: 780px; }
-  h1, h2 { color: #4fc3f7; margin-top: 24px; }
-  .card { background: #252c31; border-radius: 10px; padding: 16px; margin-bottom: 16px; }
-  .qr { background: #fff; display: inline-block; padding: 12px; border-radius: 8px; }
-  button { background: #4fc3f7; color: #0c1317; border: 0; border-radius: 6px; padding: 8px 14px; font-weight: 600; cursor: pointer; margin-right: 8px; }
-  button.danger { background: #ef5350; color: #fff; }
-  code { background: #14191c; padding: 2px 6px; border-radius: 4px; word-break: break-all; }
-  .notice { font-size: 13px; color: #b0bec5; line-height: 1.6; }
-  .row { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid #333c42; }
-</style>
-</head>
-<body>
-  <h1>JmRemote Hub（ローカル管理）</h1>
-  <div class="card">
-    <h2>1. スマホ接続用 QR コード</h2>
-    <div id="qr" class="qr"></div>
-    <p><code id="qrUrl"></code></p>
-    <button onclick="rotateQr()">新しい QR を発行</button>
-    <p class="notice">
-      ※ ローカル接続のため暗号化（HTTPS）を使っておらず、スマホブラウザに「保護されていない通信」と表示されます。
-      インターネットへの送信や音声データの送信は一切行いませんが、信頼できるプライベート Wi-Fi（自宅・スタジオ）でのみご利用ください。
-    </p>
-  </div>
-  <div class="card">
-    <h2>2. 承認待ちのスマホ</h2>
-    <div id="pending">なし</div>
-  </div>
-  <div class="card">
-    <h2>3. 接続中の端末 <button class="danger" onclick="revokeAll()">全切断</button></h2>
-    <div id="clients">なし</div>
-  </div>
-  <div class="card">
-    <h2>4. 接続中のプラグイン</h2>
-    <div id="instances">なし</div>
-  </div>
-<script>
-function esc(s) { const d = document.createElement('div'); d.textContent = String(s ?? ''); return d.innerHTML; }
-async function refresh() {
-  const res = await fetch('/admin/status');
-  const d = await res.json();
-  document.getElementById('qr').innerHTML = d.qrSvg;
-  document.getElementById('qrUrl').textContent = d.qrUrl;
-  const pEl = document.getElementById('pending');
-  pEl.innerHTML = d.pendingApprovals.length ? d.pendingApprovals.map(p =>
-    `<div class="row"><div><b>${esc(p.deviceName)}</b> (${esc(p.peerIp)}) — コード: <code>${esc(p.approvalCode)}</code></div>
-     <div><button onclick="decide('${esc(p.requestId)}',true)">許可</button><button class="danger" onclick="decide('${esc(p.requestId)}',false)">拒否</button></div></div>`
-  ).join('') : 'なし';
-  const cEl = document.getElementById('clients');
-  cEl.innerHTML = d.connectedClients.length ? d.connectedClients.map(c =>
-    `<div class="row"><div><b>${esc(c.deviceName)}</b> (${esc(c.peerIp)}) [${c.connected ? '接続中' : '待機'}]</div>
-     <div><button class="danger" onclick="revoke('${esc(c.clientId)}')">切断</button></div></div>`
-  ).join('') : 'なし';
-  const iEl = document.getElementById('instances');
-  iEl.innerHTML = d.instances.length ? d.instances.map(i =>
-    `<div class="row"><div><b>${esc(i.pluginName)}</b> (${esc(i.format)}) — ${esc(i.nickname || i.trackName || i.instanceId)}</div></div>`
-  ).join('') : 'なし';
-}
-async function rotateQr() { await fetch('/admin/rotate-qr', { method: 'POST' }); refresh(); }
-async function decide(id, ok) { await fetch(`/admin/${ok ? 'approve' : 'reject'}/${id}`, { method: 'POST' }); refresh(); }
-async function revoke(id) { await fetch(`/admin/revoke/${id}`, { method: 'POST' }); refresh(); }
-async function revokeAll() { await fetch('/admin/revoke-all', { method: 'POST' }); refresh(); }
-refresh();
-setInterval(refresh, 1500);
-</script>
-</body>
-</html>
-"#;

@@ -51,7 +51,6 @@ pub struct HubHandle {
     pub loopback_port: u16,
     pub lan_ip: Ipv4Addr,
     pub lan_port: u16,
-    pub admin_url: String,
     pub qr_url: String,
     pub lan_interface: LanInterface,
     server_tasks: Vec<JoinHandle<()>>,
@@ -140,7 +139,6 @@ pub async fn start_hub(cfg: HubConfig) -> std::io::Result<HubHandle> {
     );
 
     let qr_url = state.current_qr_url().await;
-    let admin_url = format!("http://127.0.0.1:{}/admin", loopback_port);
 
     if cfg.write_lock_file {
         let g = state.inner.read().await;
@@ -186,7 +184,6 @@ pub async fn start_hub(cfg: HubConfig) -> std::io::Result<HubHandle> {
         loopback_port,
         lan_ip: lan_iface.ip,
         lan_port,
-        admin_url,
         qr_url,
         lan_interface: lan_iface,
         server_tasks,

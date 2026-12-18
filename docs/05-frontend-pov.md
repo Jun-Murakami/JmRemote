@@ -5,7 +5,7 @@
 既存 6 製品の `webui` と完全に揃え、デザイントークン・コンポーネント資産を再利用する。
 
 - **ビルド / 言語**: Vite + TypeScript（`strict`、`any` 禁止）
-- **UI**: React 19 + MUI（ダーク基調：背景 `#1E2428` / surface `#252525` / primary `#4fc3f7` / accent `#ffab00`）
+- **UI**: React 19 + MUI。**デザインシステムは MixCompare を含む Zero シリーズを踏襲する**（ADR-11）。共通モジュール `web/src/design/`（`zeroTheme`・色トークン・`ProductHeader` / `Panel` / `SectionLabel`・`zero.css`）は各製品の `webui/src/theme/index.ts` と `App.css` を写したもの（ウィンドウ背景 `#606F77` / パネル `#252525` / primary `#4fc3f7` / accent `#ffab00` / Jost・Red Hat Mono / 角丸 8）。製品側のテーマが変わったらここも直す。ハブ管理画面は適用済み、スマホ UI はこれから組む段階で順次載せ替える
 - **フォント**: `@fontsource/jost`（ラベル）、`@fontsource/red-hat-mono`（数値表示）
 - **状態管理**: Zustand + `useSyncExternalStore`（WS 購読に `useEffect` を乱用しない）
 - **Lint / Format**: Biome（**`crypto.randomUUID` / `crypto.subtle` / `navigator.clipboard` / `navigator.wakeLock` 等の Secure Context 必須 API を静的ルールで禁止**し、コマンド ID は単調増加カウンタ `cmd-${++seq}` を使用）

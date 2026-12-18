@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "admin-preview",
+      "runtimeExecutable": "bun",
+      "runtimeArgs": ["--cwd=web", "run", "dev:admin-preview"],
+      "port": 5180
+    }
+  ]
+}

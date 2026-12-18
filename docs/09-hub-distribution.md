@@ -24,9 +24,11 @@ cargo build -p jmremote-hub-tauri
 ./target/debug/jmremote-hub.exe
 ```
 
+- **開発用 CLI**（`cargo run -p jmremote-hub-cli`）: Tauri や WebView なしでハブを動かせる。QR はターミナルに描かれ、接続要求には `y` で答える。`r` = QR の更新、`s` = スマホとプラグインの一覧、`d <番号>` = スマホの切断、`q` = 終了。**配布物には含めない**（ADR-12）。Tauri 版とは同時に動かない。
 - `hub/` のワークスペースは `default-members` に Tauri アプリを含めていない。`cargo build` / `cargo test` / `cargo clippy` を素で実行するとコアと CLI だけが対象になる（WebView のビルド環境と `web/dist-admin` を要求しないため）。Tauri アプリは `-p jmremote-hub-tauri` で明示する。
 - デバッグビルドはコンソールが開き、ログが見える（`RUST_LOG=debug` で詳細）。リリースビルドはコンソールなし（`windows_subsystem = "windows"`）。
 - 管理画面だけを直すときは `bun run build:admin` のあと Tauri アプリを再ビルドする（`frontendDist` はコンパイル時に埋め込まれる）。
+- **見た目の確認は Tauri アプリを起動せずにできる**: `cd web && bun run dev:admin-preview` で `http://localhost:5180/admin.html` を開くと、Tauri の API をサンプルデータのモック（`web/src/admin/preview/mockTauri.ts`）に差し替えた管理画面がブラウザで動く。ボタンも操作できる。本番ビルドには含まれない。
 
 ## 3. アプリの振る舞い（docs/01 §4 の実装）
 
@@ -35,7 +37,8 @@ cargo build -p jmremote-hub-tauri
 | 二重起動防止 | (1) Tauri の single-instance プラグイン：2 つ目の起動は既存ウィンドウを前面に出して終了する。(2) `hub-core` のユーザー単位の排他ロック（`hub.lock` に OS のファイルロック）：Tauri 版と CLI 版も同時には動かない（後から起動した方が「別の JmRemote Hub が起動しています」で止まる） |
 | ハブ ID | `hub-id` ファイルに永続化。Tauri 版と CLI 版で共通（Windows / macOS は `hub.json` と同じフォルダ、Linux は `$XDG_CONFIG_HOME/jmremote`） |
 | ウィンドウを閉じる | 非表示にするだけ（トレイに常駐し、ハブは動き続ける） |
-| トレイ | 左クリックでウィンドウ表示。メニュー：ウィンドウを表示 / QR を更新 / JmRemote Hub を終了 |
+| トレイ | 左クリックでウィンドウ表示。メニュー：Show Window / Renew QR Code / Quit JmRemote Hub |
+| 言語・見た目 | 英語のみ。Zero シリーズのデザインシステム（`web/src/design/`、ADR-11） |
 | 承認依頼 | 新しい依頼が来ると、非表示でもウィンドウを前面に出し、タスクバーで注意を引く |
 | ネットワークの切り替え | ハブを同じプロセス内で再起動する（スマホとプラグインはいったん切断。プラグインは自動再接続）。選択はアプリの設定フォルダの `settings.json` に保存 |
 | 自動選択 | デフォルトルート側のプライベート IPv4 を優先し、VMware / VirtualBox などの仮想アダプタは後ろに回す。VPN・Docker・WSL のインターフェースは候補に出さない |

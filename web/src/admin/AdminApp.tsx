@@ -1,3 +1,6 @@
+// Management window of the JmRemote Hub desktop app. English only; Zero series design system
+// (web/src/design).
+
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
@@ -11,26 +14,15 @@ import DialogTitle from '@mui/material/DialogTitle';
 import MenuItem from '@mui/material/MenuItem';
 import Paper from '@mui/material/Paper';
 import Stack from '@mui/material/Stack';
-import { createTheme, ThemeProvider } from '@mui/material/styles';
+import { ThemeProvider } from '@mui/material/styles';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
-import { type ReactNode, useState } from 'react';
+import { useState } from 'react';
+import { monoFontFamily, Panel, ProductHeader, SectionLabel, zeroTheme } from '../design';
 import { useAdminStore } from './adminStore';
-import { type AdminStatus, type HostPlatform, hubApi, type HubView } from './hubApi';
+import { type AdminStatus, type HostPlatform, hubApi, type HubView, type PendingApproval } from './hubApi';
 
-const theme = createTheme({
-  palette: {
-    mode: 'dark',
-    primary: { main: '#4fc3f7' },
-    secondary: { main: '#ffab00' },
-    background: { default: '#1a2024', paper: '#252c31' },
-  },
-  typography: {
-    fontFamily: "'Jost', system-ui, -apple-system, sans-serif",
-  },
-});
-
-const mono = { fontFamily: "'Red Hat Mono', ui-monospace, monospace" } as const;
+const mono = { fontFamily: monoFontFamily } as const;
 
 /** A confirmation step for actions that drop connections. */
 interface PendingConfirm {
@@ -47,39 +39,42 @@ export function AdminApp() {
   const [confirm, setConfirm] = useState<PendingConfirm | null>(null);
 
   return (
-    <ThemeProvider theme={theme}>
+    <ThemeProvider theme={zeroTheme}>
       <CssBaseline />
-      <Box sx={{ height: '100dvh', overflowY: 'auto', p: 2 }}>
-        <Stack spacing={2}>
-          <Header view={view} />
-          {syncError && <Alert severity="error">ハブの状態を読めません: {syncError}</Alert>}
+      <Box sx={{ height: '100dvh', overflowY: 'auto', px: 2, pb: 2 }}>
+        <ProductHeader name="JmRemote Hub" />
+        <Stack spacing={1}>
+          {syncError && <Alert severity="error">Can't read the hub's state: {syncError}</Alert>}
           {commandError && (
             <Alert severity="warning" onClose={() => useAdminStore.setState({ commandError: null })}>
               {commandError}
             </Alert>
           )}
           {view === null ? (
-            <Typography color="text.secondary">ハブに接続しています…</Typography>
+            <Typography variant="body2" color="text.secondary" sx={{ px: 1 }}>
+              Connecting to the hub…
+            </Typography>
           ) : view.status === null ? (
             <NotRunning view={view} />
           ) : (
             <Running view={view} status={view.status} onConfirm={setConfirm} />
           )}
           {view !== null && (
-            <Box sx={{ textAlign: 'center', pt: 1 }}>
+            <Box sx={{ textAlign: 'center' }}>
               <Button
                 color="inherit"
                 size="small"
+                sx={{ color: 'text.secondary' }}
                 onClick={() =>
                   setConfirm({
-                    title: 'JmRemote Hub を終了しますか？',
-                    body: 'スマホとプラグインの接続がすべて切れ、LAN の待ち受けを閉じます。',
-                    confirmLabel: '終了',
+                    title: 'Quit JmRemote Hub?',
+                    body: 'All phones and plugins will be disconnected, and the hub stops listening on the network.',
+                    confirmLabel: 'Quit',
                     action: hubApi.quit,
                   })
                 }
               >
-                ハブを終了
+                Quit JmRemote Hub
               </Button>
             </Box>
           )}
@@ -87,29 +82,6 @@ export function AdminApp() {
       </Box>
       <ConfirmDialog confirm={confirm} onClose={() => setConfirm(null)} />
     </ThemeProvider>
-  );
-}
-
-function Header({ view }: { view: HubView | null }) {
-  const running = view?.status != null;
-  return (
-    <Stack direction="row" alignItems="center" justifyContent="space-between">
-      <Box>
-        <Typography variant="h6" fontWeight={700}>
-          JmRemote Hub
-        </Typography>
-        {view?.status && (
-          <Typography variant="caption" color="text.secondary" sx={mono}>
-            v{view.status.hubVersion}
-          </Typography>
-        )}
-      </Box>
-      <Chip
-        size="small"
-        color={running ? 'success' : view?.error ? 'error' : 'default'}
-        label={running ? '待ち受け中' : view?.error ? '停止中' : '起動中'}
-      />
-    </Stack>
   );
 }
 
@@ -121,11 +93,11 @@ function NotRunning({ view }: { view: HubView }) {
       severity="error"
       action={
         <Button color="inherit" size="small" disabled={busy} onClick={() => run(hubApi.retryStart)}>
-          再試行
+          Retry
         </Button>
       }
     >
-      {view.error ?? 'ハブが起動していません。'}
+      {view.error ?? 'The hub is not running.'}
     </Alert>
   );
 }
@@ -142,54 +114,42 @@ function Running({
   return (
     <>
       {status.pendingApprovals.map((p) => (
-        <ApprovalCard key={p.requestId} {...p} />
+        <ApprovalCard key={p.requestId} request={p} />
       ))}
-      <PairingCard view={view} status={status} onConfirm={onConfirm} />
-      <DevicesCard status={status} onConfirm={onConfirm} />
-      <PluginsCard status={status} />
-      <NoticeCard platform={view.platform} />
+      <PairingPanel view={view} status={status} onConfirm={onConfirm} />
+      <PhonesPanel status={status} onConfirm={onConfirm} />
+      <PluginsPanel status={status} />
+      <NoticePanel platform={view.platform} />
     </>
   );
 }
 
-function Section({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
-  return (
-    <Paper variant="outlined" sx={{ p: 2 }}>
-      <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 1.5 }}>
-        <Typography variant="subtitle1" fontWeight={700}>
-          {title}
-        </Typography>
-        {action}
-      </Stack>
-      {children}
-    </Paper>
-  );
-}
-
-function ApprovalCard(p: { requestId: string; approvalCode: string; deviceName: string; peerIp: string }) {
+function ApprovalCard({ request }: { request: PendingApproval }) {
   const busy = useAdminStore((s) => s.busy);
   const run = useAdminStore((s) => s.run);
   return (
-    <Paper sx={{ p: 2, border: 2, borderColor: 'secondary.main' }}>
-      <Typography variant="subtitle1" fontWeight={700} gutterBottom>
-        接続の承認待ち
+    <Paper elevation={2} sx={{ px: 2, pt: 1.5, pb: 2, border: 1, borderColor: 'secondary.main' }}>
+      <SectionLabel sx={{ color: 'secondary.main', mb: 1 }}>Connection request</SectionLabel>
+      <Typography>{request.deviceName}</Typography>
+      <Typography variant="caption" color="text.secondary" sx={mono}>
+        {request.peerIp}
       </Typography>
-      <Typography>{p.deviceName}</Typography>
-      <Typography variant="body2" color="text.secondary" sx={mono}>
-        {p.peerIp}
+      <Typography variant="h3" align="center" sx={{ ...mono, my: 1.5, letterSpacing: 4 }}>
+        {request.approvalCode}
       </Typography>
-      <Typography variant="h3" align="center" sx={{ ...mono, my: 2, letterSpacing: 4 }}>
-        {p.approvalCode}
-      </Typography>
-      <Typography variant="body2" color="text.secondary" gutterBottom>
-        スマホに表示されている照合コードと同じときだけ承認してください。
+      <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
+        Approve only if this code matches the one shown on the phone.
       </Typography>
       <Stack direction="row" spacing={1} justifyContent="flex-end">
-        <Button disabled={busy} onClick={() => run(() => hubApi.reject(p.requestId))}>
-          拒否
+        <Button disabled={busy} onClick={() => run(() => hubApi.reject(request.requestId))}>
+          Reject
         </Button>
-        <Button variant="contained" disabled={busy} onClick={() => run(() => hubApi.approve(p.requestId))}>
-          承認
+        <Button
+          variant="contained"
+          disabled={busy}
+          onClick={() => run(() => hubApi.approve(request.requestId))}
+        >
+          Approve
         </Button>
       </Stack>
     </Paper>
@@ -198,7 +158,7 @@ function ApprovalCard(p: { requestId: string; approvalCode: string; deviceName: 
 
 const AUTO_INTERFACE = '__auto__';
 
-function PairingCard({
+function PairingPanel({
   view,
   status,
   onConfirm,
@@ -216,19 +176,19 @@ function PairingCard({
     if (value === selected) return;
     const name = value === AUTO_INTERFACE ? null : value;
     onConfirm({
-      title: 'ネットワークを切り替えますか？',
-      body: 'ハブを再起動します。接続中のスマホとプラグインはいったん切断されます（プラグインは自動で再接続します）。',
-      confirmLabel: '切り替える',
+      title: 'Switch network?',
+      body: 'The hub restarts. Connected phones and plugins are disconnected for a moment; plugins reconnect automatically.',
+      confirmLabel: 'Switch',
       action: () => hubApi.selectInterface(name),
     });
   };
 
   return (
-    <Section
-      title="スマホで接続"
+    <Panel
+      label="Pair a phone"
       action={
         <Button size="small" disabled={busy} onClick={() => run(hubApi.renewQr)}>
-          QR を更新
+          Renew QR code
         </Button>
       }
     >
@@ -236,43 +196,46 @@ function PairingCard({
         <Box sx={{ position: 'relative', bgcolor: '#fff', borderRadius: 1, p: 1, lineHeight: 0 }}>
           <img
             src={qrSrc}
-            alt="ペアリング用 QR コード"
-            width={220}
-            height={220}
-            style={{ opacity: status.pairTokenUsed ? 0.15 : 1 }}
+            alt="QR code for pairing a phone"
+            width={208}
+            height={208}
+            style={{ opacity: status.pairTokenUsed ? 0.12 : 1 }}
           />
           {status.pairTokenUsed && (
             <Stack
-              sx={{ position: 'absolute', inset: 0, color: '#1a2024', p: 2 }}
+              sx={{ position: 'absolute', inset: 0, color: zeroTheme.palette.background.paper, p: 2 }}
               alignItems="center"
               justifyContent="center"
               spacing={1}
             >
-              <Typography align="center" fontWeight={700} sx={{ lineHeight: 1.4 }}>
-                この QR は使用済みです
+              <Typography align="center" fontWeight={600}>
+                This QR code has been used
               </Typography>
               <Button variant="contained" size="small" disabled={busy} onClick={() => run(hubApi.renewQr)}>
-                QR を更新
+                Renew QR code
               </Button>
             </Stack>
           )}
         </Box>
         <Typography variant="body2" color="text.secondary" align="center">
-          スマホのカメラで読み取ると、ブラウザで操作画面が開きます。QR は 1 台につき 1 回使えます。
+          Scan it with the phone's camera to open the remote in the phone's browser. Each QR code pairs one phone.
         </Typography>
-        <Typography variant="body2" sx={mono}>
-          {status.lanUrl}
-        </Typography>
+        <Stack direction="row" spacing={1} alignItems="center">
+          <Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: 'success.main' }} />
+          <Typography variant="caption" sx={mono}>
+            Listening on {status.lanUrl.replace('http://', '')}
+          </Typography>
+        </Stack>
         <TextField
           select
           fullWidth
           size="small"
-          label="使うネットワーク"
+          label="Network"
           value={selected}
           disabled={busy}
           onChange={(e) => changeInterface(e.target.value)}
         >
-          <MenuItem value={AUTO_INTERFACE}>自動（{status.lanInterface.name}）</MenuItem>
+          <MenuItem value={AUTO_INTERFACE}>Automatic ({status.lanInterface.name})</MenuItem>
           {view.interfaces.map((i) => (
             <MenuItem key={i.name} value={i.name}>
               {i.name} — {i.ip}
@@ -280,17 +243,17 @@ function PairingCard({
           ))}
         </TextField>
       </Stack>
-    </Section>
+    </Panel>
   );
 }
 
-function DevicesCard({ status, onConfirm }: { status: AdminStatus; onConfirm: (c: PendingConfirm) => void }) {
+function PhonesPanel({ status, onConfirm }: { status: AdminStatus; onConfirm: (c: PendingConfirm) => void }) {
   const busy = useAdminStore((s) => s.busy);
   const run = useAdminStore((s) => s.run);
   const clients = status.connectedClients;
   return (
-    <Section
-      title="接続を許可したスマホ"
+    <Panel
+      label="Phones"
       action={
         clients.length > 0 && (
           <Button
@@ -299,64 +262,69 @@ function DevicesCard({ status, onConfirm }: { status: AdminStatus; onConfirm: (c
             disabled={busy}
             onClick={() =>
               onConfirm({
-                title: 'すべてのスマホを切断しますか？',
-                body: 'もう一度使うには、それぞれのスマホで QR を読み取り直す必要があります。',
-                confirmLabel: 'すべて切断',
+                title: 'Disconnect all phones?',
+                body: 'Each phone will need to scan a new QR code to connect again.',
+                confirmLabel: 'Disconnect all',
                 action: hubApi.disconnectAll,
               })
             }
           >
-            すべて切断
+            Disconnect all
           </Button>
         )
       }
     >
       {clients.length === 0 ? (
         <Typography variant="body2" color="text.secondary">
-          まだありません。
+          No phones yet.
         </Typography>
       ) : (
         <Stack spacing={1}>
           {clients.map((c) => (
             <Stack key={c.clientId} direction="row" alignItems="center" spacing={1}>
               <Box sx={{ flex: 1, minWidth: 0 }}>
-                <Typography noWrap>{c.deviceName}</Typography>
+                <Typography variant="body2" noWrap>
+                  {c.deviceName}
+                </Typography>
                 <Typography variant="caption" color="text.secondary" sx={mono}>
                   {c.peerIp}
                 </Typography>
               </Box>
               <Chip
                 size="small"
+                variant="outlined"
                 color={c.connected ? 'success' : 'default'}
-                label={c.connected ? '接続中' : 'オフライン'}
+                label={c.connected ? 'Online' : 'Offline'}
               />
               <Button size="small" color="error" disabled={busy} onClick={() => run(() => hubApi.disconnect(c.clientId))}>
-                切断
+                Disconnect
               </Button>
             </Stack>
           ))}
         </Stack>
       )}
-    </Section>
+    </Panel>
   );
 }
 
-function PluginsCard({ status }: { status: AdminStatus }) {
+function PluginsPanel({ status }: { status: AdminStatus }) {
   const instances = status.instances;
   return (
-    <Section title="接続中のプラグイン">
+    <Panel label="Plugins">
       {instances.length === 0 ? (
         <Typography variant="body2" color="text.secondary">
-          プラグインの画面で「Remote」をオンにすると、ここに表示されます。
+          Turn on Remote in a plugin's window to see it here.
         </Typography>
       ) : (
         <Stack spacing={1}>
           {instances.map((i) => (
             <Stack key={i.instanceId} direction="row" alignItems="center" spacing={1}>
               <Box sx={{ flex: 1, minWidth: 0 }}>
-                <Typography noWrap>{i.pluginName}</Typography>
+                <Typography variant="body2" noWrap>
+                  {i.pluginName}
+                </Typography>
                 <Typography variant="caption" color="text.secondary" noWrap component="div">
-                  {i.nickname || i.trackName || '（名前なし）'}
+                  {i.nickname || i.trackName || '(unnamed)'}
                 </Typography>
               </Box>
               {i.format && <Chip size="small" variant="outlined" label={i.format} />}
@@ -367,32 +335,35 @@ function PluginsCard({ status }: { status: AdminStatus }) {
           ))}
         </Stack>
       )}
-    </Section>
+    </Panel>
   );
 }
 
-/** User-facing explanation from docs/03-security.md §3. */
-function NoticeCard({ platform }: { platform: HostPlatform }) {
+/** User-facing explanation of docs/03-security.md §3 (English version). */
+function NoticePanel({ platform }: { platform: HostPlatform }) {
   return (
-    <Section title="通信について">
+    <Panel label="About the connection">
       <Stack spacing={1}>
         <Typography variant="body2" color="text.secondary">
-          ローカル接続のため暗号化（HTTPS）を使っておらず、スマホのブラウザに「保護されていない通信」と表示されます。インターネットへの送信や音声データの送信は一切行いませんが、同じ
-          Wi-Fi 内の他の端末から通信を見られる可能性があるため、信頼できるプライベート Wi-Fi（自宅・スタジオ）でのみご利用ください。
+          This is a local connection without encryption (HTTPS), so the phone's browser shows a "Not secure"
+          warning. Nothing is sent to the internet and no audio is transmitted, but other devices on the same
+          Wi-Fi may be able to see the traffic. Use it only on a private Wi-Fi network you trust, such as at home
+          or in your studio.
         </Typography>
         {platform === 'windows' && (
           <Typography variant="body2" color="text.secondary">
-            初回起動時に Windows
-            ファイアウォールの許可画面が出ます。「プライベートネットワーク」のみ許可してください（自宅の Wi-Fi が「パブリック」設定になっている場合は接続できないことがあります）。
+            On first launch, Windows Firewall asks for permission. Allow private networks only. If your Wi-Fi is set
+            to Public, phones may not be able to connect.
           </Typography>
         )}
         {platform === 'macos' && (
           <Typography variant="body2" color="text.secondary">
-            初回起動時に「着信ネットワーク接続」または「ローカルネットワーク」の許可ダイアログが表示されます。スマホと通信するために許可してください。
+            On first launch, macOS asks to allow incoming connections or local network access. Allow it so that
+            phones can connect.
           </Typography>
         )}
       </Stack>
-    </Section>
+    </Panel>
   );
 }
 
@@ -405,10 +376,10 @@ function ConfirmDialog({ confirm, onClose }: { confirm: PendingConfirm | null; o
         <>
           <DialogTitle>{confirm.title}</DialogTitle>
           <DialogContent>
-            <DialogContentText>{confirm.body}</DialogContentText>
+            <DialogContentText sx={{ fontSize: '0.85rem' }}>{confirm.body}</DialogContentText>
           </DialogContent>
           <DialogActions>
-            <Button onClick={onClose}>キャンセル</Button>
+            <Button onClick={onClose}>Cancel</Button>
             <Button
               color="error"
               disabled={busy}

@@ -20,7 +20,7 @@
 
 ## 確定した基本方針（v1.2）
 
-- **ハブ実装**: 独立した **Rust (`axum` + `tokio`)** アプリ。コアロジックは UI 非依存の `hub-core` crate に置き、**本開発の初期段階で Tauri アプリ化**する（トレイ常駐・承認ウィンドウ・QR 表示）。CLI は開発・CI 用に残す。プラグインからの子プロセス自動起動は行わない。
+- **ハブ実装**: 独立した **Rust (`axum` + `tokio`)** アプリ。コアロジックは UI 非依存の `hub-core` crate に置き、**本開発の初期段階で Tauri アプリ化**する（トレイ常駐・承認ウィンドウ・QR 表示）。CLI は開発専用として残し、配布しない（QR と承認はターミナルで行う）。管理機能は HTTP で公開しない（ADR-12）。プラグインからの子プロセス自動起動は行わない。
 - **プロトコル**: [`protocol/`](protocol/) の JSON Schema とフィクスチャを唯一の正とし、Rust / TypeScript / C++ の各実装は同じフィクスチャでテストする（ADR-06）。
 - **フレームワーク**: MixCompare / ZeroEQ / ZeroComp / ZeroLimit は **JUCE を継続**（OSS のため）、Synth-80 / Synth81Z は iPlug2（ADR-07）。
 - **プラグイン側クライアント**: ゼロ外部依存の自前最小 RFC 6455 クライアント（C++17・平文 `ws://127.0.0.1` 専用・PIMPL 隠蔽）。各プラグインからは CMake `FetchContent`（タグ固定）で取り込み、手元の開発時だけ `FETCHCONTENT_SOURCE_DIR_JMREMOTE` でローカルの JmRemote に差し替える。製品固有の結線は各プラグインのリポジトリに置く（ADR-08）。
@@ -50,6 +50,6 @@
 | `hub/` | Rust ワークスペース（`crates/hub-core`, `apps/hub-cli`, `apps/hub-tauri`） | `cargo test`（先に `web` で `bun run build`）。Tauri 版は `bun run build:admin` のあと `cargo build -p jmremote-hub-tauri`（[09](docs/09-hub-distribution.md)） |
 | `cpp/jmremote-client/` | C++17 WS クライアント | `cmake -S cpp/jmremote-client -B build -DJMREMOTE_BUILD_TESTS=ON` → `ctest` |
 | `cpp/adapters/juce/` | JUCE アダプタ（ヘッダオンリー） | 各プラグインのビルドで使用 |
-| `web/` | スマホ向け React アプリ（`index.html`）とハブ管理画面（`admin.html`） | `bun install` → `bun run build` / `bun run build:admin` / `bun run test:run` |
+| `web/` | スマホ向け React アプリ（`index.html`）とハブ管理画面（`admin.html`）。共通デザインは `src/design/`（Zero シリーズ準拠） | `bun install` → `bun run build` / `bun run build:admin` / `bun run test:run`。管理画面の見た目確認は `bun run dev:admin-preview` |
 
 PoV 時点のスナップショットはタグ `pov-0.1` に残してある。

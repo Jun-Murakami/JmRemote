@@ -1,0 +1,140 @@
+// Browser preview of the hub management window (bun run dev:admin-preview).
+//
+// vite.admin-preview.config.ts aliases `@tauri-apps/api/core` and `@tauri-apps/api/event` to
+// this module, so the real AdminApp runs in a normal browser against sample data. Commands
+// change the sample state, so buttons can be tried. Never used in the app build.
+
+import type { HubView, PendingApproval } from '../hubApi';
+
+type Listener = () => void;
+const listeners = new Set<Listener>();
+
+/** A QR-looking SVG (not scannable) so the layout matches the real one. */
+function fakeQr(seed: number): string {
+  const n = 29;
+  let cells = '';
+  for (let y = 0; y < n; y += 1) {
+    for (let x = 0; x < n; x += 1) {
+      const fx = x < 7 ? x : x - (n - 7);
+      const fy = y < 7 ? y : y - (n - 7);
+      const finder = (x < 7 || x >= n - 7) && (y < 7 || y >= n - 7) && !(x >= n - 7 && y >= n - 7);
+      const on = finder
+        ? fx === 0 || fx === 6 || fy === 0 || fy === 6 || (fx >= 2 && fx <= 4 && fy >= 2 && fy <= 4)
+        : ((x * 31 + y * 17 + seed) * 2654435761) % 7 < 3;
+      if (on) cells += `<rect x="${x}" y="${y}" width="1" height="1"/>`;
+    }
+  }
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-1 -1 ${n + 2} ${n + 2}"><rect x="-1" y="-1" width="${n + 2}" height="${n + 2}" fill="#fff"/><g fill="#000">${cells}</g></svg>`;
+}
+
+let qrSeed = 1;
+let pending: PendingApproval[] = [
+  { requestId: 'req-1', approvalCode: '482-915', deviceName: 'iPhone (Safari)', peerIp: '192.168.11.24' },
+];
+
+const view: HubView = {
+  running: true,
+  error: null,
+  preferredInterface: null,
+  platform: 'windows',
+  interfaces: [
+    { name: 'Ethernet 4', ip: '192.168.11.3', netmask: '255.255.255.0' },
+    { name: 'VMware Network Adapter VMnet8', ip: '192.168.60.1', netmask: '255.255.255.0' },
+  ],
+  status: {
+    hubId: '902dcb3f-200e-4c44-8395-04710752521f',
+    hubVersion: '0.1.0',
+    lanInterface: { name: 'Ethernet 4', ip: '192.168.11.3', netmask: '255.255.255.0' },
+    lanUrl: 'http://192.168.11.3:8765',
+    qrUrl: 'http://192.168.11.3:8765/#v=1&pair=…&hub=…',
+    qrSvg: fakeQr(qrSeed),
+    pairTokenUsed: true,
+    pendingApprovals: pending,
+    connectedClients: [
+      { clientId: 'client-1', deviceName: 'iPad (Safari)', peerIp: '192.168.11.31', connected: true },
+      { clientId: 'client-2', deviceName: 'Android (Chrome)', peerIp: '192.168.11.40', connected: false },
+    ],
+    instances: [
+      {
+        instanceId: 'a',
+        instanceShortId: 1,
+        pluginType: 'mixcompare',
+        pluginName: 'MixCompare',
+        trackName: 'Master',
+        nickname: 'Master Ref',
+        format: 'VST3',
+        schemaHash: 'mc',
+      },
+      {
+        instanceId: 'b',
+        instanceShortId: 2,
+        pluginType: 'zeroeq',
+        pluginName: 'ZeroEQ',
+        trackName: 'Vocal',
+        nickname: '',
+        format: 'CLAP',
+        schemaHash: 'zeq',
+      },
+    ],
+  },
+};
+
+function changed() {
+  if (view.status) view.status.pendingApprovals = pending;
+  for (const l of listeners) l();
+}
+
+const commands: Record<string, (args: Record<string, unknown>) => unknown> = {
+  hub_view: () => structuredClone(view),
+  approve_device: ({ requestId }) => {
+    const p = pending.find((x) => x.requestId === requestId);
+    pending = pending.filter((x) => x.requestId !== requestId);
+    if (p && view.status) {
+      view.status.connectedClients.push({
+        clientId: `client-${Date.now()}`,
+        deviceName: p.deviceName,
+        peerIp: p.peerIp,
+        connected: true,
+      });
+    }
+  },
+  reject_device: ({ requestId }) => {
+    if (requestId === 'req-1' && pending.length === 0) throw 'This request has expired or was already handled.';
+    pending = pending.filter((x) => x.requestId !== requestId);
+  },
+  disconnect_device: ({ clientId }) => {
+    if (view.status) view.status.connectedClients = view.status.connectedClients.filter((c) => c.clientId !== clientId);
+  },
+  disconnect_all_devices: () => {
+    if (view.status) view.status.connectedClients = [];
+  },
+  renew_qr: () => {
+    if (view.status) {
+      qrSeed += 1;
+      view.status.qrSvg = fakeQr(qrSeed);
+      view.status.pairTokenUsed = false;
+    }
+  },
+  select_interface: ({ name }) => {
+    view.preferredInterface = (name as string | null) ?? null;
+  },
+  retry_start: () => undefined,
+  quit_hub: () => {
+    view.running = false;
+    view.status = null;
+    view.error = 'The hub is not running. (Preview: reload the page to start over.)';
+  },
+};
+
+export async function invoke<T>(cmd: string, args: Record<string, unknown> = {}): Promise<T> {
+  const handler = commands[cmd];
+  if (!handler) throw new Error(`preview: unknown command ${cmd}`);
+  const result = handler(args);
+  changed();
+  return result as T;
+}
+
+export async function listen(_event: string, handler: Listener): Promise<() => void> {
+  listeners.add(handler);
+  return () => listeners.delete(handler);
+}

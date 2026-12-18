@@ -1,7 +1,5 @@
-//! Read model and actions for the hub's PC-side management UI.
-//!
-//! Shared by the loopback HTTP admin page (`/admin/*`, used with the CLI) and the Tauri app's
-//! commands, so both show and do exactly the same things.
+//! Read model for the hub's PC-side management UIs: the Tauri app's window and the development
+//! CLI's terminal. Both run in the hub's process; there is no HTTP management API.
 
 use crate::protocol::PublicInstanceInfo;
 use crate::security::LanInterface;
@@ -36,6 +34,21 @@ pub fn qr_svg(text: &str) -> String {
         .map(|code| {
             code.render::<qrcode::render::svg::Color>()
                 .min_dimensions(200, 200)
+                .quiet_zone(true)
+                .build()
+        })
+        .unwrap_or_default()
+}
+
+/// Renders `text` as a QR code made of Unicode half blocks for a terminal with a dark
+/// background (light modules are drawn, so phone cameras read it as a normal QR code).
+pub fn qr_terminal(text: &str) -> String {
+    use qrcode::render::unicode::Dense1x2;
+    qrcode::QrCode::new(text.as_bytes())
+        .map(|code| {
+            code.render::<Dense1x2>()
+                .dark_color(Dense1x2::Light)
+                .light_color(Dense1x2::Dark)
                 .quiet_zone(true)
                 .build()
         })

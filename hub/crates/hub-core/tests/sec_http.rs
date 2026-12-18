@@ -1,6 +1,6 @@
 //! Browser-borne attacks and network exposure (review log 06 Security Major "Host / Origin 検証の
 //! 抜け道", Blocker "0.0.0.0 バインド", Minor "HTTP セキュリティヘッダ"; docs/03 §2 DNS
-//! Rebinding / CSWSH / clickjacking).
+//! Rebinding / CSWSH / clickjacking). The loopback listener has no management interface at all.
 
 mod common;
 
@@ -99,99 +99,41 @@ async fn phone_page_is_served_only_for_the_exact_host_with_security_headers() {
 }
 
 #[tokio::test]
-async fn admin_api_refuses_dns_rebinding_and_cross_site_requests() {
+async fn loopback_listener_has_no_management_interface() {
+    // Management happens in-process (Tauri app) or in the terminal (development CLI). Nothing on
+    // 127.0.0.1 besides the plugin socket, so a browser (DNS rebinding, CSRF) has nothing to hit,
+    // even with a perfect Host / Origin.
     let hub = start(timings(), true).await;
     let addr = loopback_addr(&hub);
     let host = format!("127.0.0.1:{}", hub.loopback_port);
     let origin = format!("http://{host}");
-
-    // Same-origin use of the CLI management page works (127.0.0.1 or localhost).
-    let status = http_raw(addr, "GET", "/admin/status", &[("Host", &host)]).await;
-    assert_eq!(status.status, 200);
-    assert!(status.body.contains("qrUrl"));
-    let local = format!("localhost:{}", hub.loopback_port);
-    assert_eq!(
-        http_raw(addr, "GET", "/admin", &[("Host", &local)])
-            .await
-            .status,
-        200
-    );
-    let same_origin_post = http_raw(
-        addr,
-        "POST",
-        "/admin/rotate-qr",
-        &[
-            ("Host", &host),
-            ("Origin", &origin),
-            ("Sec-Fetch-Site", "same-origin"),
-        ],
-    )
-    .await;
-    assert_eq!(same_origin_post.status, 200);
-
-    // DNS rebinding: a hostile name pointing at 127.0.0.1 sends its own Host.
-    let rebinding = http_raw(addr, "GET", "/admin/status", &[("Host", "evil.example:80")]).await;
-    assert_eq!(rebinding.status, 403);
-    assert!(
-        !rebinding.body.contains("pair="),
-        "the pair token must not leak"
-    );
-
-    // CSRF: another site posting to the real address.
     let token_before = pair_token(&hub).await;
-    for (what, headers) in [
-        (
-            "foreign Origin",
-            vec![("Host", host.as_str()), ("Origin", "http://evil.example")],
-        ),
-        (
-            "Origin null",
-            vec![("Host", host.as_str()), ("Origin", "null")],
-        ),
-        (
-            "cross-site fetch",
-            vec![("Host", host.as_str()), ("Sec-Fetch-Site", "cross-site")],
-        ),
+    for (method, path) in [
+        ("GET", "/"),
+        ("GET", "/admin"),
+        ("GET", "/admin/status"),
+        ("POST", "/admin/rotate-qr"),
+        ("POST", "/admin/revoke-all"),
+        ("POST", "/admin/approve/anything"),
     ] {
-        let resp = http_raw(addr, "POST", "/admin/rotate-qr", &headers).await;
-        assert_eq!(resp.status, 403, "{what}");
-        let resp = http_raw(addr, "POST", "/admin/revoke-all", &headers).await;
-        assert_eq!(resp.status, 403, "{what}");
+        let resp = http_raw(
+            addr,
+            method,
+            path,
+            &[
+                ("Host", &host),
+                ("Origin", &origin),
+                ("Sec-Fetch-Site", "same-origin"),
+            ],
+        )
+        .await;
+        assert_eq!(resp.status, 404, "{method} {path}");
+        assert!(
+            !resp.body.contains("pair="),
+            "{method} {path} leaked the pair token"
+        );
     }
     assert_eq!(pair_token(&hub).await, token_before, "nothing was changed");
-
-    // Reading the status from another site is refused as well.
-    let cross_read = http_raw(
-        addr,
-        "GET",
-        "/admin/status",
-        &[("Host", &host), ("Sec-Fetch-Site", "cross-site")],
-    )
-    .await;
-    assert_eq!(cross_read.status, 403);
-    hub.shutdown().await;
-}
-
-#[tokio::test]
-async fn admin_responses_cannot_be_framed_or_cached() {
-    let hub = start(timings(), true).await;
-    let host = format!("127.0.0.1:{}", hub.loopback_port);
-    for path in ["/admin", "/admin/status"] {
-        let resp = http_raw(loopback_addr(&hub), "GET", path, &[("Host", &host)]).await;
-        assert_eq!(resp.status, 200, "{path}");
-        assert_eq!(resp.header("x-frame-options"), Some("DENY"), "{path}");
-        assert_eq!(
-            resp.header("content-security-policy"),
-            Some("frame-ancestors 'none'"),
-            "{path}"
-        );
-        assert_eq!(resp.header("cache-control"), Some("no-store"), "{path}");
-        assert_eq!(
-            resp.header("referrer-policy"),
-            Some("no-referrer"),
-            "{path}"
-        );
-    }
     hub.shutdown().await;
 }
 

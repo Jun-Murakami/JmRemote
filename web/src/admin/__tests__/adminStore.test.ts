@@ -34,11 +34,11 @@ describe('admin store', () => {
   });
 
   it('run executes the command, then refreshes, and the refresh does not hide the error', async () => {
-    invoke.mockRejectedValueOnce('この承認依頼は期限切れです').mockResolvedValueOnce(view);
+    invoke.mockRejectedValueOnce('This request has expired or was already handled.').mockResolvedValueOnce(view);
     await useAdminStore.getState().run(() => hubApi.approve('req-1'));
     expect(invoke.mock.calls[0].slice(0, 2)).toEqual(['approve_device', { requestId: 'req-1' }]);
     expect(invoke.mock.calls[1][0]).toBe('hub_view');
-    expect(useAdminStore.getState().commandError).toBe('この承認依頼は期限切れです');
+    expect(useAdminStore.getState().commandError).toBe('This request has expired or was already handled.');
     expect(useAdminStore.getState().syncError).toBeNull();
     expect(useAdminStore.getState().busy).toBe(false);
   });

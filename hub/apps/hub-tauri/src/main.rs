@@ -2,7 +2,7 @@
 //!
 //! Runs `jmremote-hub-core` in-process and gives it a tray icon and a management window
 //! (`web/admin.html`, built to `web/dist-admin`): QR pairing, device approval, connected phones
-//! and plugins, LAN interface choice, quit.
+//! and plugins, LAN interface choice, quit. The UI is English only.
 //!
 //! Lifecycle rules (docs/01-architecture.md §4):
 //! - one hub per user: the Tauri single-instance plugin focuses the running app, and hub-core's
@@ -101,9 +101,9 @@ impl HubSlot {
             Err(e) => {
                 tracing::error!("hub failed to start: {e}");
                 self.error = Some(match e.kind() {
-                    std::io::ErrorKind::ResourceBusy => "別の JmRemote Hub（アプリまたは CLI）が起動しています。そちらを終了してから「再試行」を押してください。".to_string(),
-                    std::io::ErrorKind::AddrInUse => format!("待ち受けに使えるポートが空いていません（{e}）。他のアプリを終了してから「再試行」を押してください。"),
-                    _ => format!("ハブを起動できませんでした: {e}"),
+                    std::io::ErrorKind::ResourceBusy => "Another JmRemote Hub (the app or the command-line hub) is already running. Quit it, then press Retry.".to_string(),
+                    std::io::ErrorKind::AddrInUse => format!("No free network port to listen on ({e}). Close the app that uses it, then press Retry."),
+                    _ => format!("The hub could not start: {e}"),
                 });
             }
         }
@@ -119,7 +119,7 @@ impl HubSlot {
         self.handle
             .as_ref()
             .map(|h| h.state.clone())
-            .ok_or_else(|| "ハブが起動していません。".to_string())
+            .ok_or_else(|| "The hub is not running.".to_string())
     }
 }
 
@@ -181,7 +181,7 @@ async fn decide(app: &AppState, request_id: &str, approve: bool) -> CmdResult {
     if hub.decide_approval(request_id, approve).await {
         Ok(())
     } else {
-        Err("この承認依頼は期限切れか、すでに処理されています。".into())
+        Err("This request has expired or was already handled.".into())
     }
 }
 
@@ -191,7 +191,7 @@ async fn disconnect_device(app: State<'_, AppState>, client_id: String) -> CmdRe
     if hub.revoke_client(&client_id).await {
         Ok(())
     } else {
-        Err("このスマホはすでに切断されています。".into())
+        Err("This phone is already disconnected.".into())
     }
 }
 
@@ -270,10 +270,10 @@ fn request_quit(app: &AppHandle) {
 }
 
 fn build_tray(app: &tauri::App) -> tauri::Result<()> {
-    let show = MenuItemBuilder::with_id("show", "ウィンドウを表示").build(app)?;
-    let renew = MenuItemBuilder::with_id("renew", "QR を更新").build(app)?;
+    let show = MenuItemBuilder::with_id("show", "Show Window").build(app)?;
+    let renew = MenuItemBuilder::with_id("renew", "Renew QR Code").build(app)?;
     let separator = PredefinedMenuItem::separator(app)?;
-    let quit = MenuItemBuilder::with_id("quit", "JmRemote Hub を終了").build(app)?;
+    let quit = MenuItemBuilder::with_id("quit", "Quit JmRemote Hub").build(app)?;
     let menu = MenuBuilder::new(app)
         .items(&[&show, &renew, &separator, &quit])
         .build()?;

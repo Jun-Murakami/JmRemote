@@ -1,25 +1,47 @@
-//! Development / CI launcher for the hub. End users run the Tauri app (`apps/hub-tauri`); both
-//! share the same hub id and the same per-user instance lock, so only one of them can run.
+//! Development and debugging launcher for the hub. **Not distributed**: end users run the Tauri
+//! app (`apps/hub-tauri`). Both share the hub id and the per-user instance lock, so only one of
+//! them runs at a time.
+//!
+//! Everything happens in this terminal: the QR code is drawn here and connection requests are
+//! approved by typing `y`. The hub has no HTTP management interface, so no browser can reach
+//! management functions.
+//!
+//! Commands while running:
+//!   r      renew the QR code (needed again after a phone has paired)
+//!   s      show phones and plugins
+//!   d <n>  disconnect phone number n (as listed by `s`)
+//!   q      quit (Ctrl+C works too)
 
+use jmremote_hub_core::admin::{admin_status, qr_terminal};
 use jmremote_hub_core::security::{list_private_lan_interfaces, load_or_create_hub_id};
+use jmremote_hub_core::state::HubState;
 use jmremote_hub_core::{start_hub, HubConfig};
+use std::collections::HashSet;
+use std::io::Write;
+use std::time::Duration;
+use tokio::io::{AsyncBufReadExt, BufReader};
+
+const HELP: &str = "Commands: r = renew QR code, s = status, d <n> = disconnect phone n, q = quit";
 
 #[tokio::main]
 async fn main() {
     tracing_subscriber::fmt()
         .with_env_filter(
-            tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()),
+            tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "warn".into()),
         )
         .init();
 
+    println!(
+        "=== JmRemote Hub CLI {} (development) ===",
+        env!("CARGO_PKG_VERSION")
+    );
     let ifaces = list_private_lan_interfaces();
-    println!("=== JmRemote Hub CLI {} ===", env!("CARGO_PKG_VERSION"));
     if ifaces.is_empty() {
-        eprintln!("Warning: No private IPv4 LAN interface detected; falling back to 127.0.0.1");
+        eprintln!("Warning: no private IPv4 LAN interface found; falling back to 127.0.0.1");
     } else {
-        println!("Detected private LAN interfaces:");
+        println!("Private LAN interfaces (the first one is used):");
         for (idx, iface) in ifaces.iter().enumerate() {
-            println!("  [{}] {} ({})", idx, iface.name, iface.ip);
+            println!("  [{idx}] {} ({})", iface.name, iface.ip);
         }
     }
 
@@ -31,9 +53,8 @@ async fn main() {
         }
     };
 
-    let chosen = ifaces.into_iter().next();
     let hub = match start_hub(HubConfig {
-        lan_interface: chosen,
+        lan_interface: ifaces.into_iter().next(),
         hub_id,
         ..HubConfig::default()
     })
@@ -51,17 +72,170 @@ async fn main() {
     };
 
     println!(
-        "\nPlugin Loopback : ws://127.0.0.1:{}/plugin",
+        "\nPlugins connect to ws://127.0.0.1:{}/plugin",
         hub.loopback_port
     );
-    println!("Local Admin UI  : {}", hub.admin_url);
-    println!("Mobile Web URL  : {}", hub.qr_url);
-    println!(
-        "\nOpen the Local Admin UI in your PC browser to view the QR code and approve devices."
-    );
-    println!("Press Ctrl+C to stop.\n");
+    print_qr(&hub.qr_url);
+    println!("{HELP}\n");
 
-    let _ = tokio::signal::ctrl_c().await;
+    let state = hub.state.clone();
+    run_console(&state).await;
+
     println!("\nShutting down JmRemote Hub...");
     hub.shutdown().await;
+    // Reading stdin happens on a blocking thread that cannot be cancelled; exit explicitly so the
+    // process does not wait for one more line.
+    std::process::exit(0);
+}
+
+fn print_qr(url: &str) {
+    println!("\nScan with the phone's camera (each QR code pairs one phone):\n");
+    println!("{}", qr_terminal(url));
+    println!("  {url}\n");
+}
+
+/// Resolves when the console window is closed (Windows gives the process a few seconds, enough
+/// for the ordered shutdown that deletes `hub.json`). Never resolves elsewhere.
+async fn console_closed() {
+    #[cfg(windows)]
+    {
+        if let Ok(mut close) = tokio::signal::windows::ctrl_close() {
+            close.recv().await;
+            return;
+        }
+    }
+    std::future::pending::<()>().await
+}
+
+fn prompt() {
+    print!("> ");
+    let _ = std::io::stdout().flush();
+}
+
+/// The interactive loop: announces connection requests one at a time and reads answers and
+/// commands from stdin. Returns on `q`, Ctrl+C, or when stdin closes and Ctrl+C follows.
+async fn run_console(state: &HubState) {
+    let mut lines = BufReader::new(tokio::io::stdin()).lines();
+    let mut stdin_open = true;
+    // The request currently waiting for y/n, and every request already announced.
+    let mut asking: Option<String> = None;
+    let mut announced: HashSet<String> = HashSet::new();
+    let mut tick = tokio::time::interval(Duration::from_millis(250));
+    prompt();
+
+    loop {
+        tokio::select! {
+            _ = tokio::signal::ctrl_c() => return,
+            _ = console_closed() => return,
+            _ = tick.tick() => {
+                let pending = state.list_pending_approvals().await;
+                if let Some(id) = &asking {
+                    if !pending.iter().any(|p| &p.request_id == id) {
+                        println!("\nThe request expired before it was answered.");
+                        asking = None;
+                        prompt();
+                    }
+                }
+                if asking.is_none() {
+                    if let Some(p) = pending.iter().find(|p| !announced.contains(&p.request_id)) {
+                        announced.insert(p.request_id.clone());
+                        asking = Some(p.request_id.clone());
+                        println!("\n*** Connection request from {} ({})", p.device_name, p.peer_ip);
+                        println!("    Code shown on the phone: {}", p.approval_code);
+                        print!("    Approve only if the codes match. Approve? [y/N] ");
+                        let _ = std::io::stdout().flush();
+                    }
+                }
+            }
+            line = lines.next_line(), if stdin_open => {
+                let text = match line {
+                    Ok(Some(text)) => text,
+                    _ => {
+                        // stdin closed (e.g. run in the background): keep serving until Ctrl+C.
+                        stdin_open = false;
+                        continue;
+                    }
+                };
+                let text = text.trim();
+                if let Some(request_id) = asking.take() {
+                    let approve = matches!(text, "y" | "Y" | "yes" | "Yes");
+                    if state.decide_approval(&request_id, approve).await {
+                        println!("{}", if approve { "Approved." } else { "Rejected." });
+                        if approve {
+                            println!("Type r to renew the QR code before pairing another phone.");
+                        }
+                    } else {
+                        println!("The request expired before it was answered.");
+                    }
+                    prompt();
+                    continue;
+                }
+                match text.split_whitespace().collect::<Vec<_>>().as_slice() {
+                    [] => {}
+                    ["q"] | ["quit"] => return,
+                    ["r"] => print_qr(&state.rotate_pair_token().await),
+                    ["s"] => print_status(state).await,
+                    ["d", n] => disconnect(state, n).await,
+                    _ => println!("{HELP}"),
+                }
+                prompt();
+            }
+        }
+    }
+}
+
+async fn print_status(state: &HubState) {
+    let status = admin_status(state).await;
+    println!(
+        "Listening on {} ({})",
+        status.lan_url, status.lan_interface.name
+    );
+    println!(
+        "QR code: {}",
+        if status.pair_token_used {
+            "used (type r to renew)"
+        } else {
+            "ready"
+        }
+    );
+    if status.connected_clients.is_empty() {
+        println!("Phones: none");
+    } else {
+        println!("Phones:");
+        for (i, c) in status.connected_clients.iter().enumerate() {
+            let online = if c.connected { "online" } else { "offline" };
+            println!("  {}. {} ({}) {online}", i + 1, c.device_name, c.peer_ip);
+        }
+    }
+    if status.instances.is_empty() {
+        println!("Plugins: none");
+    } else {
+        println!("Plugins:");
+        for i in &status.instances {
+            let name = if !i.nickname.is_empty() {
+                &i.nickname
+            } else {
+                &i.track_name
+            };
+            println!(
+                "  #{} {} {} [{}]",
+                i.instance_short_id, i.plugin_name, name, i.format
+            );
+        }
+    }
+}
+
+async fn disconnect(state: &HubState, n: &str) {
+    let status = admin_status(state).await;
+    let target = n
+        .parse::<usize>()
+        .ok()
+        .and_then(|n| n.checked_sub(1))
+        .and_then(|i| status.connected_clients.get(i));
+    match target {
+        Some(c) if state.revoke_client(&c.client_id).await => {
+            println!("Disconnected {}.", c.device_name)
+        }
+        _ => println!("No phone number {n}; type s to list them."),
+    }
 }
