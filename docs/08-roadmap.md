@@ -163,6 +163,7 @@ PoV（[07](07-pov-report.md)）を受けて本開発へ移行する。メンテ�
 | MixCompare | VST3 をビルドすると `COPY_PLUGIN_AFTER_BUILD` でシステムの VST3 フォルダへ必ずコピーされる。DAW が読み込み中だと失敗し、インストール済みの版を開発ビルドで上書きしうる | 必要なら CMake オプション化 |
 | ~~MixCompare~~ | ~~結線層が `JuceRemoteSession` を使わず、同じ処理を Processor に個別に持っている~~ | 解消：`RemoteBinding` は `JuceRemoteSession` に `Product` を渡すだけになった（セッションに `onMeterSubscription` と `pollStatePatch` を追加）。DAW 上では未確認 |
 | TinyVU | DAW・実機では未確認（自動接続、メーター、モノラル / ステレオの切り替え、Remote ボタン、Identify）。リモートあり・なしのコンパイルと Demo Mode のみ確認 | 実機確認 |
+| MixCompare / TinyVU | ハブが動いていないときに Remote ボタンを押すと案内するハブの入手ページ（`https://jun-murakami.web.app/apps/remotehub`）がまだない（404） | ハブの配布方法（OQ-08）と合わせて 2-E |
 | TinyVU | プラグインの Remote ボタンはウィンドウ幅 580px 未満では出ない（TinyVU は小さく使うことが多い）。OFF にしたいときは一度ウィンドウを広げる必要がある | 使ってみて判断 |
 | TinyVU | スマホの針は 30Hz 以下のメーターフレームから描くので、プラグインのウィンドウ（120Hz で受信）より細かい揺れは少ない（弾道で均されるため実用上の差は小さい） | 必要なら購読レートの見直し |
 
