@@ -307,6 +307,23 @@ function PairingPanel({
           <Typography variant="body2" color="text.secondary">
             Scan with the camera of a phone or tablet on the same Wi-Fi. Each QR code pairs one device.
           </Typography>
+          <Box title="For a JmRemote page added to the Home Screen, which cannot scan QR codes">
+            <Typography variant="caption" color="text.secondary" component="div">
+              Or enter this code on the device
+            </Typography>
+            <Typography
+              sx={{
+                ...mono,
+                fontSize: '1.2rem',
+                letterSpacing: 2,
+                lineHeight: 1.3,
+                color: status.pairTokenUsed ? 'text.disabled' : 'text.primary',
+                textDecoration: status.pairTokenUsed ? 'line-through' : 'none',
+              }}
+            >
+              {status.pairCode}
+            </Typography>
+          </Box>
           <Stack spacing={1}>
             <Stack
               direction="row"
@@ -367,7 +384,7 @@ function deviceRows(status: AdminStatus, nowMs: number): DeviceRow[] {
   const remembered: DeviceRow[] = status.rememberedDevices.map((d) => ({
     key: d.deviceId,
     name: d.name,
-    detail: d.connected && d.peerIp ? d.peerIp : lastSeenText(d.lastSeenAt, nowMs),
+    detail: `Remembered · ${d.connected && d.peerIp ? d.peerIp : lastSeenText(d.lastSeenAt, nowMs)}`,
     connected: d.connected,
     deviceId: d.deviceId,
     clientId: null,
@@ -424,26 +441,19 @@ function DevicesPanel({ status, onConfirm }: { status: AdminStatus; onConfirm: (
           {rows.map((r) => (
             <Stack key={r.key} direction="row" alignItems="center" spacing={1} sx={{ flexShrink: 0 }}>
               <Stack direction="row" spacing={1} alignItems="baseline" sx={{ flex: 1, minWidth: 0 }}>
-                <Typography variant="body2" noWrap sx={{ minWidth: 0 }}>
+                <Typography variant="body2" noWrap sx={{ flexShrink: 0, maxWidth: '60%' }}>
                   {r.name}
                 </Typography>
                 <Typography
                   variant="caption"
                   color="text.secondary"
                   noWrap
-                  sx={{ ...(r.connected ? mono : {}), flexShrink: 0 }}
+                  sx={{ minWidth: 0 }}
+                  title={r.deviceId ? 'Reconnects without the QR code' : undefined}
                 >
                   {r.detail}
                 </Typography>
               </Stack>
-              {r.deviceId && (
-                <Chip
-                  size="small"
-                  variant="outlined"
-                  label="Remembered"
-                  title="Reconnects without the QR code"
-                />
-              )}
               <Chip
                 size="small"
                 variant="outlined"

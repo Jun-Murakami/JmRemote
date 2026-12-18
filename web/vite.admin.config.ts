@@ -6,6 +6,8 @@ import { defineConfig } from 'vite';
 // management screen is never reachable from the network.
 export default defineConfig({
   plugins: [react()],
+  // public/ holds the phone page's Home Screen icons and manifest; the window needs none.
+  publicDir: false,
   build: {
     outDir: 'dist-admin',
     emptyOutDir: true,

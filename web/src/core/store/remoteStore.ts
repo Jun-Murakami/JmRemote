@@ -79,6 +79,8 @@ interface RemoteStoreState {
   params: Record<string, ParamDescriptor>;
 
   connectWithPairToken: (pairToken: string, hubId?: string) => void;
+  /** Pairs with the code typed in from the hub window (normalized, see core/pairCode.ts). */
+  connectWithPairCode: (pairCode: string) => void;
   /**
    * On a page opened without a QR link: connects as the remembered device of this page's hub, if
    * there is one (no QR code, no PC approval). Returns whether it started.
@@ -110,7 +112,8 @@ interface RemoteStoreState {
 let ws: WebSocket | null = null;
 let memorySessionToken: string | null = null;
 /** What the next socket's auth.hello does once the hub's auth.challenge arrives. */
-type ConnectIntent = { kind: 'pair'; pairToken: string; hubId?: string } | { kind: 'reconnect' };
+type ConnectIntent =
+  { kind: 'pair'; pairToken?: string; pairCode?: string; hubId?: string } | { kind: 'reconnect' };
 let connectIntent: ConnectIntent = { kind: 'reconnect' };
 /** The key sent with a pairing, and the hub's commitment to the nonce the code is made from. */
 let pendingPair: { keyPair: DeviceKeyPair; commitment: string } | null = null;
@@ -483,9 +486,11 @@ function canReconnect(): boolean {
 function sendHello(challenge: string, pairCommitment: string) {
   const base = { minV: 1, maxV: 1, deviceName: deviceName() };
   if (connectIntent.kind === 'pair') {
+    // Re-pairing keeps the key this page already holds for the hub (a typed code does not name
+    // the hub; the page's origin is the hub anyway), so the hub updates the same device.
     const stored = loadStoredDevice();
     const keyPair =
-      stored && connectIntent.hubId === stored.hubId
+      stored && (!connectIntent.hubId || connectIntent.hubId === stored.hubId)
         ? { secretKey: stored.secretKey, publicKey: publicKeyOf(stored.secretKey) }
         : createDeviceKeyPair();
     pendingPair = { keyPair, commitment: pairCommitment };
@@ -493,7 +498,12 @@ function sendHello(challenge: string, pairCommitment: string) {
     sendJson({
       v: PROTOCOL_VERSION,
       type: 'auth.hello',
-      payload: { ...base, pairToken: connectIntent.pairToken, devicePublicKey: keyPair.publicKey },
+      payload: {
+        ...base,
+        pairToken: connectIntent.pairToken,
+        pairCode: connectIntent.pairCode,
+        devicePublicKey: keyPair.publicKey,
+      },
     });
     return;
   }
@@ -618,6 +628,11 @@ export const useRemoteStore = create<RemoteStoreState>((set, get) => ({
   connectWithPairToken: (pairToken: string, hubId?: string) => {
     set({ phase: 'connecting', errorMessage: null, approvalCode: null });
     openWebSocket({ kind: 'pair', pairToken, hubId });
+  },
+
+  connectWithPairCode: (pairCode: string) => {
+    set({ phase: 'connecting', errorMessage: null, approvalCode: null });
+    openWebSocket({ kind: 'pair', pairCode });
   },
 
   resumeRememberedDevice: () => {

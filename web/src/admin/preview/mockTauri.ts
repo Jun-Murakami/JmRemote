@@ -55,6 +55,7 @@ const view: HubView = {
     qrUrl: 'http://192.168.11.3:8765/#v=1&pair=…&hub=…',
     qrSvg: fakeQr(qrSeed),
     pairTokenUsed: true,
+    pairCode: '4F7K-9QX2',
     pendingApprovals: pending,
     connectedClients: [
       {
@@ -203,6 +204,7 @@ const commands: Record<string, (args: Record<string, unknown>) => unknown> = {
       qrSeed += 1;
       view.status.qrSvg = fakeQr(qrSeed);
       view.status.pairTokenUsed = false;
+      view.status.pairCode = ['4F7K-9QX2', 'H3M8-ZQ2T', 'W9KD-7PX4'][qrSeed % 3];
     }
   },
   select_interface: ({ name }) => {

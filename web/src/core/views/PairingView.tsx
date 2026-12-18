@@ -4,10 +4,13 @@ import Button from '@mui/material/Button';
 import CircularProgress from '@mui/material/CircularProgress';
 import Paper from '@mui/material/Paper';
 import Stack from '@mui/material/Stack';
+import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
+import { type FormEvent, useState } from 'react';
 import { monoFontFamily } from '../../design';
 import { insetSurface } from '../components/surfaces';
 import type { DemoInstance } from '../demo/types';
+import { isStandaloneApp, normalizePairCode } from '../pairCode';
 import { useRemoteStore } from '../store/remoteStore';
 
 interface PairingViewProps {
@@ -20,6 +23,8 @@ export function PairingView({ demoInstances }: PairingViewProps) {
   const approvalCode = useRemoteStore((s) => s.approvalCode);
   const errorMessage = useRemoteStore((s) => s.errorMessage);
   const enterDemoMode = useRemoteStore((s) => s.enterDemoMode);
+  // A Home Screen app cannot scan the QR code: the typed code is its way in.
+  const [standalone] = useState(isStandaloneApp);
 
   return (
     <Box
@@ -105,13 +110,14 @@ export function PairingView({ demoInstances }: PairingViewProps) {
                 </Alert>
               )}
               <Typography variant="body2" color="text.secondary" sx={{ lineHeight: 1.6 }}>
-                Start JmRemote Hub on your computer and scan the QR code it shows with your phone's
-                camera.
+                {standalone
+                  ? 'Enter the code shown under the QR code in JmRemote Hub on your computer.'
+                  : "Start JmRemote Hub on your computer and scan the QR code it shows with your phone's camera, or enter the code shown under it."}
               </Typography>
+              <PairCodeForm />
               <Button
-                variant="contained"
+                variant="outlined"
                 fullWidth
-                size="large"
                 onClick={() => enterDemoMode(demoInstances)}
                 sx={{ fontWeight: 700, touchAction: 'manipulation' }}
               >
@@ -121,6 +127,61 @@ export function PairingView({ demoInstances }: PairingViewProps) {
           )}
         </Stack>
       </Paper>
+    </Box>
+  );
+}
+
+/** The code from the hub window (`4F7K-9QX2`); case, spaces and the hyphen do not matter. */
+function PairCodeForm() {
+  const connectWithPairCode = useRemoteStore((s) => s.connectWithPairCode);
+  const [text, setText] = useState('');
+  const [invalid, setInvalid] = useState(false);
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    const code = normalizePairCode(text);
+    if (!code) {
+      setInvalid(true);
+      return;
+    }
+    connectWithPairCode(code);
+  };
+
+  return (
+    <Box component="form" onSubmit={submit} sx={{ width: '100%' }}>
+      <Stack direction="row" spacing={1} alignItems="flex-start">
+        <TextField
+          fullWidth
+          size="small"
+          label="Pairing code"
+          placeholder="XXXX-XXXX"
+          value={text}
+          error={invalid}
+          helperText={invalid ? '8 letters and digits, shown under the QR code' : ' '}
+          onChange={(e) => {
+            setText(e.target.value.toUpperCase());
+            setInvalid(false);
+          }}
+          slotProps={{
+            htmlInput: {
+              autoCapitalize: 'characters',
+              autoComplete: 'off',
+              autoCorrect: 'off',
+              spellCheck: false,
+              maxLength: 12,
+              style: { fontFamily: monoFontFamily, letterSpacing: 2, textAlign: 'center' },
+            },
+          }}
+        />
+        <Button
+          type="submit"
+          variant="contained"
+          disabled={text.trim().length === 0}
+          sx={{ fontWeight: 700, height: 40, flexShrink: 0, touchAction: 'manipulation' }}
+        >
+          Connect
+        </Button>
+      </Stack>
     </Box>
   );
 }

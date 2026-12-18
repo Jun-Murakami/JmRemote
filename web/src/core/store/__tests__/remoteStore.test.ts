@@ -273,6 +273,27 @@ describe('remoteStore on the wire', () => {
     expect(store.getState().phase).toBe('connected');
   });
 
+  it('pairs with the typed code (Home Screen apps cannot scan)', () => {
+    const store = useRemoteStore;
+    window.localStorage.clear();
+    store.getState().connectWithPairCode('4F7K9QX2');
+    const sock = lastSocket();
+    sock.serverOpen();
+    sock.serverSend(fixture('auth.challenge.json'));
+    const hello = JSON.parse(sock.sent[0]);
+    expect(hello.payload).toMatchObject({ pairCode: '4F7K9QX2' });
+    expect(hello.payload.pairToken).toBeUndefined();
+    expect(hello.payload.devicePublicKey).toMatch(/^[0-9a-f]{64}$/);
+    sock.serverSend(fixture('auth.pending.device.json'));
+    expect(store.getState().approvalCode).toBe(
+      pairingCode(PENDING_NONCE, hello.payload.devicePublicKey),
+    );
+    sock.serverSend(fixture('auth.ok.device.json'));
+    expect(loadStoredDevice()).not.toBeNull();
+    sock.serverDrop();
+    store.getState().leaveInstance();
+  });
+
   it('stops pairing when the revealed nonce does not match the commitment', () => {
     const store = useRemoteStore;
     store.getState().connectWithPairToken(PAIR_TOKEN);

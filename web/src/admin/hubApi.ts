@@ -51,6 +51,8 @@ export interface AdminStatus {
   qrSvg: string;
   /** The QR's one-time token was used or expired: renew it before pairing another phone. */
   pairTokenUsed: boolean;
+  /** The same pairing as a code to type in (`4F7K-9QX2`), for Home Screen apps that cannot scan. */
+  pairCode: string;
   pendingApprovals: PendingApproval[];
   connectedClients: ConnectedClient[];
   rememberedDevices: RememberedDevice[];
