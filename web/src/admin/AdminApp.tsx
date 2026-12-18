@@ -329,6 +329,8 @@ function DevicesPanel({ status, onConfirm }: { status: AdminStatus; onConfirm: (
   return (
     <Panel
       label={clients.length > 0 ? `Devices (${clients.length})` : 'Devices'}
+      // Two columns: fills the space between pairing and the notes; the list scrolls inside.
+      sx={{ display: 'flex', flexDirection: 'column', [TWO_COLUMNS]: { flex: 1, minHeight: 120 } }}
       action={
         clients.length > 0 && (
           <Button
@@ -354,9 +356,9 @@ function DevicesPanel({ status, onConfirm }: { status: AdminStatus; onConfirm: (
           No devices yet. Scan the QR code to pair one.
         </Typography>
       ) : (
-        <Stack spacing={0.5}>
+        <Stack spacing={0.5} sx={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
           {clients.map((c) => (
-            <Stack key={c.clientId} direction="row" alignItems="center" spacing={1}>
+            <Stack key={c.clientId} direction="row" alignItems="center" spacing={1} sx={{ flexShrink: 0 }}>
               <Stack direction="row" spacing={1} alignItems="baseline" sx={{ flex: 1, minWidth: 0 }}>
                 <Typography variant="body2" noWrap sx={{ minWidth: 0 }}>
                   {c.deviceName}
