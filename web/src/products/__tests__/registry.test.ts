@@ -10,10 +10,12 @@ import {
 } from '../../protocol/types';
 import { MixCompareView } from '../mixcompare/MixCompareView';
 import { demoInstances, PRODUCTS, resolveProductView } from '../registry';
+import { TinyVuView } from '../tinyvu/TinyVuView';
 
 describe('resolveProductView', () => {
   it('returns the product view for a registered pluginType', () => {
     expect(resolveProductView('mixcompare')).toBe(MixCompareView);
+    expect(resolveProductView('tinyvu')).toBe(TinyVuView);
   });
 
   it('falls back to the generic view for anything else', () => {

@@ -5,9 +5,10 @@
 import type { ComponentType } from 'react';
 import { type DemoInstance, GenericView, genericDemoInstance } from '../core';
 import { mixCompareProduct } from './mixcompare';
+import { tinyVuProduct } from './tinyvu';
 import type { ProductDefinition } from './types';
 
-export const PRODUCTS: readonly ProductDefinition[] = [mixCompareProduct];
+export const PRODUCTS: readonly ProductDefinition[] = [mixCompareProduct, tinyVuProduct];
 
 const viewsByPluginType: ReadonlyMap<string, ComponentType> = new Map(
   PRODUCTS.map((p) => [p.pluginType, p.View]),
