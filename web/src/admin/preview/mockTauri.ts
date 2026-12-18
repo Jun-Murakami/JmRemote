@@ -29,7 +29,13 @@ function fakeQr(seed: number): string {
 
 let qrSeed = 1;
 let pending: PendingApproval[] = [
-  { requestId: 'req-1', approvalCode: '482-915', deviceName: 'iPhone (Safari)', peerIp: '192.168.11.24' },
+  {
+    requestId: 'req-1',
+    approvalCode: '482-915',
+    deviceName: 'iPhone (Safari)',
+    peerIp: '192.168.11.24',
+    canRemember: true,
+  },
 ];
 
 const view: HubView = {
@@ -51,8 +57,30 @@ const view: HubView = {
     pairTokenUsed: true,
     pendingApprovals: pending,
     connectedClients: [
-      { clientId: 'client-1', deviceName: 'iPad (Safari)', peerIp: '192.168.11.31', connected: true },
-      { clientId: 'client-2', deviceName: 'Android (Chrome)', peerIp: '192.168.11.40', connected: false },
+      {
+        clientId: 'client-1',
+        deviceName: 'iPad (Safari)',
+        peerIp: '192.168.11.31',
+        connected: true,
+        deviceId: 'dev-0123456789abcdef0123456789abcdef',
+      },
+      { clientId: 'client-2', deviceName: 'Android (Chrome)', peerIp: '192.168.11.40', connected: false, deviceId: null },
+    ],
+    rememberedDevices: [
+      {
+        deviceId: 'dev-0123456789abcdef0123456789abcdef',
+        name: 'iPad (Safari)',
+        lastSeenAt: Math.floor(Date.now() / 1000),
+        connected: true,
+        peerIp: '192.168.11.31',
+      },
+      {
+        deviceId: 'dev-fedcba9876543210fedcba9876543210',
+        name: 'iPhone (Safari)',
+        lastSeenAt: Math.floor(Date.now() / 1000) - 3 * 86_400,
+        connected: false,
+        peerIp: null,
+      },
     ],
     instances: [
       {
@@ -131,16 +159,33 @@ function changed() {
 
 const commands: Record<string, (args: Record<string, unknown>) => unknown> = {
   hub_view: () => structuredClone(view),
-  approve_device: ({ requestId }) => {
+  approve_device: ({ requestId, remember }) => {
     const p = pending.find((x) => x.requestId === requestId);
     pending = pending.filter((x) => x.requestId !== requestId);
     if (p && view.status) {
+      const deviceId = remember ? `dev-${Date.now().toString(16).padStart(32, '0')}` : null;
       view.status.connectedClients.push({
         clientId: `client-${Date.now()}`,
         deviceName: p.deviceName,
         peerIp: p.peerIp,
         connected: true,
+        deviceId,
       });
+      if (deviceId) {
+        view.status.rememberedDevices.unshift({
+          deviceId,
+          name: p.deviceName,
+          lastSeenAt: Math.floor(Date.now() / 1000),
+          connected: true,
+          peerIp: p.peerIp,
+        });
+      }
+    }
+  },
+  forget_device: ({ deviceId }) => {
+    if (view.status) {
+      view.status.rememberedDevices = view.status.rememberedDevices.filter((d) => d.deviceId !== deviceId);
+      view.status.connectedClients = view.status.connectedClients.filter((c) => c.deviceId !== deviceId);
     }
   },
   reject_device: ({ requestId }) => {

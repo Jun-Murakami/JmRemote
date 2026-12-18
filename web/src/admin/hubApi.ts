@@ -18,6 +18,8 @@ export interface PendingApproval {
   approvalCode: string;
   deviceName: string;
   peerIp: string;
+  /** The phone sent a key, so approving can remember it (reconnects without the QR code). */
+  canRemember: boolean;
 }
 
 export interface ConnectedClient {
@@ -26,6 +28,18 @@ export interface ConnectedClient {
   peerIp: string;
   /** false = paired but currently offline (the phone can reconnect with its session). */
   connected: boolean;
+  /** Set when this session belongs to a remembered device. */
+  deviceId: string | null;
+}
+
+/** A device that reconnects without the QR code (public key only; most recent first). */
+export interface RememberedDevice {
+  deviceId: string;
+  name: string;
+  /** Unix seconds of its last pairing or reconnect. */
+  lastSeenAt: number;
+  connected: boolean;
+  peerIp: string | null;
 }
 
 export interface AdminStatus {
@@ -39,6 +53,7 @@ export interface AdminStatus {
   pairTokenUsed: boolean;
   pendingApprovals: PendingApproval[];
   connectedClients: ConnectedClient[];
+  rememberedDevices: RememberedDevice[];
   instances: PublicInstanceInfo[];
 }
 
@@ -60,10 +75,12 @@ export const HUB_CHANGED_EVENT = 'hub-changed';
 
 export const hubApi = {
   view: () => invoke<HubView>('hub_view'),
-  approve: (requestId: string) => invoke<void>('approve_device', { requestId }),
+  approve: (requestId: string, remember: boolean) =>
+    invoke<void>('approve_device', { requestId, remember }),
   reject: (requestId: string) => invoke<void>('reject_device', { requestId }),
   disconnect: (clientId: string) => invoke<void>('disconnect_device', { clientId }),
   disconnectAll: () => invoke<void>('disconnect_all_devices'),
+  forget: (deviceId: string) => invoke<void>('forget_device', { deviceId }),
   renewQr: () => invoke<void>('renew_qr'),
   selectInterface: (name: string | null) => invoke<void>('select_interface', { name }),
   retryStart: () => invoke<void>('retry_start'),

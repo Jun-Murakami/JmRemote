@@ -17,15 +17,20 @@ export function App() {
   const pluginType = useRemoteStore((s) => s.activeInstance?.pluginType);
   const connectWithPairToken = useRemoteStore((s) => s.connectWithPairToken);
   const reportInvalidPairLink = useRemoteStore((s) => s.reportInvalidPairLink);
+  const resumeRememberedDevice = useRemoteStore((s) => s.resumeRememberedDevice);
 
-  // One justified effect: reads QR fragment once on boot and scrubs it from browser URL history.
+  // One justified effect: reads the QR fragment once on boot and scrubs it from browser URL
+  // history. Without one, a device this hub remembers connects by itself (no QR code).
   useEffect(() => {
     const parsed = consumePairFragment(window.location.hash);
-    if (!parsed) return;
+    if (!parsed) {
+      resumeRememberedDevice();
+      return;
+    }
     window.history.replaceState(null, '', window.location.pathname + window.location.search);
-    if (parsed.kind === 'pair') connectWithPairToken(parsed.pairToken);
+    if (parsed.kind === 'pair') connectWithPairToken(parsed.pairToken, parsed.hubId);
     else reportInvalidPairLink();
-  }, [connectWithPairToken, reportInvalidPairLink]);
+  }, [connectWithPairToken, reportInvalidPairLink, resumeRememberedDevice]);
 
   const isAuthenticated = phase === 'connected' || phase === 'demo';
   const ProductView = resolveProductView(pluginType);

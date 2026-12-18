@@ -24,6 +24,18 @@ import {
   parseHubToClientMessage,
 } from '../../protocol/types';
 import type { DemoInstance } from '../demo/types';
+import {
+  clearStoredDevice,
+  createDeviceKeyPair,
+  type DeviceKeyPair,
+  isHex32,
+  loadStoredDevice,
+  pairCommitmentOf,
+  pairingCode,
+  publicKeyOf,
+  saveStoredDevice,
+  signChallenge,
+} from '../deviceAuth';
 import { orderInstances } from '../instanceOrder';
 
 export type ConnectionPhase =
@@ -66,7 +78,12 @@ interface RemoteStoreState {
   snapshot: InstanceSnapshot | null;
   params: Record<string, ParamDescriptor>;
 
-  connectWithPairToken: (pairToken: string) => void;
+  connectWithPairToken: (pairToken: string, hubId?: string) => void;
+  /**
+   * On a page opened without a QR link: connects as the remembered device of this page's hub, if
+   * there is one (no QR code, no PC approval). Returns whether it started.
+   */
+  resumeRememberedDevice: () => boolean;
   /** The QR link carried a pair parameter that is not a valid token: show an error, send nothing. */
   reportInvalidPairLink: () => void;
   /** Runs without a hub against simulated instances; opens the first one. */
@@ -87,9 +104,18 @@ interface RemoteStoreState {
   reorderInstances: (instanceIds: readonly string[]) => void;
 }
 
-// Module-scoped non-React runtime state (memory-only sessionToken per OQ-06)
+// Module-scoped non-React runtime state. The sessionToken stays in memory only (OQ-06); a
+// remembered device keeps an Ed25519 key in localStorage instead and signs each connection's
+// challenge, so no reusable secret crosses the network (docs/03).
 let ws: WebSocket | null = null;
 let memorySessionToken: string | null = null;
+/** What the next socket's auth.hello does once the hub's auth.challenge arrives. */
+type ConnectIntent = { kind: 'pair'; pairToken: string; hubId?: string } | { kind: 'reconnect' };
+let connectIntent: ConnectIntent = { kind: 'reconnect' };
+/** The key sent with a pairing, and the hub's commitment to the nonce the code is made from. */
+let pendingPair: { keyPair: DeviceKeyPair; commitment: string } | null = null;
+/** This socket authenticated (or is authenticating) as the remembered device. */
+let usingRememberedDevice = false;
 let reconnectTimer: number | null = null;
 let reconnectBackoffMs = 500;
 let pingTimer: number | null = null;
@@ -266,16 +292,43 @@ function handleHubMessage(msg: HubToClientMessage) {
       }
       break;
     }
+    case 'auth.challenge': {
+      sendHello(msg.payload.challenge, msg.payload.pairCommitment);
+      break;
+    }
     case 'auth.pending': {
+      let approvalCode = msg.payload.approvalCode;
+      if (pendingPair) {
+        // The code shown here is computed on the phone: the hub's nonce must be the one it
+        // committed to before it saw our key, else something on the way swapped the key.
+        const nonce = msg.payload.hubNonce;
+        if (!isHex32(nonce) || pairCommitmentOf(nonce) !== pendingPair.commitment) {
+          endWithError(
+            'Pairing stopped: the connection could not be verified. Scan the QR code on your computer again.',
+          );
+          break;
+        }
+        approvalCode = pairingCode(nonce, pendingPair.keyPair.publicKey);
+      }
       useRemoteStore.setState({
         phase: 'pending_approval',
-        approvalCode: msg.payload.approvalCode,
+        approvalCode,
         errorMessage: null,
       });
       break;
     }
     case 'auth.ok': {
       memorySessionToken = msg.payload.sessionToken;
+      if (pendingPair && msg.payload.deviceId) {
+        saveStoredDevice({
+          hubId: msg.payload.hubId,
+          deviceId: msg.payload.deviceId,
+          secretKey: pendingPair.keyPair.secretKey,
+        });
+        usingRememberedDevice = true;
+      }
+      pendingPair = null;
+      connectIntent = { kind: 'reconnect' };
       reconnectBackoffMs = 500;
       useRemoteStore.setState({
         phase: 'connected',
@@ -367,20 +420,25 @@ function handleHubMessage(msg: HubToClientMessage) {
       const code = msg.payload.code;
       if (FATAL_AUTH_CODES.has(code)) {
         memorySessionToken = null;
-        clearTimers();
-        if (ws) {
-          ws.onclose = null;
-          ws.close();
-          ws = null;
+        let message =
+          code === 'SESSION_CONFLICT'
+            ? 'Disconnected because this session was opened on another device. Scan the QR code on your computer again.'
+            : 'This phone is no longer allowed to connect. Scan the QR code on your computer again.';
+        if (usingRememberedDevice) {
+          if (code === 'AUTH_INVALID') {
+            // The hub no longer knows this device (forgotten on the PC, or a new hub).
+            clearStoredDevice();
+            message =
+              'This device is no longer remembered by your computer. Scan the QR code on your computer to pair again.';
+          } else if (code === 'SESSION_CONFLICT') {
+            message =
+              'This device connected again in another tab or window. Reload this page to use it here.';
+          } else if (code === 'AUTH_REJECTED') {
+            message =
+              'Disconnected from the computer. Reload this page to connect again, or scan the QR code if it was forgotten.';
+          }
         }
-        useRemoteStore.setState({
-          phase: 'fatal_auth',
-          approvalCode: null,
-          errorMessage:
-            code === 'SESSION_CONFLICT'
-              ? 'Disconnected because this session was opened on another device. Scan the QR code on your computer again.'
-              : 'This phone is no longer allowed to connect. Scan the QR code on your computer again.',
-        });
+        endWithError(message);
       }
       break;
     }
@@ -390,7 +448,82 @@ function handleHubMessage(msg: HubToClientMessage) {
   }
 }
 
-function openWebSocket(pairToken: string | null) {
+function deviceName(): string {
+  return navigator.userAgent.includes('iPhone')
+    ? 'iPhone (Safari)'
+    : navigator.userAgent.includes('iPad')
+      ? 'iPad (Safari)'
+      : navigator.userAgent.includes('Android')
+        ? 'Android (Chrome)'
+        : 'Mobile Browser';
+}
+
+/** Closes the socket for good and shows `message` on the pairing screen. */
+function endWithError(message: string) {
+  clearTimers();
+  pendingPair = null;
+  if (ws) {
+    ws.onclose = null;
+    ws.close();
+    ws = null;
+  }
+  useRemoteStore.setState({ phase: 'fatal_auth', approvalCode: null, errorMessage: message });
+}
+
+/** Whether a dropped connection can come back without the QR code. */
+function canReconnect(): boolean {
+  return memorySessionToken !== null || loadStoredDevice() !== null;
+}
+
+/**
+ * Answers the hub's auth.challenge (docs/02 §4.1). Pairing sends this phone's public key (the
+ * remembered key for this hub if there is one); reconnecting signs the challenge as the
+ * remembered device, or falls back to the in-memory session token.
+ */
+function sendHello(challenge: string, pairCommitment: string) {
+  const base = { minV: 1, maxV: 1, deviceName: deviceName() };
+  if (connectIntent.kind === 'pair') {
+    const stored = loadStoredDevice();
+    const keyPair =
+      stored && connectIntent.hubId === stored.hubId
+        ? { secretKey: stored.secretKey, publicKey: publicKeyOf(stored.secretKey) }
+        : createDeviceKeyPair();
+    pendingPair = { keyPair, commitment: pairCommitment };
+    usingRememberedDevice = false;
+    sendJson({
+      v: PROTOCOL_VERSION,
+      type: 'auth.hello',
+      payload: { ...base, pairToken: connectIntent.pairToken, devicePublicKey: keyPair.publicKey },
+    });
+    return;
+  }
+  const stored = loadStoredDevice();
+  if (stored) {
+    usingRememberedDevice = true;
+    sendJson({
+      v: PROTOCOL_VERSION,
+      type: 'auth.hello',
+      payload: {
+        ...base,
+        deviceId: stored.deviceId,
+        deviceSignature: signChallenge(stored.secretKey, stored.hubId, stored.deviceId, challenge),
+      },
+    });
+    return;
+  }
+  if (memorySessionToken) {
+    usingRememberedDevice = false;
+    sendJson({
+      v: PROTOCOL_VERSION,
+      type: 'auth.hello',
+      payload: { ...base, sessionToken: memorySessionToken },
+    });
+    return;
+  }
+  endWithError('The connection has ended. Scan the QR code on your computer again.');
+}
+
+function openWebSocket(intent: ConnectIntent) {
   clearTimers();
   stopDemoTimer();
   if (ws) {
@@ -398,31 +531,13 @@ function openWebSocket(pairToken: string | null) {
     ws.close();
     ws = null;
   }
+  connectIntent = intent;
+  pendingPair = null;
 
   const socket = new WebSocket(buildWsUrl());
   socket.binaryType = 'arraybuffer';
   ws = socket;
-
-  socket.onopen = () => {
-    const deviceName = navigator.userAgent.includes('iPhone')
-      ? 'iPhone (Safari)'
-      : navigator.userAgent.includes('iPad')
-        ? 'iPad (Safari)'
-        : navigator.userAgent.includes('Android')
-          ? 'Android (Chrome)'
-          : 'Mobile Browser';
-    sendJson({
-      v: PROTOCOL_VERSION,
-      type: 'auth.hello',
-      payload: {
-        minV: 1,
-        maxV: 1,
-        pairToken: pairToken ?? undefined,
-        sessionToken: pairToken ? undefined : (memorySessionToken ?? undefined),
-        deviceName,
-      },
-    });
-  };
+  // auth.hello goes out once the hub's auth.challenge arrives (handleHubMessage).
 
   socket.onmessage = (ev) => {
     if (ev.data instanceof ArrayBuffer) {
@@ -439,7 +554,7 @@ function openWebSocket(pairToken: string | null) {
     activeGestures.clear();
     rafPendingSets.clear();
     const cur = useRemoteStore.getState();
-    if (cur.phase === 'fatal_auth' || cur.phase === 'demo' || !memorySessionToken) {
+    if (cur.phase === 'fatal_auth' || cur.phase === 'demo' || !canReconnect()) {
       if (cur.phase !== 'fatal_auth' && cur.phase !== 'demo') {
         useRemoteStore.setState({
           phase: 'fatal_auth',
@@ -452,7 +567,7 @@ function openWebSocket(pairToken: string | null) {
     const delay = reconnectBackoffMs;
     reconnectBackoffMs = Math.min(5000, reconnectBackoffMs * 2);
     reconnectTimer = window.setTimeout(() => {
-      openWebSocket(null);
+      openWebSocket({ kind: 'reconnect' });
     }, delay);
   };
 }
@@ -463,13 +578,13 @@ if (typeof window !== 'undefined') {
     const cur = useRemoteStore.getState();
     if (cur.phase !== 'connected' || !ws) return;
     if (ws.readyState !== WebSocket.OPEN) {
-      openWebSocket(null);
+      openWebSocket({ kind: 'reconnect' });
       return;
     }
     sendJson({ v: PROTOCOL_VERSION, type: 'sys.ping', id: nextCommandId(), payload: {} });
     if (pongTimeoutTimer !== null) window.clearTimeout(pongTimeoutTimer);
     pongTimeoutTimer = window.setTimeout(() => {
-      if (memorySessionToken) openWebSocket(null);
+      if (canReconnect()) openWebSocket({ kind: 'reconnect' });
     }, 1500);
   };
 
@@ -500,9 +615,16 @@ export const useRemoteStore = create<RemoteStoreState>((set, get) => ({
   snapshot: null,
   params: {},
 
-  connectWithPairToken: (pairToken: string) => {
+  connectWithPairToken: (pairToken: string, hubId?: string) => {
     set({ phase: 'connecting', errorMessage: null, approvalCode: null });
-    openWebSocket(pairToken);
+    openWebSocket({ kind: 'pair', pairToken, hubId });
+  },
+
+  resumeRememberedDevice: () => {
+    if (!loadStoredDevice()) return false;
+    set({ phase: 'connecting', errorMessage: null, approvalCode: null });
+    openWebSocket({ kind: 'reconnect' });
+    return true;
   },
 
   reportInvalidPairLink: () => {

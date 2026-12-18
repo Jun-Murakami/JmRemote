@@ -24,6 +24,8 @@
 1. **接続 / ペアリング画面 (`/`)**
    - QR URL（`#v=1&pair=<token>&hub=<hubId>`）からパラメータを読み取り、即座に `history.replaceState` で URL をクリーン化。
    - `sessionToken` は **JS メモリのみに保持**（`localStorage` / `sessionStorage` 禁止）。iOS Safari の自動リロードや致命的認証エラー（`AUTH_INVALID` / `AUTH_REJECTED` / `SESSION_CONFLICT`）時は無限リトライせず、「セッションが終了しました。PC の QR コードを再度読み取ってください」と明快に表示する。
+   - **覚えた端末**（ADR-13、`core/deviceAuth.ts`）：ペアリングのたびに Ed25519 の鍵を作り（同じハブを覚えていればその鍵を使い回す）、`auth.hello` に公開鍵を付ける。照合コードは `auth.pending` の `hubNonce` が `auth.challenge` の `pairCommitment` と合うか確かめてから自分で計算する（合わなければペアリングをやめる）。`auth.ok` に `deviceId` があれば秘密鍵・`deviceId`・`hubId` を `localStorage`（`jmremote.device.v1`）に保存する。QR のない状態でページを開くと、保存した鍵があれば `auth.challenge` に署名して自動でつなぐ（`resumeRememberedDevice`）。接続が切れたときも、鍵があれば署名で再接続する（`sessionToken` は使わない）。`AUTH_INVALID` が返ったら鍵を消して「This device is no longer remembered…」と表示する。
+   - http のページには WebCrypto（`crypto.subtle`）がないので、Ed25519 と SHA-2 は `@noble/ed25519` と `@noble/hashes` の同期 API で計算する（乱数は http でも使える `crypto.getRandomValues`）。
    - PC 側承認待ち時は 6 桁の照合コードを表示。
    - **「Demo Mode（モック接続）」** ボタンを常設（ハブ未起動で全製品ビュー・30Hz モックバイナリメーターを検証可能）。
 2. **インスタンス一覧画面 (`/instances`)**

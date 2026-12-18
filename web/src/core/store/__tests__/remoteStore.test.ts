@@ -4,8 +4,11 @@
 // gestures, commands, reconnect, fatal auth error) and checks that every message the app puts on
 // the wire is a valid ClientToHubMessage, and that it applies the hub-to-client fixtures.
 
+import * as ed from '@noble/ed25519';
+import { hexToBytes } from '@noble/hashes/utils.js';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { listFixtures, unionMembers, validate } from '../../../protocol/__tests__/protocolFixtures';
+import { authMessage, loadStoredDevice, pairingCode } from '../../deviceAuth';
 import { useRemoteStore } from '../remoteStore';
 
 class MockWebSocket {
@@ -63,6 +66,11 @@ const PAIR_TOKEN = 'a1b2c3d4e5f60718293a4b5c6d7e8f90112233445566778899aabbccddee
 const INSTANCE_ID = '6f1d2c3b-4a59-4e8d-9c7b-1a2b3c4d5e6f';
 const SESSION_TOKEN = (JSON.parse(fixture('auth.ok.json')) as { payload: { sessionToken: string } })
   .payload.sessionToken;
+const PENDING_NONCE = (
+  JSON.parse(fixture('auth.pending.device.json')) as { payload: { hubNonce: string } }
+).payload.hubNonce;
+const CHALLENGE = (JSON.parse(fixture('auth.challenge.json')) as { payload: { challenge: string } })
+  .payload.challenge;
 
 function lastSocket(): MockWebSocket {
   const s = MockWebSocket.instances.at(-1);
@@ -93,13 +101,19 @@ describe('remoteStore on the wire', () => {
     let sock = lastSocket();
     expect(sock.url).toMatch(/\/client$/);
     sock.serverOpen();
-    expect(JSON.parse(sock.sent[0])).toMatchObject({
-      type: 'auth.hello',
-      payload: { pairToken: PAIR_TOKEN },
-    });
+    expect(sock.sent).toHaveLength(0); // waits for the hub's challenge
+    sock.serverSend(fixture('auth.challenge.json'));
+    const hello = JSON.parse(sock.sent[0]);
+    expect(hello).toMatchObject({ type: 'auth.hello', payload: { pairToken: PAIR_TOKEN } });
+    const publicKey: string = hello.payload.devicePublicKey;
+    expect(publicKey).toMatch(/^[0-9a-f]{64}$/);
 
-    sock.serverSend(fixture('auth.pending.json'));
-    expect(store.getState()).toMatchObject({ phase: 'pending_approval', approvalCode: '482-915' });
+    // The phone shows the code it computes itself from the revealed nonce and its own key.
+    sock.serverSend(fixture('auth.pending.device.json'));
+    expect(store.getState()).toMatchObject({
+      phase: 'pending_approval',
+      approvalCode: pairingCode(PENDING_NONCE, publicKey),
+    });
 
     sock.serverSend(fixture('auth.ok.json'));
     expect(store.getState()).toMatchObject({ phase: 'connected', clientId: 'client-1' });
@@ -174,6 +188,7 @@ describe('remoteStore on the wire', () => {
     vi.advanceTimersByTime(500);
     sock = lastSocket();
     sock.serverOpen();
+    sock.serverSend(fixture('auth.challenge.json'));
     expect(JSON.parse(sock.sent[0])).toMatchObject({
       type: 'auth.hello',
       payload: { sessionToken: SESSION_TOKEN },
@@ -189,6 +204,87 @@ describe('remoteStore on the wire', () => {
     // Fatal auth error
     sock.serverSend(fixture('sys.error.auth-invalid.json'));
     expect(store.getState().phase).toBe('fatal_auth');
+    expect(sock.readyState).toBe(MockWebSocket.CLOSED);
+  });
+
+  it('remembers an approved device and reconnects it with a signature', () => {
+    const store = useRemoteStore;
+    window.localStorage.clear();
+    const okDevice = JSON.parse(fixture('auth.ok.device.json')) as {
+      payload: { hubId: string; deviceId: string };
+    };
+
+    store.getState().connectWithPairToken(PAIR_TOKEN, okDevice.payload.hubId);
+    let sock = lastSocket();
+    sock.serverOpen();
+    sock.serverSend(fixture('auth.challenge.json'));
+    const publicKey: string = JSON.parse(sock.sent[0]).payload.devicePublicKey;
+    sock.serverSend(fixture('auth.pending.device.json'));
+    sock.serverSend(fixture('auth.ok.device.json'));
+    expect(store.getState().phase).toBe('connected');
+    const stored = loadStoredDevice();
+    expect(stored).toMatchObject({
+      hubId: okDevice.payload.hubId,
+      deviceId: okDevice.payload.deviceId,
+    });
+
+    // Reconnect: no token on the wire, a signature over this connection's challenge.
+    sock.serverDrop();
+    vi.advanceTimersByTime(5000);
+    sock = lastSocket();
+    sock.serverOpen();
+    sock.serverSend(fixture('auth.challenge.json'));
+    const hello = JSON.parse(sock.sent[0]);
+    expect(hello.payload.sessionToken).toBeUndefined();
+    expect(hello.payload.deviceId).toBe(okDevice.payload.deviceId);
+    const signed = authMessage(okDevice.payload.hubId, okDevice.payload.deviceId, CHALLENGE);
+    expect(
+      ed.verify(hexToBytes(hello.payload.deviceSignature), signed, hexToBytes(publicKey)),
+    ).toBe(true);
+
+    // The PC forgot it: the key is dropped and the QR code is needed again.
+    sock.serverSend(fixture('sys.error.auth-invalid.json'));
+    expect(store.getState().phase).toBe('fatal_auth');
+    expect(store.getState().errorMessage).toMatch(/no longer remembered/);
+    expect(loadStoredDevice()).toBeNull();
+  });
+
+  it('a page opened later connects as the remembered device', () => {
+    const store = useRemoteStore;
+    window.localStorage.clear();
+    expect(store.getState().resumeRememberedDevice()).toBe(false);
+
+    const okDevice = JSON.parse(fixture('auth.ok.device.json')) as {
+      payload: { hubId: string; deviceId: string };
+    };
+    store.getState().connectWithPairToken(PAIR_TOKEN, okDevice.payload.hubId);
+    let sock = lastSocket();
+    sock.serverOpen();
+    sock.serverSend(fixture('auth.challenge.json'));
+    sock.serverSend(fixture('auth.pending.device.json'));
+    sock.serverSend(fixture('auth.ok.device.json'));
+
+    expect(store.getState().resumeRememberedDevice()).toBe(true);
+    sock = lastSocket();
+    sock.serverOpen();
+    sock.serverSend(fixture('auth.challenge.json'));
+    expect(JSON.parse(sock.sent[0]).payload.deviceId).toBe(okDevice.payload.deviceId);
+    sock.serverSend(fixture('auth.ok.device.json'));
+    expect(store.getState().phase).toBe('connected');
+  });
+
+  it('stops pairing when the revealed nonce does not match the commitment', () => {
+    const store = useRemoteStore;
+    store.getState().connectWithPairToken(PAIR_TOKEN);
+    const sock = lastSocket();
+    sock.serverOpen();
+    const challenge = JSON.parse(fixture('auth.challenge.json'));
+    challenge.payload.pairCommitment = '0'.repeat(64);
+    sock.serverSend(JSON.stringify(challenge));
+    sock.serverSend(fixture('auth.pending.device.json'));
+    expect(store.getState().phase).toBe('fatal_auth');
+    expect(store.getState().approvalCode).toBeNull();
+    expect(store.getState().errorMessage).toMatch(/could not be verified/);
     expect(sock.readyState).toBe(MockWebSocket.CLOSED);
   });
 

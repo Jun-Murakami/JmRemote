@@ -9,6 +9,7 @@
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
+import Checkbox from '@mui/material/Checkbox';
 import Chip from '@mui/material/Chip';
 import CssBaseline from '@mui/material/CssBaseline';
 import Dialog from '@mui/material/Dialog';
@@ -16,6 +17,7 @@ import DialogActions from '@mui/material/DialogActions';
 import DialogContent from '@mui/material/DialogContent';
 import DialogContentText from '@mui/material/DialogContentText';
 import DialogTitle from '@mui/material/DialogTitle';
+import FormControlLabel from '@mui/material/FormControlLabel';
 import MenuItem from '@mui/material/MenuItem';
 import Stack from '@mui/material/Stack';
 import { ThemeProvider } from '@mui/material/styles';
@@ -174,6 +176,7 @@ function QuitFooter({ onConfirm }: { onConfirm: (c: PendingConfirm) => void }) {
 function ApprovalCard({ request }: { request: PendingApproval }) {
   const busy = useAdminStore((s) => s.busy);
   const run = useAdminStore((s) => s.run);
+  const [remember, setRemember] = useState(true);
   return (
     <Panel
       label={<Box component="span" sx={{ color: 'secondary.main' }}>Connection request</Box>}
@@ -193,14 +196,34 @@ function ApprovalCard({ request }: { request: PendingApproval }) {
       <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
         Approve only if this code matches the one shown on the device.
       </Typography>
-      <Stack direction="row" spacing={1} justifyContent="flex-end">
+      <Stack direction="row" spacing={1} alignItems="center">
+        {request.canRemember ? (
+          <FormControlLabel
+            sx={{ flex: 1, minWidth: 0, mr: 0 }}
+            control={
+              <Checkbox
+                size="small"
+                checked={remember}
+                disabled={busy}
+                onChange={(e) => setRemember(e.target.checked)}
+              />
+            }
+            label={
+              <Typography variant="body2" title="It reconnects without the QR code until you forget it in Devices.">
+                Remember this device
+              </Typography>
+            }
+          />
+        ) : (
+          <Box sx={{ flex: 1 }} />
+        )}
         <Button disabled={busy} onClick={() => run(() => hubApi.reject(request.requestId))}>
           Reject
         </Button>
         <Button
           variant="contained"
           disabled={busy}
-          onClick={() => run(() => hubApi.approve(request.requestId))}
+          onClick={() => run(() => hubApi.approve(request.requestId, request.canRemember && remember))}
         >
           Approve
         </Button>
@@ -321,17 +344,59 @@ function PairingPanel({
   );
 }
 
+/** "Seen today", "Seen yesterday", "Seen 3 days ago". */
+export function lastSeenText(lastSeenAt: number, nowMs: number): string {
+  const days = Math.floor(Math.max(0, nowMs / 1000 - lastSeenAt) / 86_400);
+  if (days === 0) return 'Seen today';
+  if (days === 1) return 'Seen yesterday';
+  return `Seen ${days} days ago`;
+}
+
+interface DeviceRow {
+  key: string;
+  name: string;
+  detail: string;
+  connected: boolean;
+  /** Remembered: Forget; otherwise: Disconnect (its session). */
+  deviceId: string | null;
+  clientId: string | null;
+}
+
+/** Remembered devices first (with their live state), then sessions of devices not remembered. */
+function deviceRows(status: AdminStatus, nowMs: number): DeviceRow[] {
+  const remembered: DeviceRow[] = status.rememberedDevices.map((d) => ({
+    key: d.deviceId,
+    name: d.name,
+    detail: d.connected && d.peerIp ? d.peerIp : lastSeenText(d.lastSeenAt, nowMs),
+    connected: d.connected,
+    deviceId: d.deviceId,
+    clientId: null,
+  }));
+  const others: DeviceRow[] = status.connectedClients
+    .filter((c) => !c.deviceId)
+    .map((c) => ({
+      key: c.clientId,
+      name: c.deviceName,
+      detail: c.peerIp,
+      connected: c.connected,
+      deviceId: null,
+      clientId: c.clientId,
+    }));
+  return [...remembered, ...others];
+}
+
 function DevicesPanel({ status, onConfirm }: { status: AdminStatus; onConfirm: (c: PendingConfirm) => void }) {
   const busy = useAdminStore((s) => s.busy);
   const run = useAdminStore((s) => s.run);
-  const clients = status.connectedClients;
+  const rows = deviceRows(status, Date.now());
+  const sessions = status.connectedClients.length;
   return (
     <Panel
-      label={clients.length > 0 ? `Devices (${clients.length})` : 'Devices'}
+      label={rows.length > 0 ? `Devices (${rows.length})` : 'Devices'}
       // Two columns: fills the space between pairing and the notes; the list scrolls inside.
       sx={{ display: 'flex', flexDirection: 'column', [TWO_COLUMNS]: { flex: 1, minHeight: 120 } }}
       action={
-        clients.length > 0 && (
+        sessions > 0 && (
           <Button
             size="small"
             color="error"
@@ -339,7 +404,7 @@ function DevicesPanel({ status, onConfirm }: { status: AdminStatus; onConfirm: (
             onClick={() =>
               onConfirm({
                 title: 'Disconnect all devices?',
-                body: 'Each device will need to scan a new QR code to connect again.',
+                body: 'Every device is disconnected now. Devices that are not remembered need a new QR code; remembered devices connect again when their page is reopened.',
                 confirmLabel: 'Disconnect all',
                 action: hubApi.disconnectAll,
               })
@@ -350,31 +415,68 @@ function DevicesPanel({ status, onConfirm }: { status: AdminStatus; onConfirm: (
         )
       }
     >
-      {clients.length === 0 ? (
+      {rows.length === 0 ? (
         <Typography variant="body2" color="text.secondary">
           No devices yet. Scan the QR code to pair one.
         </Typography>
       ) : (
         <Stack spacing={0.5} sx={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
-          {clients.map((c) => (
-            <Stack key={c.clientId} direction="row" alignItems="center" spacing={1} sx={{ flexShrink: 0 }}>
+          {rows.map((r) => (
+            <Stack key={r.key} direction="row" alignItems="center" spacing={1} sx={{ flexShrink: 0 }}>
               <Stack direction="row" spacing={1} alignItems="baseline" sx={{ flex: 1, minWidth: 0 }}>
                 <Typography variant="body2" noWrap sx={{ minWidth: 0 }}>
-                  {c.deviceName}
+                  {r.name}
                 </Typography>
-                <Typography variant="caption" color="text.secondary" noWrap sx={{ ...mono, flexShrink: 0 }}>
-                  {c.peerIp}
+                <Typography
+                  variant="caption"
+                  color="text.secondary"
+                  noWrap
+                  sx={{ ...(r.connected ? mono : {}), flexShrink: 0 }}
+                >
+                  {r.detail}
                 </Typography>
               </Stack>
+              {r.deviceId && (
+                <Chip
+                  size="small"
+                  variant="outlined"
+                  label="Remembered"
+                  title="Reconnects without the QR code"
+                />
+              )}
               <Chip
                 size="small"
                 variant="outlined"
-                color={c.connected ? 'success' : 'default'}
-                label={c.connected ? 'Online' : 'Offline'}
+                color={r.connected ? 'success' : 'default'}
+                label={r.connected ? 'Online' : 'Offline'}
               />
-              <Button size="small" color="error" disabled={busy} onClick={() => run(() => hubApi.disconnect(c.clientId))}>
-                Disconnect
-              </Button>
+              {r.deviceId ? (
+                <Button
+                  size="small"
+                  color="error"
+                  disabled={busy}
+                  onClick={() => {
+                    const deviceId = r.deviceId as string;
+                    onConfirm({
+                      title: `Forget ${r.name}?`,
+                      body: 'It is disconnected now and needs the QR code to connect again.',
+                      confirmLabel: 'Forget',
+                      action: () => hubApi.forget(deviceId),
+                    });
+                  }}
+                >
+                  Forget
+                </Button>
+              ) : (
+                <Button
+                  size="small"
+                  color="error"
+                  disabled={busy || !r.clientId}
+                  onClick={() => r.clientId && run(() => hubApi.disconnect(r.clientId as string))}
+                >
+                  Disconnect
+                </Button>
+              )}
             </Stack>
           ))}
         </Stack>
