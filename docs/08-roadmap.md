@@ -163,6 +163,7 @@ PoV（[07](07-pov-report.md)）を受けて本開発へ移行する。メンテ�
 | MixCompare | スマホの MixCompare 画面（プラグイン版の再現）に必要な送信（RMS・ソースごとの Momentary とホールド、再生位置、Sync to Host・メーター表示モード）は DAW 上で未確認。Demo Mode とコンパイルのみ確認 | 2-E の実機確認 |
 | MixCompare | VST3 をビルドすると `COPY_PLUGIN_AFTER_BUILD` でシステムの VST3 フォルダへ必ずコピーされる。DAW が読み込み中だと失敗し、インストール済みの版を開発ビルドで上書きしうる | 必要なら CMake オプション化 |
 | ~~MixCompare~~ | ~~結線層が `JuceRemoteSession` を使わず、同じ処理を Processor に個別に持っている~~ | 解消：`RemoteBinding` は `JuceRemoteSession` に `Product` を渡すだけになった（セッションに `onMeterSubscription` と `pollStatePatch` を追加）。DAW 上では未確認 |
+| MixCompare / TinyVU / ZeroLimit | Identify でエディタを開く依頼（VST3 `requestOpenEditor`・CLAP `request_show`）に、どの DAW が応えるかは未確認。CLAP のホストのポインタは clap-juce-extensions の非公開メンバーから読んでいる（更新で名前が変わればコンパイルエラーになる） | 実機確認 |
 | ZeroLimit | DAW・実機では未確認（メーター、波形、Link、Release、Remote ボタン、Identify）。共有メータースナップショットへの切り替えで、プラグイン本体のメーターの見た目が変わっていないかも未確認。リモートあり・なしのコンパイルと Demo Mode のみ確認 | 実機確認 |
 | ZeroLimit | 波形 slice は 1 フレーム最大 12 個。メーターフレームが落ちるとその分の波形が欠ける（表示は今に追いつく） | 必要なら FrameType 3 |
 | TinyVU | DAW・実機では未確認（自動接続、メーター、モノラル / ステレオの切り替え、Remote ボタン、Identify）。リモートあり・なしのコンパイルと Demo Mode のみ確認 | 実機確認 |
