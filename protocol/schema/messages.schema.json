@@ -490,6 +490,29 @@
         }
       }
     },
+    "ZeroEqResetAllCommand": {
+      "title": "ZeroEqResetAllCommand",
+      "description": "ZeroEQ: 全 11 バンドを既定値に戻す（ON/OFF・周波数・ゲイン・Q・スロープ。プラグイン画面の Reset All と同じ）。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "instanceId",
+        "command",
+        "args"
+      ],
+      "properties": {
+        "instanceId": {
+          "$ref": "#/definitions/InstanceId"
+        },
+        "command": {
+          "type": "string",
+          "const": "zeroeq.resetAll"
+        },
+        "args": {
+          "$ref": "#/definitions/EmptyObject"
+        }
+      }
+    },
     "CommandInvokePayload": {
       "title": "CommandInvokePayload",
       "oneOf": [
@@ -504,6 +527,9 @@
         },
         {
           "$ref": "#/definitions/MixCompareSeekCommand"
+        },
+        {
+          "$ref": "#/definitions/ZeroEqResetAllCommand"
         }
       ]
     },

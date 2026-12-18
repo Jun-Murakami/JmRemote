@@ -117,6 +117,37 @@ export function encodeLevelMeterFrame(
   return buf;
 }
 
+/** Builds a FrameType 2 (Spectrum256) frame, for Demo Mode and tests (see encodeLevelMeterFrame). */
+export function encodeSpectrumFrame(
+  instanceShortId: number,
+  seq: number,
+  bins: Uint8Array,
+): ArrayBuffer {
+  const buf = new ArrayBuffer(BINARY_HEADER_BYTES + bins.length);
+  const view = new DataView(buf);
+  view.setUint8(0, BINARY_MAGIC_0);
+  view.setUint8(1, BINARY_MAGIC_1);
+  view.setUint8(2, PROTOCOL_VERSION);
+  view.setUint8(3, 2);
+  view.setUint32(4, instanceShortId, true);
+  view.setUint32(8, seq, true);
+  view.setUint32(12, bins.length, true);
+  new Uint8Array(buf, BINARY_HEADER_BYTES).set(bins);
+  return buf;
+}
+
+/** A Spectrum256 byte back to dB (0..255 = -100..0 dB, linear; docs/02 §5). */
+export function spectrumByteToDb(byte: number): number {
+  return (byte / 255) * 100 - 100;
+}
+
+/** dB to a Spectrum256 byte (clamped), the plugin's quantisation (for Demo Mode). */
+export function spectrumDbToByte(db: number): number {
+  if (!(db > -100)) return 0;
+  if (db >= 0) return 255;
+  return Math.round(((db + 100) * 255) / 100);
+}
+
 export function decodeBinaryMeterFrame(buf: ArrayBuffer): DecodedMeterFrame | null {
   if (buf.byteLength < BINARY_HEADER_BYTES) return null;
   const view = new DataView(buf);

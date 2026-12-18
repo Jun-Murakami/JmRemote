@@ -236,6 +236,13 @@ public:
         }
     }
 
+    /// FrameType 2 (Spectrum256): Pre 256 + Post 256 bytes from jmremote::spectrumDbToByte.
+    void pushSpectrumSnapshot(const uint8_t* bins, size_t count) {
+        if (enabled_.load() && meterSubscribed_.load(std::memory_order_acquire)) {
+            client_.sendSpectrum(bins, count);
+        }
+    }
+
 private:
     juce::AudioProcessorParameterWithID* findParam(const std::string& id) {
         auto it = idToIndex_.find(id);

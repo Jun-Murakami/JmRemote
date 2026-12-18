@@ -879,6 +879,7 @@ pub const ALLOWED_COMMANDS: &[&str] = &[
     "mixcompare.selectTrack",
     "mixcompare.meteringReset",
     "mixcompare.seek",
+    "zeroeq.resetAll",
 ];
 
 pub fn is_allowed_command(cmd: &str) -> bool {
@@ -914,7 +915,10 @@ impl CommandInvokePayload {
         require(valid_id(&self.instance_id))?;
         require(self.args.is_object())?;
         match self.command.as_str() {
-            "ui.identify" => Ok(()),
+            // No arguments (the schema's EmptyObject).
+            "ui.identify" | "zeroeq.resetAll" => {
+                require(self.args.as_object().is_some_and(serde_json::Map::is_empty))
+            }
             "mixcompare.selectTrack" => {
                 let a: SelectTrackArgs =
                     serde_json::from_value(self.args.clone()).map_err(|_| DecodeError::Invalid)?;

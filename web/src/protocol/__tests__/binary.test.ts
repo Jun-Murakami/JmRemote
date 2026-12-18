@@ -1,7 +1,13 @@
 // decodeBinaryMeterFrame against protocol/fixtures/binary.
 
 import { describe, expect, it } from 'vitest';
-import { decodeBinaryMeterFrame, encodeLevelMeterFrame } from '../types';
+import {
+  decodeBinaryMeterFrame,
+  encodeLevelMeterFrame,
+  encodeSpectrumFrame,
+  spectrumByteToDb,
+  spectrumDbToByte,
+} from '../types';
 import { hexToArrayBuffer, listFixtures } from './protocolFixtures';
 
 interface ValidBinaryFixture {
@@ -75,5 +81,34 @@ describe('binary meter frames', () => {
     const bytes = new Uint8Array(encodeLevelMeterFrame(instanceShortId, seq, levels));
     const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
     expect(hex).toBe(fixture.hex.toLowerCase());
+  });
+
+  // Demo Mode (and the C++ client, test_protocol_fixtures.cpp) send the same Spectrum256 frames.
+  const spectrumFrames = valid.filter(({ fixture }) => fixture.expect.spectrum !== undefined);
+  it.each(spectrumFrames)('encodeSpectrumFrame reproduces $name', ({ fixture }) => {
+    const { instanceShortId, seq, spectrum = [] } = fixture.expect;
+    const bytes = new Uint8Array(
+      encodeSpectrumFrame(instanceShortId, seq, Uint8Array.from(spectrum)),
+    );
+    const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+    expect(hex).toBe(fixture.hex.toLowerCase());
+  });
+});
+
+describe('Spectrum256 byte <-> dB', () => {
+  it('maps -100..0 dB linearly onto 0..255, like jmremote::spectrumDbToByte', () => {
+    expect(spectrumDbToByte(-100)).toBe(0);
+    expect(spectrumDbToByte(-120)).toBe(0);
+    expect(spectrumDbToByte(Number.NaN)).toBe(0);
+    expect(spectrumDbToByte(0)).toBe(255);
+    expect(spectrumDbToByte(6)).toBe(255);
+    expect(spectrumDbToByte(-50)).toBe(128); // round(127.5)
+    expect(spectrumDbToByte(-60)).toBe(102);
+  });
+
+  it('round-trips within half a step (0.2 dB)', () => {
+    for (let db = -99.5; db < 0; db += 0.7) {
+      expect(Math.abs(spectrumByteToDb(spectrumDbToByte(db)) - db)).toBeLessThanOrEqual(0.2);
+    }
   });
 });

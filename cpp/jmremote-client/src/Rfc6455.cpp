@@ -124,6 +124,40 @@ std::vector<uint8_t> buildMaskedClientFrame(uint8_t opcode, const uint8_t* paylo
 
 } // namespace detail
 
+namespace {
+
+std::vector<uint8_t> binaryFrameHeader(uint8_t frameType, uint32_t instanceShortId, uint32_t seq, uint32_t payloadBytes) {
+    std::vector<uint8_t> buf(16 + payloadBytes);
+    buf[0] = 0x4A; // 'J'
+    buf[1] = 0x4D; // 'M'
+    buf[2] = 1;    // Version
+    buf[3] = frameType;
+    auto writeU32 = [&](size_t off, uint32_t v) {
+        buf[off + 0] = static_cast<uint8_t>(v & 0xFFu);
+        buf[off + 1] = static_cast<uint8_t>((v >> 8) & 0xFFu);
+        buf[off + 2] = static_cast<uint8_t>((v >> 16) & 0xFFu);
+        buf[off + 3] = static_cast<uint8_t>((v >> 24) & 0xFFu);
+    };
+    writeU32(4, instanceShortId);
+    writeU32(8, seq);
+    writeU32(12, payloadBytes);
+    return buf;
+}
+
+} // namespace
+
+std::vector<uint8_t> encodeSpectrumFrame(uint32_t instanceShortId, uint32_t seq, const uint8_t* bins, size_t count) {
+    auto buf = binaryFrameHeader(2, instanceShortId, seq, static_cast<uint32_t>(count));
+    if (bins != nullptr && count > 0) std::memcpy(buf.data() + 16, bins, count);
+    return buf;
+}
+
+uint8_t spectrumDbToByte(float db) {
+    if (!(db > -100.0f)) return 0; // also NaN
+    if (db >= 0.0f) return 255;
+    return static_cast<uint8_t>((db + 100.0f) * (255.0f / 100.0f) + 0.5f);
+}
+
 std::vector<uint8_t> encodeLevelMeterFrame(uint32_t instanceShortId, uint32_t seq, const float* values, size_t count) {
     const uint32_t payloadBytes = static_cast<uint32_t>(count * sizeof(float));
     std::vector<uint8_t> buf(16 + payloadBytes);

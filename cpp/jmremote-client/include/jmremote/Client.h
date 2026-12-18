@@ -43,6 +43,8 @@ public:
     void sendCommandResult(const std::string& cmdId, bool ok, const std::string& dataJson = "{}", const std::string& error = "");
     /// Not sent if count * 4 exceeds the 4096-byte binary payload limit.
     void sendLevelMeter(const float* values, size_t count);
+    /// FrameType 2 (Spectrum256): bytes from spectrumDbToByte, normally Pre 256 + Post 256.
+    void sendSpectrum(const uint8_t* bins, size_t count);
 
     /// The DAW's track name and colour ("#rrggbb", any case; anything else means no colour).
     /// Thread-safe. Used by every later (re)registration and, while running, sent as

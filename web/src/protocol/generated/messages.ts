@@ -87,7 +87,8 @@ export type CommandInvokePayload =
   | IdentifyCommand
   | MixCompareSelectTrackCommand
   | MixCompareMeteringResetCommand
-  | MixCompareSeekCommand;
+  | MixCompareSeekCommand
+  | ZeroEqResetAllCommand;
 /**
  * /client 上でスマホが送るメッセージ。
  */
@@ -469,6 +470,14 @@ export interface MixCompareSeekArgs {
    * 秒。曲の長さを超える値はプラグインが曲の長さに丸める。
    */
   positionSec: number;
+}
+/**
+ * ZeroEQ: 全 11 バンドを既定値に戻す（ON/OFF・周波数・ゲイン・Q・スロープ。プラグイン画面の Reset All と同じ）。
+ */
+export interface ZeroEqResetAllCommand {
+  instanceId: InstanceId;
+  command: 'zeroeq.resetAll';
+  args: EmptyObject;
 }
 /**
  * sys.ping への応答。id は ping と同じ。

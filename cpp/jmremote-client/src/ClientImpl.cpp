@@ -466,4 +466,13 @@ void Client::sendLevelMeter(const float* values, size_t count) {
     impl_->enqueueFrame(0x2, encodeLevelMeterFrame(sid, seq, values, count));
 }
 
+void Client::sendSpectrum(const uint8_t* bins, size_t count) {
+    const uint32_t sid = impl_->shortId.load();
+    if (!impl_->connected.load() || sid == 0 || bins == nullptr || count == 0) return;
+    if (count > detail::kMaxBinaryPayloadBytes) return; // the hub drops larger frames
+    // One sequence for both frame types: the phone orders all meter frames by it.
+    const uint32_t seq = ++impl_->meterSeq;
+    impl_->enqueueFrame(0x2, encodeSpectrumFrame(sid, seq, bins, count));
+}
+
 } // namespace jmremote

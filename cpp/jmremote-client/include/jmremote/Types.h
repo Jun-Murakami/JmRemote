@@ -69,6 +69,13 @@ bool discoverLocalHub(HubDiscoveryInfo& outInfo);
 /// Encodes a protocol-v1 binary meter frame (FrameType 1: float32 levels).
 std::vector<uint8_t> encodeLevelMeterFrame(uint32_t instanceShortId, uint32_t seq, const float* values, size_t count);
 
+/// Encodes a protocol-v1 binary meter frame (FrameType 2: Spectrum256). `bins` are bytes
+/// (0..255 = -100..0 dB, linear), normally 512: Pre 256 then Post 256 (docs/02 §5).
+std::vector<uint8_t> encodeSpectrumFrame(uint32_t instanceShortId, uint32_t seq, const uint8_t* bins, size_t count);
+
+/// One spectrum value in dB to its Spectrum256 byte (clamped to -100..0 dB).
+uint8_t spectrumDbToByte(float db);
+
 /// Escapes s for use inside a JSON string literal (without the surrounding quotes): '"', '\\' and
 /// control characters are escaped, ill-formed UTF-8 is replaced with U+FFFD. Locale-independent.
 std::string escapeJsonString(const std::string& s);

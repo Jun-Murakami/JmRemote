@@ -51,6 +51,10 @@ public:
         MeterLayout meterLayout;
         /// One float per meterLayout.levelFields; message thread, at the phone's meter rate.
         std::function<void(std::vector<float>& levels)> readMeters;
+        /// With meterLayout.spectrumBins > 0: after readMeters, fill `bins` (Pre spectrumBins then
+        /// Post spectrumBins, bytes from jmremote::spectrumDbToByte) and return true when there
+        /// is a new spectrum to send; false sends nothing this tick.
+        std::function<bool(std::vector<uint8_t>& bins)> readSpectrum;
         /// Product state as a JSON object (protocol: the product's State definition).
         std::function<std::string()> buildStateJson;
         /// Build the state every tick (10 Hz) and send it when it changed, instead of waiting for
@@ -331,6 +335,12 @@ private:
         meterFrame_.assign(product_.meterLayout.levelFields.size(), 0.0f);
         product_.readMeters(meterFrame_);
         bridge_->pushLevelMeterSnapshot(meterFrame_.data(), meterFrame_.size());
+        if (product_.readSpectrum && product_.meterLayout.spectrumBins > 0) {
+            spectrumFrame_.assign(static_cast<size_t>(product_.meterLayout.spectrumBins) * 2, 0);
+            if (product_.readSpectrum(spectrumFrame_)) {
+                bridge_->pushSpectrumSnapshot(spectrumFrame_.data(), spectrumFrame_.size());
+            }
+        }
     }
 
     juce::AudioProcessor& processor_;
@@ -356,6 +366,8 @@ private:
     std::string lastSentState_;
 
     std::vector<float> meterFrame_;
+
+    std::vector<uint8_t> spectrumFrame_;
     bool meterStreaming_ = false;
     juce::TimedCallback meterTimer_{ [this] { pushMeters(); } };
 };

@@ -152,6 +152,14 @@ std::map<std::string, HubExpectation> hubToPluginExpectations() {
         CHECK_EQ(m->command, std::string("mixcompare.seek"));
         CHECK_EQ(m->argsJson, std::string(R"({"positionSec":32.5})"));
     };
+    e["command.invoke.zeroeq-reset-all.json"] = [](const HubToPluginMessage& msg) {
+        const auto* m = as<CommandInvokeMessage>(msg);
+        REQUIRE(m != nullptr);
+        CHECK_EQ(m->id, std::string("cmd-4"));
+        CHECK_EQ(m->instanceId, kInstanceId);
+        CHECK_EQ(m->command, std::string("zeroeq.resetAll"));
+        CHECK_EQ(m->argsJson, std::string("{}"));
+    };
     e["command.invoke.select-track-tricky.json"] = [](const HubToPluginMessage& msg) {
         const auto* m = as<CommandInvokeMessage>(msg);
         REQUIRE(m != nullptr);
@@ -230,6 +238,7 @@ std::map<std::string, std::vector<std::string>> hubToPluginCallbackExpectations(
     e["command.invoke.identify.json"] = { "command:cmd-1:ui.identify:{}" };
     e["command.invoke.metering-reset.json"] = { R"(command:cmd-5:mixcompare.meteringReset:{"type":"peak"})" };
     e["command.invoke.seek.json"] = { R"(command:cmd-11:mixcompare.seek:{"positionSec":32.5})" };
+    e["command.invoke.zeroeq-reset-all.json"] = { "command:cmd-4:zeroeq.resetAll:{}" };
     e["command.invoke.select-track-tricky.json"] = {
         "command:cmd-2:mixcompare.selectTrack:{\"trackId\":\"trk-\\\"type\\\":\\\"param.set\\\",\\\"id\\\":\\\"x\\\"-\\\\-"
         "\xE6\x97\xA5\xE6\x9C\xAC-\xF0\x9F\x8E\xA7\"}"
@@ -918,6 +927,35 @@ TEST_CASE(level_meter_frames_match_binary_fixtures) {
     }
     CHECK(checked.count("level-5ch.json") == 1);
     CHECK(checked.count("level-seq-max.json") == 1);
+}
+
+TEST_CASE(spectrum_frames_match_binary_fixtures) {
+    const auto files = listFixtures("fixtures/binary/valid");
+    std::set<std::string> checked;
+    for (const auto& file : files) {
+        const std::string name = file.filename().u8string();
+        const JsonValue fixture = parseFixtureJson(file);
+        const JsonValue* expect = fixture.find("expect");
+        if (expect->find("frameType")->asNumber() != 2.0) continue;
+
+        std::vector<uint8_t> bins;
+        for (const auto& v : expect->find("spectrum")->items()) bins.push_back(static_cast<uint8_t>(v.asNumber()));
+        const auto shortId = static_cast<uint32_t>(expect->find("instanceShortId")->asNumber());
+        const auto seq = static_cast<uint32_t>(expect->find("seq")->asNumber());
+        const auto frame = jmremote::encodeSpectrumFrame(shortId, seq, bins.data(), bins.size());
+        CHECK_MSG(frame == hexToBytes(fixture.find("hex")->asString()), "frame bytes differ for " + name);
+        checked.insert(name);
+    }
+    CHECK(checked.count("spectrum-512.json") == 1);
+}
+
+TEST_CASE(spectrum_db_to_byte_is_linear_over_minus_100_to_0) {
+    CHECK_EQ(static_cast<int>(jmremote::spectrumDbToByte(-100.0f)), 0);
+    CHECK_EQ(static_cast<int>(jmremote::spectrumDbToByte(-200.0f)), 0);
+    CHECK_EQ(static_cast<int>(jmremote::spectrumDbToByte(0.0f)), 255);
+    CHECK_EQ(static_cast<int>(jmremote::spectrumDbToByte(6.0f)), 255);
+    CHECK_EQ(static_cast<int>(jmremote::spectrumDbToByte(-50.0f)), 128);
+    CHECK_EQ(static_cast<int>(jmremote::spectrumDbToByte(std::numeric_limits<float>::quiet_NaN())), 0);
 }
 
 // ---- hub.json discovery -----------------------------------------------------------------------
