@@ -110,6 +110,20 @@ describe('remoteStore on the wire', () => {
     sock.serverSend(fixture('instances.list.json'));
     expect(store.getState().instances).toHaveLength(2);
 
+    // Reorder: shown at once and sent to the hub; the same order again sends nothing
+    const listed = store.getState().instances.map((i) => i.instanceId);
+    const reversed = [...listed].reverse();
+    const sentBefore = sock.sent.length;
+    store.getState().reorderInstances(reversed);
+    expect(store.getState().instances.map((i) => i.instanceId)).toEqual(reversed);
+    expect(JSON.parse(sock.sent[sentBefore])).toMatchObject({
+      type: 'instances.reorder',
+      payload: { instanceIds: reversed },
+    });
+    store.getState().reorderInstances(reversed);
+    expect(sock.sent.length).toBe(sentBefore + 1);
+    store.getState().reorderInstances(listed);
+
     // Subscribe
     store.getState().selectInstance(INSTANCE_ID);
     sock.serverSend(fixture('instance.snapshot.full.json'));

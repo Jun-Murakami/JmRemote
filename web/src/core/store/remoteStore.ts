@@ -24,6 +24,7 @@ import {
   parseHubToClientMessage,
 } from '../../protocol/types';
 import type { DemoInstance } from '../demo/types';
+import { orderInstances } from '../instanceOrder';
 
 export type ConnectionPhase =
   'idle' | 'connecting' | 'pending_approval' | 'connected' | 'reconnecting' | 'fatal_auth' | 'demo';
@@ -79,6 +80,11 @@ interface RemoteStoreState {
   flushAllGestures: () => void;
   /** Sends `command.invoke` to `instanceId` (default: the active instance). */
   invokeCommand: (request: CommandRequest, instanceId?: string) => void;
+  /**
+   * Puts the instance list in this order (the ids after a drag). Shown at once; the hub keeps the
+   * order and sends every phone the reordered list (Demo Mode: this phone only).
+   */
+  reorderInstances: (instanceIds: readonly string[]) => void;
 }
 
 // Module-scoped non-React runtime state (memory-only sessionToken per OQ-06)
@@ -726,6 +732,20 @@ export const useRemoteStore = create<RemoteStoreState>((set, get) => ({
         type: 'command.invoke',
         id: nextCommandId(),
         payload,
+      });
+    }
+  },
+
+  reorderInstances: (instanceIds: readonly string[]) => {
+    const st = get();
+    const next = orderInstances(st.instances, instanceIds);
+    if (next.every((inst, i) => inst === st.instances[i])) return;
+    set({ instances: next });
+    if (st.phase === 'connected') {
+      sendJson({
+        v: PROTOCOL_VERSION,
+        type: 'instances.reorder',
+        payload: { instanceIds: next.map((i) => i.instanceId) },
       });
     }
   },

@@ -1,11 +1,31 @@
+import {
+  closestCenter,
+  DndContext,
+  type DragEndEvent,
+  KeyboardSensor,
+  MouseSensor,
+  TouchSensor,
+  useSensor,
+  useSensors,
+} from '@dnd-kit/core';
+import { restrictToVerticalAxis } from '@dnd-kit/modifiers';
+import {
+  SortableContext,
+  sortableKeyboardCoordinates,
+  useSortable,
+  verticalListSortingStrategy,
+} from '@dnd-kit/sortable';
+import { CSS } from '@dnd-kit/utilities';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Paper from '@mui/material/Paper';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import { ProductHeader } from '../../design';
+import type { PublicInstanceInfo } from '../../protocol/generated/messages';
 import { StatusChip } from '../components/StatusChip';
 import { instanceLabel } from '../instanceLabel';
+import { moveId } from '../instanceOrder';
 import { useRemoteStore } from '../store/remoteStore';
 
 export function InstanceListView() {
@@ -14,7 +34,24 @@ export function InstanceListView() {
   const selectInstance = useRemoteStore((s) => s.selectInstance);
   const invokeCommand = useRemoteStore((s) => s.invokeCommand);
   const exitDemoMode = useRemoteStore((s) => s.exitDemoMode);
+  const reorderInstances = useRemoteStore((s) => s.reorderInstances);
   const demo = phase === 'demo';
+  const ids = instances.map((i) => i.instanceId);
+
+  // The whole card (except its buttons) is the drag handle. Touch: hold briefly, so a swipe
+  // still scrolls the list; mouse: move a few pixels. Keyboard: focus the ≡ handle, Space.
+  const sensors = useSensors(
+    useSensor(MouseSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 6 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  );
+
+  const handleDragEnd = ({ active, over }: DragEndEvent) => {
+    if (!over || active.id === over.id) return;
+    const from = ids.indexOf(String(active.id));
+    const to = ids.indexOf(String(over.id));
+    reorderInstances(moveId(ids, from, to));
+  };
 
   return (
     <Box
@@ -52,69 +89,151 @@ export function InstanceListView() {
             </Typography>
           </Paper>
         ) : (
-          <Stack spacing={1.5}>
-            {instances.map((inst) => {
-              const label = instanceLabel(inst);
-              return (
-                <Paper
-                  key={inst.instanceId}
-                  elevation={2}
-                  sx={{
-                    p: 2,
-                    borderRadius: 2,
-                    // DAW track colour as a stripe on the left (kept transparent without one, so
-                    // every card lines up).
-                    borderLeft: '4px solid',
-                    borderLeftColor: label.trackColor ?? 'transparent',
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    gap: 1.5,
-                  }}
-                >
-                  <Box
-                    onClick={() => selectInstance(inst.instanceId)}
-                    sx={{ flex: 1, minWidth: 0, cursor: 'pointer', touchAction: 'manipulation' }}
-                  >
-                    <Typography variant="subtitle1" noWrap sx={{ fontWeight: 700 }}>
-                      {label.pluginName}
-                    </Typography>
-                    <Typography variant="caption" color="text.secondary" noWrap component="div">
-                      <Box
-                        component="span"
-                        sx={label.placeholder ? { fontStyle: 'italic' } : undefined}
-                      >
-                        {label.track}
-                      </Box>
-                      {label.format && ` · ${label.format}`}
-                    </Typography>
-                  </Box>
-                  <Stack direction="row" spacing={1}>
-                    <Button
-                      size="small"
-                      variant="outlined"
-                      onClick={() =>
-                        invokeCommand({ command: 'ui.identify', args: {} }, inst.instanceId)
-                      }
-                      sx={{ minWidth: 72, touchAction: 'manipulation' }}
-                    >
-                      Identify
-                    </Button>
-                    <Button
-                      size="small"
-                      variant="contained"
-                      onClick={() => selectInstance(inst.instanceId)}
-                      sx={{ fontWeight: 700, touchAction: 'manipulation' }}
-                    >
-                      Open
-                    </Button>
-                  </Stack>
-                </Paper>
-              );
-            })}
-          </Stack>
+          <DndContext
+            sensors={sensors}
+            collisionDetection={closestCenter}
+            modifiers={[restrictToVerticalAxis]}
+            onDragEnd={handleDragEnd}
+          >
+            <SortableContext items={ids} strategy={verticalListSortingStrategy}>
+              <Stack spacing={1.5}>
+                {instances.map((inst) => (
+                  <InstanceCard
+                    key={inst.instanceId}
+                    inst={inst}
+                    onIdentify={() =>
+                      invokeCommand({ command: 'ui.identify', args: {} }, inst.instanceId)
+                    }
+                    onOpen={() => selectInstance(inst.instanceId)}
+                  />
+                ))}
+              </Stack>
+            </SortableContext>
+          </DndContext>
         )}
       </Box>
     </Box>
+  );
+}
+
+/** Stops a press on the card's buttons from starting a drag. */
+const keepFromDrag = {
+  onMouseDown: (e: { stopPropagation: () => void }) => e.stopPropagation(),
+  onTouchStart: (e: { stopPropagation: () => void }) => e.stopPropagation(),
+};
+
+/** Three lines: the sign that the card can be dragged. */
+function DragHandleIcon() {
+  return (
+    <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+      <path
+        d="M3 5.5h14M3 10h14M3 14.5h14"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
+function InstanceCard({
+  inst,
+  onIdentify,
+  onOpen,
+}: {
+  inst: PublicInstanceInfo;
+  onIdentify: () => void;
+  onOpen: () => void;
+}) {
+  const label = instanceLabel(inst);
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    setActivatorNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({ id: inst.instanceId });
+
+  return (
+    <Paper
+      ref={setNodeRef}
+      {...listeners}
+      elevation={isDragging ? 8 : 2}
+      sx={{
+        p: 2,
+        pr: 1,
+        borderRadius: 2,
+        // DAW track colour as a stripe on the left (kept transparent without one, so every card
+        // lines up).
+        borderLeft: '4px solid',
+        borderLeftColor: label.trackColor ?? 'transparent',
+        display: 'flex',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        gap: 1.5,
+        position: 'relative',
+        zIndex: isDragging ? 1 : 'auto',
+        transform: CSS.Translate.toString(transform),
+        transition,
+        cursor: isDragging ? 'grabbing' : 'grab',
+        // A swipe still scrolls; a hold picks the card up (TouchSensor delay).
+        touchAction: 'manipulation',
+        userSelect: 'none',
+        WebkitUserSelect: 'none',
+        WebkitTouchCallout: 'none',
+        outline: isDragging ? '1px solid' : 'none',
+        outlineColor: 'primary.main',
+      }}
+    >
+      <Box sx={{ flex: 1, minWidth: 0 }}>
+        <Typography variant="subtitle1" noWrap sx={{ fontWeight: 700 }}>
+          {label.pluginName}
+        </Typography>
+        <Typography variant="caption" color="text.secondary" noWrap component="div">
+          <Box component="span" sx={label.placeholder ? { fontStyle: 'italic' } : undefined}>
+            {label.track}
+          </Box>
+          {label.format && ` · ${label.format}`}
+        </Typography>
+      </Box>
+      <Stack direction="row" spacing={1} {...keepFromDrag}>
+        <Button
+          size="small"
+          variant="outlined"
+          onClick={onIdentify}
+          sx={{ minWidth: 72, touchAction: 'manipulation' }}
+        >
+          Identify
+        </Button>
+        <Button
+          size="small"
+          variant="contained"
+          onClick={onOpen}
+          sx={{ fontWeight: 700, touchAction: 'manipulation' }}
+        >
+          Open
+        </Button>
+      </Stack>
+      <Box
+        ref={setActivatorNodeRef}
+        {...attributes}
+        aria-label={`Reorder ${label.pluginName}`}
+        sx={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          width: 28,
+          height: 40,
+          flexShrink: 0,
+          color: 'text.secondary',
+          borderRadius: 1,
+          '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main' },
+        }}
+      >
+        <DragHandleIcon />
+      </Box>
+    </Paper>
   );
 }
