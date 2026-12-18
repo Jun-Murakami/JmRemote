@@ -7,12 +7,14 @@ import { type DemoInstance, GenericView, genericDemoInstance } from '../core';
 import { mixCompareProduct } from './mixcompare';
 import { tinyVuProduct } from './tinyvu';
 import type { ProductDefinition } from './types';
+import { zeroCompProduct } from './zerocomp';
 import { zeroLimitProduct } from './zerolimit';
 
 export const PRODUCTS: readonly ProductDefinition[] = [
   mixCompareProduct,
   tinyVuProduct,
   zeroLimitProduct,
+  zeroCompProduct,
 ];
 
 const viewsByPluginType: ReadonlyMap<string, ComponentType> = new Map(

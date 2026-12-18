@@ -11,6 +11,7 @@ import {
 import { MixCompareView } from '../mixcompare/MixCompareView';
 import { demoInstances, PRODUCTS, resolveProductView } from '../registry';
 import { TinyVuView } from '../tinyvu/TinyVuView';
+import { ZeroCompView } from '../zerocomp/ZeroCompView';
 import { ZeroLimitView } from '../zerolimit/ZeroLimitView';
 
 describe('resolveProductView', () => {
@@ -18,6 +19,7 @@ describe('resolveProductView', () => {
     expect(resolveProductView('mixcompare')).toBe(MixCompareView);
     expect(resolveProductView('tinyvu')).toBe(TinyVuView);
     expect(resolveProductView('zerolimit')).toBe(ZeroLimitView);
+    expect(resolveProductView('zerocomp')).toBe(ZeroCompView);
   });
 
   it('falls back to the generic view for anything else', () => {
