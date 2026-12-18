@@ -8,6 +8,7 @@ import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import { type FormEvent, useState } from 'react';
 import { monoFontFamily } from '../../design';
+import { AddToHomeScreenButton } from '../components/AddToHomeScreen';
 import { DisplayDiagnostics, StaleHomeScreenNotice } from '../components/HomeScreenNotice';
 import { insetSurface } from '../components/surfaces';
 import type { DemoInstance } from '../demo/types';
@@ -125,6 +126,7 @@ export function PairingView({ demoInstances }: PairingViewProps) {
               >
                 Try Demo Mode (offline)
               </Button>
+              <AddToHomeScreenButton />
               <DisplayDiagnostics />
             </>
           )}

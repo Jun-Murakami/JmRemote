@@ -68,3 +68,20 @@ function subscribe(onChange: () => void): () => void {
 export function useDisplayInfo(): DisplayInfo {
   return useSyncExternalStore(subscribe, read, () => cached);
 }
+
+/** Where an "Add to Home Screen" guide makes sense, and whose steps to show. */
+export type HomeScreenPlatform = 'ios' | 'android';
+
+/**
+ * iPhone / iPad (iPadOS asks for desktop pages, so a touch Mac is an iPad) or Android; null on
+ * a desktop browser. Pass the user agent and touch points to test it.
+ */
+export function homeScreenPlatform(
+  userAgent: string = typeof navigator === 'undefined' ? '' : navigator.userAgent,
+  maxTouchPoints: number = typeof navigator === 'undefined' ? 0 : navigator.maxTouchPoints,
+): HomeScreenPlatform | null {
+  if (/iPhone|iPad|iPod/.test(userAgent)) return 'ios';
+  if (/Macintosh/.test(userAgent) && maxTouchPoints > 1) return 'ios';
+  if (/Android/.test(userAgent)) return 'android';
+  return null;
+}
