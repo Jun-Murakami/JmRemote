@@ -21,7 +21,7 @@ use std::io::Write;
 use std::time::Duration;
 use tokio::io::{AsyncBufReadExt, BufReader};
 
-const HELP: &str = "Commands: r = renew QR code, s = status, d <n> = disconnect phone n, q = quit";
+const HELP: &str = "Commands: r = renew QR code, s = status, d <n> = disconnect device n, q = quit";
 
 #[tokio::main]
 async fn main() {
@@ -89,7 +89,7 @@ async fn main() {
 }
 
 fn print_qr(url: &str) {
-    println!("\nScan with the phone's camera (each QR code pairs one phone):\n");
+    println!("\nScan with the camera of a phone or tablet (each QR code pairs one device):\n");
     println!("{}", qr_terminal(url));
     println!("  {url}\n");
 }
@@ -141,7 +141,7 @@ async fn run_console(state: &HubState) {
                         announced.insert(p.request_id.clone());
                         asking = Some(p.request_id.clone());
                         println!("\n*** Connection request from {} ({})", p.device_name, p.peer_ip);
-                        println!("    Code shown on the phone: {}", p.approval_code);
+                        println!("    Code shown on the device: {}", p.approval_code);
                         print!("    Approve only if the codes match. Approve? [y/N] ");
                         let _ = std::io::stdout().flush();
                     }
@@ -162,7 +162,7 @@ async fn run_console(state: &HubState) {
                     if state.decide_approval(&request_id, approve).await {
                         println!("{}", if approve { "Approved." } else { "Rejected." });
                         if approve {
-                            println!("Type r to renew the QR code before pairing another phone.");
+                            println!("Type r to renew the QR code before pairing another device.");
                         }
                     } else {
                         println!("The request expired before it was answered.");
@@ -199,9 +199,9 @@ async fn print_status(state: &HubState) {
         }
     );
     if status.connected_clients.is_empty() {
-        println!("Phones: none");
+        println!("Devices: none");
     } else {
-        println!("Phones:");
+        println!("Devices:");
         for (i, c) in status.connected_clients.iter().enumerate() {
             let online = if c.connected { "online" } else { "offline" };
             println!("  {}. {} ({}) {online}", i + 1, c.device_name, c.peer_ip);
@@ -243,6 +243,6 @@ async fn disconnect(state: &HubState, n: &str) {
         Some(c) if state.revoke_client(&c.client_id).await => {
             println!("Disconnected {}.", c.device_name)
         }
-        _ => println!("No phone number {n}; type s to list them."),
+        _ => println!("No device number {n}; type s to list them."),
     }
 }

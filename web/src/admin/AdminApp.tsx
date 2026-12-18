@@ -1,5 +1,10 @@
 // Management window of the JmRemote Hub desktop app. English only; Zero series design system
 // (web/src/design).
+//
+// Two columns that fit the window without scrolling: pairing, devices and notes on the left;
+// the plugins on the right (each column scrolls on its own if it ever overflows). Quit is a
+// footer outside every scrolling area. A narrow window stacks the columns and scrolls them
+// together, still above the footer.
 
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
@@ -12,7 +17,6 @@ import DialogContent from '@mui/material/DialogContent';
 import DialogContentText from '@mui/material/DialogContentText';
 import DialogTitle from '@mui/material/DialogTitle';
 import MenuItem from '@mui/material/MenuItem';
-import Paper from '@mui/material/Paper';
 import Stack from '@mui/material/Stack';
 import { ThemeProvider } from '@mui/material/styles';
 import TextField from '@mui/material/TextField';
@@ -22,7 +26,6 @@ import {
   monoFontFamily,
   Panel,
   ProductHeader,
-  SectionLabel,
   TrackColorMark,
   zeroTheme,
 } from '../design';
@@ -30,6 +33,12 @@ import { useAdminStore } from './adminStore';
 import { type AdminStatus, type HostPlatform, hubApi, type HubView, type PendingApproval } from './hubApi';
 
 const mono = { fontFamily: monoFontFamily } as const;
+
+/** Side of the QR image (px). With the text beside it, the pairing panel stays short. */
+const QR_SIZE = 152;
+
+/** Below this window width the two columns are stacked (and the page scrolls). */
+const TWO_COLUMNS = '@media (min-width: 720px)';
 
 /** A confirmation step for actions that drop connections. */
 interface PendingConfirm {
@@ -48,9 +57,20 @@ export function AdminApp() {
   return (
     <ThemeProvider theme={zeroTheme}>
       <CssBaseline />
-      <Box sx={{ height: '100dvh', overflowY: 'auto', px: 2, pb: 2 }}>
+      <Box sx={{ height: '100dvh', display: 'flex', flexDirection: 'column', px: 2 }}>
         <ProductHeader name="JmRemote Hub" />
-        <Stack spacing={1}>
+        {/* Everything between the header and the footer; only this part may scroll. */}
+        <Box
+          sx={{
+            flex: 1,
+            minHeight: 0,
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 1,
+            overflowY: 'auto',
+            [TWO_COLUMNS]: { overflowY: 'hidden' },
+          }}
+        >
           {syncError && <Alert severity="error">Can't read the hub's state: {syncError}</Alert>}
           {commandError && (
             <Alert severity="warning" onClose={() => useAdminStore.setState({ commandError: null })}>
@@ -66,26 +86,8 @@ export function AdminApp() {
           ) : (
             <Running view={view} status={view.status} onConfirm={setConfirm} />
           )}
-          {view !== null && (
-            <Box sx={{ textAlign: 'center' }}>
-              <Button
-                color="inherit"
-                size="small"
-                sx={{ color: 'text.secondary' }}
-                onClick={() =>
-                  setConfirm({
-                    title: 'Quit JmRemote Hub?',
-                    body: 'All phones and plugins will be disconnected, and the hub stops listening on the network.',
-                    confirmLabel: 'Quit',
-                    action: hubApi.quit,
-                  })
-                }
-              >
-                Quit JmRemote Hub
-              </Button>
-            </Box>
-          )}
-        </Stack>
+        </Box>
+        {view !== null && <QuitFooter onConfirm={setConfirm} />}
       </Box>
       <ConfirmDialog confirm={confirm} onClose={() => setConfirm(null)} />
     </ThemeProvider>
@@ -119,15 +121,54 @@ function Running({
   onConfirm: (c: PendingConfirm) => void;
 }) {
   return (
-    <>
-      {status.pendingApprovals.map((p) => (
-        <ApprovalCard key={p.requestId} request={p} />
-      ))}
-      <PairingPanel view={view} status={status} onConfirm={onConfirm} />
-      <PhonesPanel status={status} onConfirm={onConfirm} />
+    <Box
+      sx={{
+        display: 'grid',
+        gridTemplateColumns: 'minmax(0, 1fr)',
+        gap: 1.5,
+        [TWO_COLUMNS]: {
+          flex: 1,
+          minHeight: 0,
+          // The left column holds more (QR with its text, devices, notes): give it a bit more room.
+          gridTemplateColumns: 'minmax(0, 11fr) minmax(0, 9fr)',
+        },
+      }}
+    >
+      <Stack spacing={1.25} sx={{ minHeight: 0, [TWO_COLUMNS]: { overflowY: 'auto' } }}>
+        {/* A request consumes the QR code, so its card takes the QR code's place. */}
+        {status.pendingApprovals.length > 0 ? (
+          status.pendingApprovals.map((p) => <ApprovalCard key={p.requestId} request={p} />)
+        ) : (
+          <PairingPanel view={view} status={status} onConfirm={onConfirm} />
+        )}
+        <DevicesPanel status={status} onConfirm={onConfirm} />
+        <NoticePanel platform={view.platform} />
+      </Stack>
       <PluginsPanel status={status} />
-      <NoticePanel platform={view.platform} />
-    </>
+    </Box>
+  );
+}
+
+/** Footer of the window: always visible, never part of a scrolling area. */
+function QuitFooter({ onConfirm }: { onConfirm: (c: PendingConfirm) => void }) {
+  return (
+    <Box component="footer" sx={{ flexShrink: 0, textAlign: 'center', py: 0.75 }}>
+      <Button
+        color="inherit"
+        size="small"
+        sx={{ color: 'text.secondary' }}
+        onClick={() =>
+          onConfirm({
+            title: 'Quit JmRemote Hub?',
+            body: 'All devices and plugins will be disconnected, and the hub stops listening on the network.',
+            confirmLabel: 'Quit',
+            action: hubApi.quit,
+          })
+        }
+      >
+        Quit JmRemote Hub
+      </Button>
+    </Box>
   );
 }
 
@@ -135,17 +176,23 @@ function ApprovalCard({ request }: { request: PendingApproval }) {
   const busy = useAdminStore((s) => s.busy);
   const run = useAdminStore((s) => s.run);
   return (
-    <Paper elevation={2} sx={{ px: 2, pt: 1.5, pb: 2, border: 1, borderColor: 'secondary.main' }}>
-      <SectionLabel sx={{ color: 'secondary.main', mb: 1 }}>Connection request</SectionLabel>
-      <Typography>{request.deviceName}</Typography>
-      <Typography variant="caption" color="text.secondary" sx={mono}>
-        {request.peerIp}
-      </Typography>
-      <Typography variant="h3" align="center" sx={{ ...mono, my: 1.5, letterSpacing: 4 }}>
+    <Panel
+      label={<Box component="span" sx={{ color: 'secondary.main' }}>Connection request</Box>}
+      sx={{ border: 1, borderColor: 'secondary.main' }}
+    >
+      <Stack direction="row" spacing={1} alignItems="baseline" sx={{ minWidth: 0 }}>
+        <Typography noWrap sx={{ minWidth: 0 }}>
+          {request.deviceName}
+        </Typography>
+        <Typography variant="caption" color="text.secondary" sx={{ ...mono, flexShrink: 0 }}>
+          {request.peerIp}
+        </Typography>
+      </Stack>
+      <Typography variant="h4" align="center" sx={{ ...mono, my: 1.5, letterSpacing: 4 }}>
         {request.approvalCode}
       </Typography>
-      <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
-        Approve only if this code matches the one shown on the phone.
+      <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+        Approve only if this code matches the one shown on the device.
       </Typography>
       <Stack direction="row" spacing={1} justifyContent="flex-end">
         <Button disabled={busy} onClick={() => run(() => hubApi.reject(request.requestId))}>
@@ -159,7 +206,7 @@ function ApprovalCard({ request }: { request: PendingApproval }) {
           Approve
         </Button>
       </Stack>
-    </Paper>
+    </Panel>
   );
 }
 
@@ -184,7 +231,7 @@ function PairingPanel({
     const name = value === AUTO_INTERFACE ? null : value;
     onConfirm({
       title: 'Switch network?',
-      body: 'The hub restarts. Connected phones and plugins are disconnected for a moment; plugins reconnect automatically.',
+      body: 'The hub restarts. Connected devices and plugins are disconnected for a moment; plugins reconnect automatically.',
       confirmLabel: 'Switch',
       action: () => hubApi.selectInterface(name),
     });
@@ -192,30 +239,40 @@ function PairingPanel({
 
   return (
     <Panel
-      label="Pair a phone"
+      label="Pair a device"
       action={
         <Button size="small" disabled={busy} onClick={() => run(hubApi.renewQr)}>
           Renew QR code
         </Button>
       }
     >
-      <Stack spacing={1.5} alignItems="center">
-        <Box sx={{ position: 'relative', bgcolor: '#fff', borderRadius: 1, p: 1, lineHeight: 0 }}>
+      <Box sx={{ display: 'flex', gap: 2, alignItems: 'stretch' }}>
+        <Box
+          sx={{
+            position: 'relative',
+            flexShrink: 0,
+            bgcolor: '#fff',
+            borderRadius: 1,
+            p: 1,
+            lineHeight: 0,
+            alignSelf: 'flex-start',
+          }}
+        >
           <img
             src={qrSrc}
-            alt="QR code for pairing a phone"
-            width={208}
-            height={208}
+            alt="QR code for pairing a device"
+            width={QR_SIZE}
+            height={QR_SIZE}
             style={{ opacity: status.pairTokenUsed ? 0.12 : 1 }}
           />
           {status.pairTokenUsed && (
             <Stack
-              sx={{ position: 'absolute', inset: 0, color: zeroTheme.palette.background.paper, p: 2 }}
+              sx={{ position: 'absolute', inset: 0, color: zeroTheme.palette.background.paper, p: 1.5 }}
               alignItems="center"
               justifyContent="center"
               spacing={1}
             >
-              <Typography align="center" fontWeight={600}>
+              <Typography align="center" variant="body2" fontWeight={600}>
                 This QR code has been used
               </Typography>
               <Button variant="contained" size="small" disabled={busy} onClick={() => run(hubApi.renewQr)}>
@@ -224,43 +281,54 @@ function PairingPanel({
             </Stack>
           )}
         </Box>
-        <Typography variant="body2" color="text.secondary" align="center">
-          Scan it with the phone's camera to open the remote in the phone's browser. Each QR code pairs one phone.
-        </Typography>
-        <Stack direction="row" spacing={1} alignItems="center">
-          <Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: 'success.main' }} />
-          <Typography variant="caption" sx={mono}>
-            Listening on {status.lanUrl.replace('http://', '')}
+        <Stack spacing={1.5} sx={{ flex: 1, minWidth: 0 }} justifyContent="space-between">
+          <Typography variant="body2" color="text.secondary">
+            Scan with the camera of a phone or tablet on the same Wi-Fi. Each QR code pairs one device.
           </Typography>
+          <Stack spacing={1}>
+            <Stack
+              direction="row"
+              spacing={1}
+              alignItems="center"
+              sx={{ minWidth: 0 }}
+              title={`Listening on ${status.lanUrl}`}
+            >
+              <Box sx={{ width: 8, height: 8, flexShrink: 0, borderRadius: '50%', bgcolor: 'success.main' }} />
+              <Typography variant="caption" noWrap sx={mono}>
+                {status.lanUrl.replace('http://', '')}
+              </Typography>
+            </Stack>
+            <TextField
+              select
+              fullWidth
+              size="small"
+              label="Network"
+              value={selected}
+              disabled={busy}
+              onChange={(e) => changeInterface(e.target.value)}
+              sx={{ '& .MuiSelect-select': { fontSize: '0.8rem' } }}
+            >
+              <MenuItem value={AUTO_INTERFACE}>Automatic ({status.lanInterface.name})</MenuItem>
+              {view.interfaces.map((i) => (
+                <MenuItem key={i.name} value={i.name}>
+                  {i.name} — {i.ip}
+                </MenuItem>
+              ))}
+            </TextField>
+          </Stack>
         </Stack>
-        <TextField
-          select
-          fullWidth
-          size="small"
-          label="Network"
-          value={selected}
-          disabled={busy}
-          onChange={(e) => changeInterface(e.target.value)}
-        >
-          <MenuItem value={AUTO_INTERFACE}>Automatic ({status.lanInterface.name})</MenuItem>
-          {view.interfaces.map((i) => (
-            <MenuItem key={i.name} value={i.name}>
-              {i.name} — {i.ip}
-            </MenuItem>
-          ))}
-        </TextField>
-      </Stack>
+      </Box>
     </Panel>
   );
 }
 
-function PhonesPanel({ status, onConfirm }: { status: AdminStatus; onConfirm: (c: PendingConfirm) => void }) {
+function DevicesPanel({ status, onConfirm }: { status: AdminStatus; onConfirm: (c: PendingConfirm) => void }) {
   const busy = useAdminStore((s) => s.busy);
   const run = useAdminStore((s) => s.run);
   const clients = status.connectedClients;
   return (
     <Panel
-      label="Phones"
+      label={clients.length > 0 ? `Devices (${clients.length})` : 'Devices'}
       action={
         clients.length > 0 && (
           <Button
@@ -269,8 +337,8 @@ function PhonesPanel({ status, onConfirm }: { status: AdminStatus; onConfirm: (c
             disabled={busy}
             onClick={() =>
               onConfirm({
-                title: 'Disconnect all phones?',
-                body: 'Each phone will need to scan a new QR code to connect again.',
+                title: 'Disconnect all devices?',
+                body: 'Each device will need to scan a new QR code to connect again.',
                 confirmLabel: 'Disconnect all',
                 action: hubApi.disconnectAll,
               })
@@ -283,20 +351,20 @@ function PhonesPanel({ status, onConfirm }: { status: AdminStatus; onConfirm: (c
     >
       {clients.length === 0 ? (
         <Typography variant="body2" color="text.secondary">
-          No phones yet.
+          No devices yet. Scan the QR code to pair one.
         </Typography>
       ) : (
-        <Stack spacing={1}>
+        <Stack spacing={0.5}>
           {clients.map((c) => (
             <Stack key={c.clientId} direction="row" alignItems="center" spacing={1}>
-              <Box sx={{ flex: 1, minWidth: 0 }}>
-                <Typography variant="body2" noWrap>
+              <Stack direction="row" spacing={1} alignItems="baseline" sx={{ flex: 1, minWidth: 0 }}>
+                <Typography variant="body2" noWrap sx={{ minWidth: 0 }}>
                   {c.deviceName}
                 </Typography>
-                <Typography variant="caption" color="text.secondary" sx={mono}>
+                <Typography variant="caption" color="text.secondary" noWrap sx={{ ...mono, flexShrink: 0 }}>
                   {c.peerIp}
                 </Typography>
-              </Box>
+              </Stack>
               <Chip
                 size="small"
                 variant="outlined"
@@ -317,57 +385,73 @@ function PhonesPanel({ status, onConfirm }: { status: AdminStatus; onConfirm: (c
 function PluginsPanel({ status }: { status: AdminStatus }) {
   const instances = status.instances;
   return (
-    <Panel label="Plugins">
+    <Panel
+      label={instances.length > 0 ? `Plugins (${instances.length})` : 'Plugins'}
+      sx={{ display: 'flex', flexDirection: 'column', minHeight: 0, [TWO_COLUMNS]: { height: '100%' } }}
+    >
       {instances.length === 0 ? (
         <Typography variant="body2" color="text.secondary">
-          Turn on Remote in a plugin's window to see it here.
+          Open a JmRemote-enabled plugin in your DAW. It connects by itself while the hub is running.
         </Typography>
       ) : (
-        <Stack spacing={1}>
-          {instances.map((i) => (
-            <Stack key={i.instanceId} direction="row" alignItems="center" spacing={1}>
-              <TrackColorMark color={i.trackColor} />
-              <Box sx={{ flex: 1, minWidth: 0 }}>
-                <Typography variant="body2" noWrap>
-                  {i.pluginName}
+        <Stack spacing={0.5} sx={{ flex: 1, minHeight: 0, overflowY: 'auto', mx: -1 }}>
+          {instances.map((i) => {
+            const track = i.nickname || i.trackName;
+            return (
+              <Stack
+                key={i.instanceId}
+                direction="row"
+                alignItems="center"
+                spacing={1.25}
+                sx={{ px: 1, py: 0.75, borderRadius: 1, bgcolor: 'rgba(255, 255, 255, 0.03)' }}
+              >
+                <Box sx={{ width: 10, display: 'flex', justifyContent: 'center', flexShrink: 0 }}>
+                  <TrackColorMark color={i.trackColor} />
+                </Box>
+                <Box sx={{ flex: 1, minWidth: 0 }}>
+                  <Typography variant="body2" noWrap fontWeight={600}>
+                    {i.pluginName}
+                  </Typography>
+                  <Typography
+                    variant="caption"
+                    color="text.secondary"
+                    noWrap
+                    component="div"
+                    sx={track ? undefined : { fontStyle: 'italic' }}
+                  >
+                    {track || 'No Track Name'}
+                  </Typography>
+                </Box>
+                {i.format && <Chip size="small" variant="outlined" label={i.format} />}
+                <Typography variant="caption" color="text.secondary" sx={{ ...mono, minWidth: 24, textAlign: 'right' }}>
+                  #{i.instanceShortId}
                 </Typography>
-                <Typography variant="caption" color="text.secondary" noWrap component="div">
-                  {i.nickname || i.trackName || '(No Track Name)'}
-                </Typography>
-              </Box>
-              {i.format && <Chip size="small" variant="outlined" label={i.format} />}
-              <Typography variant="caption" color="text.secondary" sx={mono}>
-                #{i.instanceShortId}
-              </Typography>
-            </Stack>
-          ))}
+              </Stack>
+            );
+          })}
         </Stack>
       )}
     </Panel>
   );
 }
 
-/** User-facing explanation of docs/03-security.md §3 (English version). */
+/** User-facing explanation of docs/03-security.md §3 (English version), kept short. */
 function NoticePanel({ platform }: { platform: HostPlatform }) {
   return (
-    <Panel label="About the connection">
-      <Stack spacing={1}>
-        <Typography variant="body2" color="text.secondary">
-          This is a local connection without encryption (HTTPS), so the phone's browser shows a "Not secure"
-          warning. Nothing is sent to the internet and no audio is transmitted, but other devices on the same
-          Wi-Fi may be able to see the traffic. Use it only on a private Wi-Fi network you trust, such as at home
-          or in your studio.
+    <Panel label="About the connection" sx={{ pb: 1.25 }}>
+      <Stack spacing={0.5}>
+        <Typography variant="caption" color="text.secondary" component="p" sx={{ lineHeight: 1.5 }}>
+          Local connection without HTTPS, so browsers show "Not secure". Nothing goes to the internet and no
+          audio is sent; use it only on a private Wi-Fi you trust.
         </Typography>
         {platform === 'windows' && (
-          <Typography variant="body2" color="text.secondary">
-            On first launch, Windows Firewall asks for permission. Allow private networks only. If your Wi-Fi is set
-            to Public, phones may not be able to connect.
+          <Typography variant="caption" color="text.secondary" component="p" sx={{ lineHeight: 1.5 }}>
+            Windows Firewall: allow private networks only. On a Public Wi-Fi, devices may not connect.
           </Typography>
         )}
         {platform === 'macos' && (
-          <Typography variant="body2" color="text.secondary">
-            On first launch, macOS asks to allow incoming connections or local network access. Allow it so that
-            phones can connect.
+          <Typography variant="caption" color="text.secondary" component="p" sx={{ lineHeight: 1.5 }}>
+            On first launch, allow local network access so that devices can connect.
           </Typography>
         )}
       </Stack>

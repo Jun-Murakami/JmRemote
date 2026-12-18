@@ -12,10 +12,10 @@
         "label": "main",
         "title": "JmRemote Hub",
         "url": "admin.html",
-        "width": 460,
-        "height": 800,
+        "width": 880,
+        "height": 680,
         "minWidth": 400,
-        "minHeight": 560,
+        "minHeight": 480,
         "center": true
       }
     ],
@@ -28,7 +28,7 @@
     "active": true,
     "targets": "all",
     "category": "Music",
-    "shortDescription": "Control JmRemote-enabled plugins from your phone over the local network",
+    "shortDescription": "Control JmRemote-enabled plugins from a phone or tablet over the local network",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

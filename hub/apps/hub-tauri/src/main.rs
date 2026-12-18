@@ -191,7 +191,7 @@ async fn disconnect_device(app: State<'_, AppState>, client_id: String) -> CmdRe
     if hub.revoke_client(&client_id).await {
         Ok(())
     } else {
-        Err("This phone is already disconnected.".into())
+        Err("This device is already disconnected.".into())
     }
 }
 
