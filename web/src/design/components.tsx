@@ -21,7 +21,16 @@ export function ProductHeader({
   right?: ReactNode;
 }) {
   return (
-    <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', px: 1, py: 0.5 }}>
+    <Box
+      sx={{
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: 1,
+        px: 1,
+        py: 0.5,
+      }}
+    >
       <Box sx={{ flexGrow: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 1 }}>
         <Typography variant="body2" component="div" sx={{ flexShrink: 0, color: 'primary.main', fontWeight: 600 }}>
           {name}

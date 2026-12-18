@@ -75,7 +75,15 @@ export function InstanceListView() {
                     onClick={() => selectInstance(inst.instanceId)}
                     sx={{ flex: 1, minWidth: 0, cursor: 'pointer', touchAction: 'manipulation' }}
                   >
-                    <Typography variant="subtitle1" noWrap sx={{ fontWeight: 700 }}>
+                    <Typography
+                      variant="subtitle1"
+                      noWrap
+                      sx={
+                        label.placeholder
+                          ? { fontWeight: 500, fontStyle: 'italic', color: 'text.secondary' }
+                          : { fontWeight: 700 }
+                      }
+                    >
                       {label.primary}
                     </Typography>
                     <Typography variant="caption" color="text.secondary" noWrap component="div">

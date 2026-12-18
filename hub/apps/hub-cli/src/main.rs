@@ -213,9 +213,11 @@ async fn print_status(state: &HubState) {
         println!("Plugins:");
         for i in &status.instances {
             let name = if !i.nickname.is_empty() {
-                &i.nickname
+                i.nickname.as_str()
+            } else if !i.track_name.is_empty() {
+                i.track_name.as_str()
             } else {
-                &i.track_name
+                "(No Track Name)"
             };
             let color = if i.track_color.is_empty() {
                 String::new()

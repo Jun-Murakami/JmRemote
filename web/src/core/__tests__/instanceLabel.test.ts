@@ -18,8 +18,9 @@ describe('instanceLabel', () => {
   it('puts the DAW track first and the plugin under it', () => {
     expect(instanceLabel({ ...base, trackName: 'Vocal', trackColor: '#e5484d' })).toEqual({
       primary: 'Vocal',
+      placeholder: false,
+      shortId: '#7',
       secondary: 'MixCompare ・ VST3',
-      track: 'Vocal',
       trackColor: '#e5484d',
     });
   });
@@ -30,16 +31,22 @@ describe('instanceLabel', () => {
     );
   });
 
-  it('falls back to the plugin name and short id without a track name', () => {
-    expect(instanceLabel({ ...base, trackName: '   ' })).toEqual({
-      primary: 'MixCompare',
-      secondary: 'VST3 ・ #7',
-      trackColor: undefined,
-    });
+  it('says there is no track name, with the short id instead of the instance id', () => {
+    for (const trackName of ['', '   ']) {
+      const label = instanceLabel({ ...base, trackName });
+      expect(label).toEqual({
+        primary: '(No Track Name #7)',
+        placeholder: true,
+        shortId: '#7',
+        secondary: 'MixCompare ・ VST3',
+        trackColor: undefined,
+      });
+      expect(JSON.stringify(label)).not.toContain(base.instanceId);
+    }
   });
 
   it('uses the plugin type when the plugin has no name', () => {
-    expect(instanceLabel({ ...base, pluginName: '' }).primary).toBe('mixcompare');
+    expect(instanceLabel({ ...base, pluginName: '' }).secondary).toBe('mixcompare ・ VST3');
   });
 });
 

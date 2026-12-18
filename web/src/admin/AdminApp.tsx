@@ -332,7 +332,7 @@ function PluginsPanel({ status }: { status: AdminStatus }) {
                   {i.pluginName}
                 </Typography>
                 <Typography variant="caption" color="text.secondary" noWrap component="div">
-                  {i.nickname || i.trackName || '(unnamed)'}
+                  {i.nickname || i.trackName || '(No Track Name)'}
                 </Typography>
               </Box>
               {i.format && <Chip size="small" variant="outlined" label={i.format} />}

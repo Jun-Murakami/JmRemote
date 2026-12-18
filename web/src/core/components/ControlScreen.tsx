@@ -53,9 +53,30 @@ export function ControlScreen({ title, children }: ControlScreenProps) {
               label && (
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0 }}>
                   <TrackColorMark color={label.trackColor} size={8} />
-                  <Typography variant="caption" color="text.secondary" noWrap>
-                    {label.track ?? `#${info?.instanceShortId}`}
-                  </Typography>
+                  {label.placeholder ? (
+                    // Narrow header: only "No Track Name" may be cut, never the number.
+                    <>
+                      <Typography
+                        variant="caption"
+                        color="text.secondary"
+                        noWrap
+                        sx={{ fontStyle: 'italic' }}
+                      >
+                        No Track Name
+                      </Typography>
+                      <Typography
+                        variant="caption"
+                        color="text.secondary"
+                        sx={{ fontStyle: 'italic', flexShrink: 0 }}
+                      >
+                        {label.shortId}
+                      </Typography>
+                    </>
+                  ) : (
+                    <Typography variant="caption" color="text.secondary" noWrap>
+                      {label.primary}
+                    </Typography>
+                  )}
                 </Box>
               )
             }
