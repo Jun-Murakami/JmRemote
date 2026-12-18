@@ -1,6 +1,6 @@
 import Box from '@mui/material/Box';
 import Paper from '@mui/material/Paper';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ControlScreen, useActiveInstance, useInvokeCommand, useParam } from '../../core';
 import { BandColumns, OutputFader, OutputMeters, STRIP_HEIGHT } from './BandStrip';
 import {
@@ -26,28 +26,36 @@ const METER_W = 44;
 const FADER_CHROME = 66;
 /** The fader column (60) plus room for its scale labels ("+24"), which run past it. */
 const FADER_W = 66;
+/** Portrait: how far the OUTPUT fader moves left towards the meter beside it. */
+const FADER_PULL = 18;
 const MIN_GRAPH_H = 150;
+/** Left free under the strip so sub-pixel positions never push its last row past the edge. */
+const FIT_SLACK = 2;
 /** Landscape on a phone is low: the graph gives way first, so the band strip stays whole (its
  *  knobs take vertical drags, so scrolling the screen there would be awkward). */
 const MIN_GRAPH_H_WIDE = 90;
 
-function useSize<T extends HTMLElement>(): [React.RefObject<T | null>, { w: number; h: number }] {
-  const ref = useRef<T | null>(null);
+/** The size of an element, through a callback ref (the measured element may mount later or be
+ *  swapped when the layout changes). */
+function useSize<T extends HTMLElement>(
+  /** Round the height up (something that must fit), not down (room to fill). */
+  roundHeightUp = false,
+): [(el: T | null) => void, { w: number; h: number }] {
+  const [el, setEl] = useState<T | null>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
   // One justified effect: observes the element's size (external system).
   useEffect(() => {
-    const el = ref.current;
     if (!el) return;
     const ro = new ResizeObserver((entries) => {
       const r = entries[0]?.contentRect;
       const w = Math.floor(r?.width ?? 0);
-      const h = Math.floor(r?.height ?? 0);
+      const h = (roundHeightUp ? Math.ceil : Math.floor)(r?.height ?? 0);
       setSize((prev) => (prev.w !== w || prev.h !== h ? { w, h } : prev));
     });
     ro.observe(el);
     return () => ro.disconnect();
-  }, []);
-  return [ref, size];
+  }, [el, roundHeightUp]);
+  return [setEl, size];
 }
 
 export function ZeroEqView() {
@@ -59,6 +67,9 @@ export function ZeroEqView() {
   const { missing } = useActiveInstance();
   const [selected, setSelected] = useState<number | null>(null);
   const [areaRef, area] = useSize<HTMLDivElement>();
+  // The band strip as laid out (its rows can come out a little taller than planned on some
+  // browsers): the graph takes what is left.
+  const [stripRef, strip] = useSize<HTMLDivElement>(true);
 
   const modeCount = ANALYZER_MODES.length;
   const analyzerIdx = choiceIndex(analyzer.param?.value ?? choiceNorm(3, modeCount), modeCount);
@@ -74,7 +85,8 @@ export function ZeroEqView() {
 
   const wide = area.w >= WIDE_LAYOUT;
   const graphW = Math.max(0, wide ? area.w - METER_W - GAP : area.w);
-  const graphH = Math.max(wide ? MIN_GRAPH_H_WIDE : MIN_GRAPH_H, area.h - STRIP_HEIGHT - GAP);
+  const stripH = Math.max(STRIP_HEIGHT, strip.h);
+  const graphH = Math.max(wide ? MIN_GRAPH_H_WIDE : MIN_GRAPH_H, area.h - stripH - GAP - FIT_SLACK);
 
   const graph = (
     <SpectrumGraph
@@ -125,7 +137,10 @@ export function ZeroEqView() {
                   {graph}
                   <OutputMeters height={graphH - 12} />
                 </Box>
-                <Box sx={{ display: 'flex', gap: `${GAP}px`, height: STRIP_HEIGHT }}>
+                <Box
+                  ref={stripRef}
+                  sx={{ display: 'flex', gap: `${GAP}px`, alignItems: 'flex-start', flexShrink: 0 }}
+                >
                   <BandColumns bands={bands} selected={selected} disabled={disabled} />
                   <Box sx={{ width: FADER_W, flexShrink: 0 }}>{fader}</Box>
                 </Box>
@@ -133,12 +148,18 @@ export function ZeroEqView() {
             ) : (
               <>
                 {graph}
-                <Box sx={{ display: 'flex', gap: '6px', height: STRIP_HEIGHT }}>
+                <Box
+                  ref={stripRef}
+                  sx={{ display: 'flex', gap: '6px', alignItems: 'flex-start', flexShrink: 0 }}
+                >
                   <BandColumns bands={bands} selected={selected} disabled={disabled} />
-                  <Box sx={{ flexShrink: 0, pt: '10px' }}>
-                    <OutputMeters height={STRIP_HEIGHT - 40} />
+                  <Box sx={{ display: 'flex', alignItems: 'flex-start', flexShrink: 0 }}>
+                    <Box sx={{ pt: '10px' }}>
+                      <OutputMeters height={STRIP_HEIGHT - 40} />
+                    </Box>
+                    {/* The fader column keeps room left of its rail: pull it in towards the meter. */}
+                    <Box sx={{ width: FADER_W, ml: `${-FADER_PULL}px` }}>{fader}</Box>
                   </Box>
-                  <Box sx={{ width: FADER_W, flexShrink: 0 }}>{fader}</Box>
                 </Box>
               </>
             ))}

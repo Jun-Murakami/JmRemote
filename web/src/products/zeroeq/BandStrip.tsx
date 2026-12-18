@@ -8,6 +8,7 @@ import {
   useActiveInstance,
   useLevelFieldIndex,
   ZERO_KNOB_SUFFIX_CLASS,
+  ZERO_KNOB_VALUE_BOX_H,
   ZeroKnob,
   ZeroMeterBar,
   ZeroVerticalFader,
@@ -41,8 +42,8 @@ const UNIT_MIN_COLUMN_W = 58;
 const KNOB = 34;
 const TOGGLE_H = 24;
 const ROW_GAP = 4;
-/** A knob row: the knob and its value line. */
-const KNOB_ROW_H = KNOB + 17;
+/** A knob row: the knob, a 1 px gap and its value box. */
+const KNOB_ROW_H = KNOB + 1 + ZERO_KNOB_VALUE_BOX_H;
 export const STRIP_HEIGHT = TOGGLE_H + ROW_GAP * 3 + KNOB_ROW_H * 3;
 const HEADER_W = 34;
 const METER_SCALE = { minDb: -30, maxDb: 0, midDb: -15 };

@@ -47,7 +47,12 @@ export {
   zeroIoReaders,
   zeroWaveformFields,
 } from './zero/ZeroIoMeters';
-export { ZERO_KNOB_SUFFIX_CLASS, ZeroKnob, type ZeroKnobProps } from './zero/ZeroKnob';
+export {
+  ZERO_KNOB_SUFFIX_CLASS,
+  ZERO_KNOB_VALUE_BOX_H,
+  ZeroKnob,
+  type ZeroKnobProps,
+} from './zero/ZeroKnob';
 export { ZeroMeterBar } from './zero/ZeroMeterBar';
 export { ZeroMeterScale } from './zero/ZeroMeterScale';
 export { type FaderMark, ZeroVerticalFader } from './zero/ZeroVerticalFader';

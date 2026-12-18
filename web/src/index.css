@@ -7,6 +7,12 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 
+/* No automatic text enlargement in landscape (iOS Safari): the controls are laid out in px. */
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
 /* No pull-to-refresh on the root either (a reload ends the memory-only session). */
 #root {
   overscroll-behavior: none;

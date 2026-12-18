@@ -18,6 +18,10 @@ const clamp01 = (v: number) => Math.min(1, Math.max(0, Number.isFinite(v) ? v : 
  *  band columns show it only when there is room, like the plugin's non-compact layout). */
 export const ZERO_KNOB_SUFFIX_CLASS = 'zero-knob-suffix';
 
+/** Height of the value box under the knob (border included). */
+export const ZERO_KNOB_VALUE_BOX_H = 16;
+const VALUE_BOX_H = ZERO_KNOB_VALUE_BOX_H;
+
 function polar(cx: number, cy: number, r: number, clockDeg: number) {
   const a = ((clockDeg - 90) * Math.PI) / 180;
   return { x: cx + r * Math.cos(a), y: cy + r * Math.sin(a) };
@@ -212,7 +216,12 @@ export function ZeroKnob({
           sx={{
             display: 'block',
             width: valueWidth,
-            p: '1px 2px',
+            // A fixed height: an input's own height differs per browser (taller on iOS Safari), and
+            // the band strip is sized from these rows.
+            boxSizing: 'border-box',
+            height: VALUE_BOX_H,
+            lineHeight: `${VALUE_BOX_H - 2}px`,
+            p: '0 2px',
             fontFamily: monoFontFamily,
             fontSize: '10px',
             textAlign: 'center',
