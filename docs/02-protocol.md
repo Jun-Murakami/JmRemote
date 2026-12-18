@@ -337,6 +337,7 @@
 
 - **FrameType `1` (Level/GR)**: `float32[]`（各要素の意味は `instance.snapshot` の `meterLayout.levelFields` に従う）。
 - **FrameType `2` (Spectrum256)**: `uint8[512]`（Pre 256 bin + Post 256 bin、`-100 dB .. 0 dB` を `0 .. 255` に線形量子化）。
+- **短い時系列を FrameType `1` で送る（ZeroLimit の波形）**: フレームごとに個数の違うデータ（約 200Hz の波形 slice）は、`levelFields` に「個数」と固定数の枠を並べて送る（ZeroLimit: `wfCount`, `wfPeak0..11`, `wfGr0..11`）。受け手は `levelFields` の名前で位置を引き、毎フレーム漏らさず読む（スマホの `subscribeLevelFrames`。描画用の最新値だけを読む `subscribeMeterFrames` では取りこぼす）。FrameType `3`（ScopeWave）は予約のまま使っていない。
 
 ---
 

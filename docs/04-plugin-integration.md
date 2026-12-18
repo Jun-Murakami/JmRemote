@@ -111,9 +111,17 @@ JmRemote/cpp/
 - **ビルド**: `TINYVU_ENABLE_REMOTE`（既定 OFF）。取り込み方は MixCompare と同じ（`TINYVU_JMREMOTE_GIT_TAG`、手元では `-DFETCHCONTENT_SOURCE_DIR_JMREMOTE`）。
 - **ビルド時の注意（作業用ツリー）**: TinyVU / MixCompare の CMake は configure のたびに共有の `D:\Synching\code\JUCE\patches` から JUCE パッチを同期し、当たらなければ JUCE の該当ファイルを元に戻して当て直す。作業用ツリーの `JUCE` を利用者のチェックアウトへのジャンクションにすると、利用者の JUCE が書き換わる。作業用ツリーには同じコミットの JUCE を別に用意する（`git clone --shared <repo>/.git/modules/JUCE` → 同じコミットを checkout）。
 
-### ZeroEQ / ZeroComp / ZeroLimit（Phase 3）
+### ZeroLimit（JUCE。3 製品目）
+- **製品結線層 `plugin/src/remote/ZeroLimitRemote`**: `JuceRemoteSession::Product` を組み立てるだけ。公開パラメータは `THRESHOLD` / `OUTPUT_GAIN` / `LINK` / `AUTO_RELEASE` / `RELEASE_MS` / `MODE` / `BAND_COUNT` / `METERING_MODE` / `DISPLAY_MODE`。状態と固有コマンドはない。
+- **メーター（36 項目）**: `inPeakL/R`・`outPeakL/R`・`inRmsL/R`・`outRmsL/R`（dBFS、下限 -60）、`inMomentary`・`outMomentary`（LKFS）、`grDb`（0 以上）、`wfCount` と `wfPeak0..11`（リニア振幅）・`wfGr0..11`（dB）。波形 slice は Editor の `waveformUpdate` と同じ約 200Hz で、1 フレームに最大 12 個（30Hz なら平均 7 個弱）。
+- **共有メータースナップショット（MixCompare 2-A と同じ考え方）**: ZeroLimit の区間最大（`inPeakAccum*` など）は「読むたびに減衰を進める」作りで、以前は Editor の 60Hz タイマーが読んでいた。読み手が 2 つになっても減衰の速さが変わらないよう、Processor の 60Hz タイマー（`updateMeterSnapshot`、係数は従来どおり 0.965）だけが読み、Editor とリモートは結果（`getMeterSnapshot`）を読む。タイマーは読み手がいる間だけ動く（Editor は生成時に `acquireMeterSnapshot`、リモートは `onMeterSubscription`）。
+- **波形の 2 本目の読み口**: Editor 用の `waveformFifo` は読むと空になるので、audio thread はリモートがメーターを受信している間だけ同じ slice を `remoteWaveformFifo` にも書く（RT 安全。バッファは生成時に確保）。受信開始時に前回の残りを消費側で読み捨て、溜まりすぎたら古い分を捨ててスマホの表示が遅れないようにする（`readRemoteWaveform`）。
+- **プラグインの画面**: タイトル行のクレジットの左に Remote ボタン（MixCompare / TinyVU と同じ。ハブが動いていなければ入手を案内）。スマホの Identify でウィンドウの枠が点滅する。
+- **ビルド**: `ZEROLIMIT_ENABLE_REMOTE`（既定 OFF）。
+
+### ZeroEQ / ZeroComp（Phase 3）
 - **ZeroEQ**: 8 バンド APVTS + `AudioProcessor` 側単一タイマーで生成した Pre/Post 256-bin FFT（Binary FrameType `2`）および Momentary LKFS（FrameType `1`）。
-- **ZeroComp / ZeroLimit**: 主要 APVTS + I/O・GR メーター（Binary FrameType `1`）。
+- **ZeroComp**: 主要 APVTS + I/O・GR メーター（Binary FrameType `1`）。ZeroLimit と同じ部品（`ZeroGainReductionBar` など）で組める。
 
 ---
 

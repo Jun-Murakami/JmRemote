@@ -47,7 +47,12 @@
      - 上に Reference Level の箱（「Ref -18 dB ▲▼」）と Dark / Light のスイッチ（太陽 / 月）。どちらも指で扱える大きさにした。Ref は値を上下にドラッグ（10px で 1 dB、1 つのジェスチャー）、値をタップして入力（正の数は負として扱う。数字キーにマイナスがない端末のため）、▲ / ▼ で 1 dB ずつ。テーマはプラグインのパラメータなので、PC のメーターの配色も切り替わる。
      - メーターのパネル: モノラルのバスなら 1 つ、ステレオなら L / R の VU。ステレオは縦向きの画面でも常に横に並べる（プラグインのウィンドウは大きく見える方を選んで縦に積むことがある）。パネルはダイヤルの大きさに合わせ、画面の上下中央に置く（横向きで高さが足りないときは操作子の下に収める）。
      - ダイヤル・針・ピークランプはプラグインと同じ描画（`products/tinyvu/VuDial.tsx`）。プラグインは短い窓の RMS（dBFS）を送り、針の弾道（T99 = 0.35 秒の 2 次系）とピークランプ（+2 VU 以上で点灯、1 秒保持のあと 5 秒で消える）はスマホ側で同じ式で計算する（`products/tinyvu/vu.ts`）。ランプはタップでリセット（そのスマホの表示だけ。プラグインの各ウィンドウも自分の表示だけをリセットするのと同じ）。
-   - **ZeroEQ / ZeroComp / ZeroLimit ビュー（Phase 2）**
+   - **ZeroLimit ビュー**: プラグイン版のウィンドウ（ZeroLimit の `webui/src/App.tsx`）をほぼそのまま再現する。
+     - 左に THRESHOLD、右に OUTPUT のフェーダー（-30..0 dB）、中央の上に ‹ Link ›。Link が ON のときは片方を動かすともう片方も同じだけ動く（指を置いたときの Output - Threshold を保つ。端に当たった側は止まる）。プラグインの Link はプラグインの画面（WebUI）が行っているので、スマホも同じ規則で自分で両方を動かす（1 つのジェスチャーとして送る）。プラグインの画面が開いていても、同じ値を書こうとするだけなので打ち消し合わない。
+     - 中央は表示モード（`DISPLAY_MODE`）で切り替え。Metering: IN（L/R）・GR・OUT（L/R）のメーター（-30..0 dB。Momentary は -60..0 LKFS の 1 本）とホールド値（タップでリセット）、下に Peak / RMS / Momentary のボタン。Waveform: 波形（`core/zero/ZeroWaveformView`。右端が今、約 7 秒分。Threshold 超えは灰色、ゲインリダクションは点線から下へ赤）と、細い GR・OUT。Waveform に入るときはプラグインと同じくメーターを Peak に戻す。
+     - 下の枠: Metering / Waveform、Multi-band のスイッチと Bands（3 / 4 / 5）、Release（Auto のスイッチ、値をタップして入力、0.01〜1000 ms の対数スライダー。Multi-band のときは無効）。
+     - メーターとフェーダーは画面の高さに合わせて伸びる（下の枠を除いた残り。最小 120px）。375×667 でもスクロールしない。
+   - **ZeroEQ / ZeroComp ビュー（Phase 3）**
    - **Synth-80 / Synth81Z Performance View（Phase 3）**
 
 ---
@@ -94,7 +99,7 @@
 
 - **製品の追加**: `src/products/<pluginType>/` にビュー（任意で Demo 用の `DemoInstance`）を作り、`registry.ts` の `PRODUCTS` に加える。製品側は WebSocket と store に直接触れない（Biome の `noRestrictedGlobals` / `noRestrictedImports` で禁止）。
 - **汎用ビュー**: `instance.snapshot` のパラメータ記述から、宣言順に操作子を並べる。`float` → フェーダー（`displayText` を表示）、`bool` → トグル（0.5 以上で ON）、ラベルが 2 個以上の `enum` → ラベルごとのボタン（正規化値 = index / (個数 − 1)）、ラベルのない `enum` と未知の `kind` → フェーダー。操作は製品ビューと同じ core の begin / set / end を通る。
-- **Zero シリーズの操作子（`core/zero/`）**: ZeroEQ / ZeroComp / ZeroLimit / MixCompare の WebUI は同じ部品の系統（縦フェーダーの見た目、横スライダー、キャンバスのメーター）なので、製品ビューはここから組む。範囲・カーブ・目盛りは引数で渡す（MixCompare のメーターは -60..0dB で -24dB を中央、ZeroComp / Limit は -30..0dB で -15dB）。色は `zeroControlColors`（`design/tokens.ts`）。スマホ向けに操作だけ変えている:
+- **Zero シリーズの操作子（`core/zero/`）**: ZeroLimit で `ZeroGainReductionBar`（上から伸びる GR メーター、0〜30 dB）と `ZeroWaveformView`（波形、slice のリング `waveformRing.ts`）を追加した。波形のように毎フレームのデータを漏らさず使う部品は `subscribeLevelFrames`（届いたフレームごと）で受け、描画は共通の rAF ループ（`subscribeMeterFrames`）で変化があったときだけ行う。 ZeroEQ / ZeroComp / ZeroLimit / MixCompare の WebUI は同じ部品の系統（縦フェーダーの見た目、横スライダー、キャンバスのメーター）なので、製品ビューはここから組む。範囲・カーブ・目盛りは引数で渡す（MixCompare のメーターは -60..0dB で -24dB を中央、ZeroComp / Limit は -30..0dB で -15dB）。色は `zeroControlColors`（`design/tokens.ts`）。スマホ向けに操作だけ変えている:
   - 縦フェーダーは**相対ドラッグ**（触れただけでは値が飛ばない）、**ダブルタップで既定値**（プラグインの Ctrl+クリックの代わり）、値の欄をタップして入力。指が動くまで DAW のジェスチャーを始めないので、触れただけで空のオートメーションが残らない。
   - 横スライダーはタップした位置へ移る。つまみは常に表示（スマホにはホバーがない）。
   - メーターは 1 本の rAF ループ（`meterTicker`）で全部描き、ページが隠れている間は止める。数値表示は 100ms 以下に間引いて再描画する。
