@@ -1,0 +1,103 @@
+# 08. 本開発ロードマップ（v1.2）
+
+PoV（[07](07-pov-report.md)）を受けて本開発へ移行する。メンテナンス性を優先し、**契約（プロトコル）と土台（ハブの配布形態・テスト・CI）を先に固め、MixCompare で一通り製品化してから他製品へ広げる**。
+
+## 進め方の原則
+
+1. **プロトコルを一本化する前に製品を増やさない。** 3 言語の手書き実装のずれは、製品を増やすほど直す箇所が増える（ADR-06）。
+2. **1 製品を配布品質まで仕上げてから横に広げる。** 2 製品目（Zero シリーズ）で共通部分の無理が見えるので、そこで一度 API を見直す。
+3. **製品の内部に触れるコードは製品のリポジトリに置く**（ADR-08）。JmRemote は製品を知らない。
+4. **PoV で評価された体験（[07](07-pov-report.md) §3）を各フェーズの完了条件に含める。**
+
+## フェーズ一覧
+
+| Phase | 内容 | 主な作業場所 | 状態 |
+| :--- | :--- | :--- | :--- |
+| 0 | PoV の保全 | JmRemote / MixCompare | 完了 |
+| 1 | 土台：プロトコル単一ソース・ハブの Tauri 化・ハブ統合テスト・CI | JmRemote | 着手 |
+| 2 | MixCompare の製品化（JUCE） | MixCompare / JmRemote | 未着手 |
+| 3 | Zero シリーズ統合（ZeroEQ / ZeroComp / ZeroLimit、JUCE） | 各製品 / JmRemote | 未着手 |
+| 4 | Synth-80 / Synth81Z 統合（iPlug2） | 各製品 / JmRemote | 未着手 |
+| 5（任意） | Capacitor アプリ化（mDNS・証明書ピニング `wss://`） | JmRemote | 未定 |
+
+---
+
+## Phase 0：PoV の保全（完了）
+
+- JmRemote を git 管理下に置き、PoV をタグ `pov-0.1` で保存。
+- MixCompare の PoV 差分をブランチ `feat/jmremote-pov` にコミット（`edf0350`）。PoV と無関係な作業中の変更（ビルドスクリプトの `.env` 優先化、Linux WebView パッチ、`licenses.json` の再生成差分）はコミットせず作業ツリーに残してある。
+- PoV 結果を [07](07-pov-report.md) に記録。決定事項を ADR-04 改訂・ADR-06〜09（[01](01-architecture.md) §6）に記録。
+
+## Phase 1：土台（JmRemote 内で完結）
+
+### 1-A プロトコル単一ソース（ADR-06）
+- `protocol/schema/` に全メッセージの JSON Schema、`protocol/fixtures/` に正常系・異常系のフィクスチャ（JSON メッセージ、メーター用バイナリフレーム）を置く。
+- Web: フィクスチャがスキーマに適合することを検査し、TypeScript の型をスキーマから生成する。
+- Rust: 送受信する全メッセージを型付き struct で扱い、フィクスチャの読み込みと、ハブが組み立てたメッセージのスキーマ適合をテストする。
+- C++: 文字列検索をやめ `jmremote::detail` の最小 JSON パーサに置き換え、ハブ → プラグイン方向の全フィクスチャの復号と、プラグイン → ハブ方向の符号化結果をフィクスチャと照合するテストを CTest に追加する。
+- 互換性ルール（[02](02-protocol.md) §7）に従う。
+
+### 1-B ハブの Tauri 化（ADR-04 改訂）
+- `hub/apps/hub-tauri/` を追加。`hub-core` を同一プロセスで起動する。
+- 画面: トレイ常駐、QR 表示（LAN の NIC 切り替えを含む）、接続承認（照合コード・端末名・接続元 IP）、接続中端末の一覧と個別切断・全切断。
+- 二重起動防止（Windows Named Mutex / POSIX `flock`）。終了時は「リスナー停止 → `hub.json` 削除 → 終了」の順（[01](01-architecture.md) §4）。
+- 自動アップデータは使わない（外部通信ゼロ）。
+- 配布: Windows は既存プラグインと同じ Authenticode 署名、macOS は署名＋公証。
+- CLI（`apps/hub-cli`）は開発・統合テスト用に残す。
+
+### 1-C ハブ統合テスト
+- [06](06-review-checklist.md) の Blocker / Major 指摘を 1 件ずつテストにする: ペアリング承認、`pairToken` の 1 回限り・有効期限、`sessionToken` のローテーションと重複接続の遮断、Origin / Host の拒否、ジェスチャー参照カウント（2 台同時操作）、10 秒無更新での `param.end` 補完、レート制限、JSON サイズ・深さ上限、`/client` からのバイナリ拒否。
+
+### 1-D CI（GitHub Actions）
+- Rust: `cargo test`、`cargo clippy -D warnings`（`web/dist` を先にビルド）。
+- Web: 型チェック・テスト（スキーマ適合と生成型の最新性を含む）。
+- C++: `jmremote-client` を Windows / macOS / Linux でビルドして CTest。
+
+**Phase 1 の完了条件**: 3 言語のテストがすべて同じフィクスチャで通る。Tauri 版ハブを署名付きでインストールし、PoV と同じ手順（QR → 承認 → 操作）で MixCompare（`feat/jmremote-pov`）を操作できる。CI が緑。
+
+## Phase 2：MixCompare の製品化（JUCE — ADR-07）
+
+### 2-A MixCompare 側の前準備（リモートと無関係に正しい修正。`main` 向けの独立した PR）
+- `handlePlaylistAction`（選曲など）と `metering_reset` を `PluginEditor` から `PluginProcessor` 側へ移す。
+- メーター読み出しを Processor の単一タイマーが作るスナップショットに一本化し、Editor とリモートが同じ値を読む（破壊的読み出しの競合解消）。
+
+### 2-B 取り込み方式
+- JmRemote にプラグインから使う CMake 入口（`jmremote::client` と JUCE アダプタのターゲット）を用意する。
+- MixCompare は `FetchContent`（タグ固定）で取り込み、手元では `FETCHCONTENT_SOURCE_DIR_JMREMOTE` で差し替える。`../JmRemote` の直接参照を削除する。
+
+### 2-C 製品結線層とアダプタの強化
+- MixCompare リポジトリに製品結線層（公開パラメータ・`mixcompare.*` コマンド・プレイリスト状態・メーター構成）を独立クラスとしてまとめる。
+- JUCE アダプタのライフタイム・スレッド境界をテストで固める（Remote ON/OFF の連打、エディタ開閉、プラグイン削除中の受信など）。
+
+### 2-D スマホ UI の整理（ADR-09）
+- `src/core/` と `src/products/mixcompare/` に分割。生成型を使用。Biome 導入。
+- 専用ビューのない製品向けの汎用フォールバックビュー。
+
+### 2-E 計測と配布
+- [07](07-pov-report.md) §4 の項目を計測して記録する。
+- ハブの配布方法（OQ-08）を決めて、MixCompare のリリースに合わせて公開する。
+
+**Phase 2 の完了条件**: [07](07-pov-report.md) §3 の受け入れ基準をすべて満たす。計測値が記録されている。MixCompare の通常リリース手順（署名・インストーラ）に JmRemote 対応が乗っている。
+
+## Phase 3：Zero シリーズ統合（JUCE）
+
+- ZeroEQ（8 バンド EQ・Pre/Post スペクトラム = バイナリ FrameType 2）、ZeroComp / ZeroLimit（主要パラメータ・GR メーター）。
+- 複数インスタンスの見分け（ニックネーム・`ui.identify`）を実運用で確認する。
+- **2 製品目に広げた時点で、JUCE アダプタと Web コアの API を見直す**（MixCompare 固有の前提が共通部分に紛れ込んでいないか）。
+
+## Phase 4：Synth-80 / Synth81Z 統合（iPlug2）
+
+- `cpp/adapters/iplug2/` を実装（`OnIdle` でのキュー受け渡し、`mIdleReady` 門番の遵守、`SendParameterValueFromDelegate` による PC WebView 同期。[04](04-plugin-integration.md) §4）。
+- Performance View（主要ノブ・プリセット切替・簡易鍵盤 / XY パッド）。`synth.noteOn` / `noteOff` は切断・タイムアウト時の自動 Note-Off を必須にする。
+- `scan-native-licenses.ts` を通ることを確認する。
+
+## Phase 5（任意）：Capacitor アプリ化
+
+- [03](03-security.md) §4 の暗号化拡張（証明書ピニング `wss://`）、mDNS 自動検出、KeepAwake、ハプティクス。PoV の評価と利用状況を見て判断する。
+
+---
+
+## 未決事項（v1.2 で新たに出たもの）
+
+- **OQ-08（ハブの配布方法）**: 各プラグインのインストーラに同梱するか、単体で配布するか。同梱すると製品ごとにハブのバージョンが混在しうる（互換性ルール [02](02-protocol.md) §7 で吸収する前提）。Phase 2-E までに決める。
+- **OQ-09（Tauri 版の管理画面の実装）**: 承認・QR 画面を `web/` の別エントリとして作るか、Tauri 専用の小さなフロントエンドにするか。Phase 1-B の着手時に決める。

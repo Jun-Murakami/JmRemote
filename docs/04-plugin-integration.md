@@ -1,4 +1,4 @@
-# 04. プラグイン統合設計（C++ / JUCE / iPlug2 — v1.1）
+# 04. プラグイン統合設計（C++ / JUCE / iPlug2 — v1.2）
 
 ## 1. 共通方針（ゼロ外部依存・CMake `FetchContent`）
 
@@ -8,6 +8,8 @@
 - **PIMPL 隠蔽**: パブリックヘッダ（`include/jmremote/*.h`）には JSON ライブラリ型や OS ソケットヘッダを一切露出しない（Synth-80 同梱の `nlohmann/json` 等との ODR / バージョン衝突防止）。
 - **ビルド・ライセンス台帳要件**:
   - 各プラグインからは **CMake `FetchContent`（コミット/タグ固定）** で取り込む（`../JmRemote` 相対参照は `Synth80` の `scan-native-licenses.ts` が OS SDK 扱いで除外するため禁止）。
+  - 手元で JmRemote と製品を同時に編集するときは、CMake の標準機能 `-DFETCHCONTENT_SOURCE_DIR_JMREMOTE=<JmRemote のパス>` で取得先をローカルに差し替える（CMakeLists 側に `../JmRemote` を書かない）。CI とリリースビルドは常にタグ固定の取得を使う。
+  - PoV では MixCompare が `add_subdirectory(../JmRemote/cpp/jmremote-client)` で参照していた。Phase 2 でこの方式に置き換える。
   - Linux の VST3 / LV2 / CLAP（`.so`）リンクに備え、ターゲットに `POSITION_INDEPENDENT_CODE ON` を設定する。
 
 ```
@@ -28,6 +30,17 @@ JmRemote/cpp/
 ```
 
 ---
+
+### 3 層構造と置き場所（ADR-08）
+
+| 層 | 置き場所 | 責務 | 製品の内部に触れるか |
+| :--- | :--- | :--- | :--- |
+| 通信層 | JmRemote `cpp/jmremote-client` | WebSocket・再接続・プロトコルの符号化/復号・ハブ発見 | 触れない |
+| フレームワーク層 | JmRemote `cpp/adapters/{juce,iplug2}` | パラメータ監視（RT 安全）、Message Thread / `OnIdle` への受け渡し、ライフタイム管理、ジェスチャー変換 | 触れない（APVTS / `IParam` の一般 API のみ） |
+| 製品結線層 | **各プラグインのリポジトリ** | 公開するパラメータの選別、固有コマンド（例: `mixcompare.selectTrack`）、状態 JSON（プレイリスト等）、メーター構成 | 触れる |
+
+- 製品結線層は「どのパラメータ・コマンド・状態をスマホに見せるか」の宣言と、そのハンドラだけを持つ。製品の Processor に直接ぶら下げず、`RemoteBinding`（仮称）のような独立したクラスにまとめると、製品側の差分が 1 か所に収まる。
+- 固有コマンド名と `args` は `protocol/` のスキーマに登録してから実装する（ハブのホワイトリストもスキーマと一致させる）。
 
 ## 2. オーディオスレッド安全性（全製品共通・厳守事項）
 
@@ -59,19 +72,19 @@ JmRemote/cpp/
   - `param.end` → `param->endChangeGesture()`
 - 操作元の `clientId` を記録し、直後の変更通知へ `originClientId` を付与する。
 
-### MixCompare 実コード整合（PoV 第 1 ターゲット）
+### MixCompare 実コード整合（第 1 ターゲット・JUCE 継続 — ADR-07）
 実コード（`MixCompare/plugin/src/ParameterIDs.h`, `PluginEditor.cpp`）に合わせて以下を整備する：
 - **実 APVTS パラメータ**: `SOURCE_SELECT`, `HOST_GAIN`, `PLAYLIST_GAIN`, `LPF_ENABLED`, `LPF_FREQ` に加え、既に非オートメーション APVTS 化済みのトランスポート（`TRANSPORT_PLAYING`, `TRANSPORT_LOOP_ENABLED`, `TRANSPORT_SEEK_NORM`, `LOOP_START_NORM`, `LOOP_END_NORM`, `PLAYLIST_CURRENT_INDEX_NORM`）をそのまま双方向同期する。
 - **`PluginEditor` 依存の解消**: 現在 `PluginEditor` 内に実装されている `handlePlaylistAction`（選曲等）および `metering_reset` ロジックを `PluginProcessor` 側へ抽出し、Editor 閉でも `JuceRemoteBridge` から安全に実行可能にする。
 - **識別（OQ-02）**: 任意ニックネーム（ValueTree / セッション保存）と、`ui.identify` 受信時の PC エディタ枠点滅（Editor 開時のみ）をサポート。
 
-### ZeroEQ / ZeroComp / ZeroLimit（Phase 2）
+### ZeroEQ / ZeroComp / ZeroLimit（Phase 3）
 - **ZeroEQ**: 8 バンド APVTS + `AudioProcessor` 側単一タイマーで生成した Pre/Post 256-bin FFT（Binary FrameType `2`）および Momentary LKFS（FrameType `1`）。
 - **ZeroComp / ZeroLimit**: 主要 APVTS + I/O・GR メーター（Binary FrameType `1`）。
 
 ---
 
-## 4. iPlug2 アダプタ設計（Synth-80 / Synth81Z — Phase 3）
+## 4. iPlug2 アダプタ設計（Synth-80 / Synth81Z — Phase 4）
 
 - **`OnIdle` 門番ルール遵守**: `Synth80.h` 先頭の `mIdleReady` / `mInIdle` より前にメンバを置かない。
 - **UI スレッド配送**: iPlug2 には `MessageManager::callAsync` がないため、`IPlug2RemoteBridge` に lock-free（または短い mutex 保護の）受信キューを持たせ、`Synth80::OnIdle()` の `if (!mIdleReady || mInIdle) return;` 通過後にのみドレインする。

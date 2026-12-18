@@ -1,10 +1,11 @@
-# JmRemote — 設計・仕様書（v1.1 / 実装着手可能版）
+# JmRemote — 設計・仕様書（v1.2 / 本開発フェーズ）
 
 **JmRemote** は、ローカル LAN 経由でスマートフォン（まずはインストール不要の Web アプリ、将来的に Capacitor 化も可能な設計）から以下のオーディオプラグイン群を双方向リアルタイム制御するためのリモートコントロール基盤です。
 
 > **改訂履歴**:
 > - `v1.0` (2026-12-18): 初版作成
 > - `v1.1` (2026-12-18): 4 ロールのマルチエージェントレビュー指摘（全 Blocker / Major）および OQ-01〜OQ-07 の意思決定を反映
+> - `v1.2` (2026-12-18): MixCompare での PoV 結果（[07](docs/07-pov-report.md)）を受けて本開発へ移行。ADR-06〜09（プロトコル単一ソース・フレームワーク確定・統合 3 層構造・製品専用 UI 優先）と ADR-04 改訂（Tauri 早期導入）、ロードマップ（[08](docs/08-roadmap.md)）を追加
 
 ## 対象プラグイン（6 製品）
 
@@ -17,10 +18,13 @@
 | **Synth-80** | iPlug2 + WebView | パフォーマンス用マクロ/主要ノブ（Cutoff, Reso, Env, LFO）、プリセット切替、FX バイパス、簡易鍵盤/XY パッド |
 | **Synth81Z** | iPlug2 + WebView | パフォーマンス用主要ノブ、プリセット切替、FX バイパス、簡易鍵盤/XY パッド |
 
-## 確定した基本方針（v1.1）
+## 確定した基本方針（v1.2）
 
-- **ハブ実装**: 独立した **Rust (`axum` + `tokio`)** アプリ（コアロジックを Rust crate に分離し、トレイ常駐・ネイティブ承認 UI が必要になれば **Tauri** を被せられる構成）。プラグインからの子プロセス自動起動は行わない。
-- **プラグイン側クライアント**: ゼロ外部依存の自前最小 RFC 6455 クライアント（C++17・平文 `ws://127.0.0.1` 専用・PIMPL 隠蔽）。各プラグインからは CMake `FetchContent`（コミット/タグ固定）で取り込む。
+- **ハブ実装**: 独立した **Rust (`axum` + `tokio`)** アプリ。コアロジックは UI 非依存の `hub-core` crate に置き、**本開発の初期段階で Tauri アプリ化**する（トレイ常駐・承認ウィンドウ・QR 表示）。CLI は開発・CI 用に残す。プラグインからの子プロセス自動起動は行わない。
+- **プロトコル**: [`protocol/`](protocol/) の JSON Schema とフィクスチャを唯一の正とし、Rust / TypeScript / C++ の各実装は同じフィクスチャでテストする（ADR-06）。
+- **フレームワーク**: MixCompare / ZeroEQ / ZeroComp / ZeroLimit は **JUCE を継続**（OSS のため）、Synth-80 / Synth81Z は iPlug2（ADR-07）。
+- **プラグイン側クライアント**: ゼロ外部依存の自前最小 RFC 6455 クライアント（C++17・平文 `ws://127.0.0.1` 専用・PIMPL 隠蔽）。各プラグインからは CMake `FetchContent`（タグ固定）で取り込み、手元の開発時だけ `FETCHCONTENT_SOURCE_DIR_JMREMOTE` でローカルの JmRemote に差し替える。製品固有の結線は各プラグインのリポジトリに置く（ADR-08）。
+- **スマホ UI**: 製品ごとの専用 UI を主役とする（PoV で最も評価が高かった点。ADR-09）。
 - **セキュリティ**: 単一プライベート IPv4 明示バインド（`0.0.0.0` 禁止）、ユーザー専用領域への原子的ロックファイル配置、256-bit `pairToken`＋PC 側承認、`sessionToken` は JS メモリ限定＋同時 1 接続・再接続時ローテーション。
 
 ## ドキュメント一覧
@@ -33,3 +37,18 @@
 | [docs/04-plugin-integration.md](docs/04-plugin-integration.md) | C++ 自前 WS クライアント、Single-Consumer 解消、MixCompare 実 APVTS 整合、iPlug2 同期、RT 安全性 | C++ / Audio DSP Engineer |
 | [docs/05-frontend-pov.md](docs/05-frontend-pov.md) | スマホ Web アプリ PoV UI/UX、iOS Safari 非 Secure Context 対策、Canvas 最適化、Capacitor 移行パス | Frontend / UX Engineer |
 | [docs/06-review-checklist.md](docs/06-review-checklist.md) | マルチエージェント・レビューチェックリスト、OQ-01〜07 決定記録、レビューログ | All Reviewers / QA |
+| [docs/07-pov-report.md](docs/07-pov-report.md) | MixCompare での PoV 結果、守るべき体験、本開発の受け入れ基準、PoV コードの課題 | All |
+| [docs/08-roadmap.md](docs/08-roadmap.md) | 本開発のフェーズ・作業順序・完了条件 | Tech Lead |
+| [protocol/README.md](protocol/README.md) | プロトコル v1 の正（JSON Schema・フィクスチャ）と互換性ルール | Architect / 全実装者 |
+
+## リポジトリ構成とビルド
+
+| ディレクトリ | 中身 | 主なコマンド |
+| :--- | :--- | :--- |
+| `protocol/` | JSON Schema（`schema/`）とフィクスチャ（`fixtures/`） | — （各実装のテストから参照） |
+| `hub/` | Rust ワークスペース（`crates/hub-core`, `apps/hub-cli`） | `cargo test`（先に `web` をビルドして `web/dist` を用意する） |
+| `cpp/jmremote-client/` | C++17 WS クライアント | `cmake -S cpp/jmremote-client -B build -DJMREMOTE_BUILD_TESTS=ON` → `ctest` |
+| `cpp/adapters/juce/` | JUCE アダプタ（ヘッダオンリー） | 各プラグインのビルドで使用 |
+| `web/` | スマホ向け React アプリ | `bun install` → `bun run build` / `bun run test:run` |
+
+PoV 時点のスナップショットはタグ `pov-0.1` に残してある。

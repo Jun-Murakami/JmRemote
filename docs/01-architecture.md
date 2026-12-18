@@ -1,4 +1,4 @@
-# 01. 全体アーキテクチャ設計（v1.1）
+# 01. 全体アーキテクチャ設計（v1.2）
 
 ## 1. PoV のゴールと基本方針
 
@@ -38,7 +38,7 @@ flowchart LR
 | コンポーネント | 言語 / 技術 | 責務 |
 | :--- | :--- | :--- |
 | **`jmremote-hub-core`** | **Rust** (`axum` + `tokio` + `rust-embed`) | ・コアサーバ crate（UI 非依存）<br>・`127.0.0.1` で各プラグインからの登録・Ping/Pong・ジェスチャー参照カウント管理<br>・単一プライベート IPv4 でのスマホ WebUI 静的配信＋認証・セッション管理<br>・プラグイン ↔ スマホ間のメッセージルーティング・メーター購読制御 |
-| **`jmremote-hub`** | **Rust CLI（PoV 初期）→ Tauri（トレイ・ネイティブ承認 UI 化時）** | ・`jmremote-hub-core` をラップする独立実行ファイル<br>・PoV 初期は CLI＋`127.0.0.1` ローカル管理画面で QR 表示・承認・接続端末一覧を提供<br>・配布品質のトレイ常駐・ネイティブ承認ダイアログが必要になった段階で Tauri シェルを追加 |
+| **`jmremote-hub`** | **Tauri アプリ（配布物）＋ Rust CLI（開発・CI 用）** | ・`jmremote-hub-core` をラップする独立実行ファイル<br>・Tauri 版: トレイ常駐、QR 表示、接続承認、接続端末一覧・切断（ADR-04 改訂）<br>・CLI 版: `127.0.0.1` のローカル管理画面で同等の操作ができる開発・自動テスト用ランチャー |
 | **`jmremote-client`** | **C++17**（ゼロ外部依存の自前最小 RFC 6455 クライアント、PIMPL 隠蔽） | ・各プラグインから `127.0.0.1` のハブへ接続する薄いクライアント<br>・再接続、プロトコル変換、スレッド境界管理<br>・`JuceAdapter`（APVTS 連携）と `IPlug2Adapter`（`IParam` 連携）を提供 |
 | **`jmremote-web`** | **Vite + React 19 + TypeScript (strict) + Zustand + MUI** | ・スマホ向けリモートコントローラー UI<br>・ビルド成果物を `jmremote-hub-core` に `rust-embed` で埋め込み配信<br>・オフラインの Demo Mode（開発・将来ストア審査兼用） |
 
@@ -54,8 +54,8 @@ JmRemote/
   protocol/                # JSON Schema / テストフィクスチャ
   hub/
     crates/hub-core/       # Rust コアサーバ (axum + tokio)
-    apps/hub-cli/          # PoV 用 CLI ランチャー
-    apps/hub-tauri/        # （任意・Phase 2+）トレイ常駐 & 承認 UI
+    apps/hub-cli/          # 開発・CI 用 CLI ランチャー
+    apps/hub-tauri/        # 配布用 Tauri アプリ（トレイ常駐 & 承認 UI、Phase 1 で導入）
   cpp/
     jmremote-client/       # ゼロ外部依存 C++17 WS クライアント (CMake target)
     adapters/juce/         # MixCompare / Zero 系アダプタ
@@ -70,8 +70,8 @@ JmRemote/
 macOS App Sandbox（AUHostingService / GarageBand）での子プロセス起動ブロック・`$TMPDIR` 隔離および Pro Tools AAX での EDR 誤検知を避けるため、**プラグインからのハブ子プロセス自動起動は行わない**。
 
 1. **通常時**: プラグインを起動しても LAN ポートは一切開かない。ユーザーが `jmremote-hub` を起動しない限りネットワーク待ち受けは存在しない。
-2. **ハブ起動**: ユーザーが `jmremote-hub` を手動起動（将来は任意でトレイ常駐）すると：
-   - OS 排他ロック（Windows Named Mutex / POSIX `flock`）を取得して二重起動を防止。
+2. **ハブ起動**: ユーザーが `jmremote-hub` を起動（Tauri 版はトレイ常駐・OS ログイン時の自動起動を任意で選べる）すると：
+   - OS 排他ロック（Windows Named Mutex / POSIX `flock`）を取得して二重起動を防止。（※PoV 実装には未搭載。2 つ目のハブが別ポートで起動して `hub.json` を上書きしてしまう。Phase 1 で実装する）
    - `127.0.0.1:<loopback_port>`（探索レンジ `18765–18785`）および選択された単一プライベート IPv4 `<lan_ip>:<lan_port>`（探索レンジ `8765–8785`）に明示バインド（`0.0.0.0` / `[::]` 禁止）。
    - ユーザー専用ディレクトリ（`0700`）へ原子的 `rename` で `hub.json` を書き出す。
 3. **プラグイン合流**: プラグイン UI で「Remote ON」にすると `127.0.0.1` のハブへ接続・登録する。ハブ未起動時は UI に「JmRemote Hub を起動してください」と案内する（非致命的）。
@@ -100,5 +100,9 @@ macOS App Sandbox（AUHostingService / GarageBand）での子プロセス起動�
 - **ADR-01（独立ローカルハブ方式）**: プラグイン内蔵サーバではなく独立ハブを採用。AAX/AU サンドボックス制約・バイナリ肥大・ポート競合を回避し、1 回の QR で全 6 製品を横断制御できる。子プロセス自動起動も不採用。
 - **ADR-02（WebSocket 統一）**: OSC over UDP ではなく WebSocket（制御 JSON + メーター Binary）を採用し、Web アプリと将来 Capacitor アプリで通信層を 100% 共有。
 - **ADR-03（ローカル HTTP 配信 → 将来 Capacitor 移行パス）**: PoV はクラウド不要・外部通信ゼロのローカル HTTP 配信で実施。プロトコルに `hubId` / `capabilities` / KV 形式 QR フラグメントを備え、将来の Capacitor 化（`wss://` 証明書ピニング + mDNS）を非破壊で実現。
-- **ADR-04（ハブ実装: Rust + 必要時 Tauri）**: 最初から Rust（`axum` + `tokio`）で `hub-core` を実装し、二重実装を回避。トレイ常駐・ネイティブ承認 UI が必要になれば Tauri でラップする。
+- **ADR-04（ハブ実装: Rust + Tauri）** — *v1.2 で改訂*: 最初から Rust（`axum` + `tokio`）で `hub-core` を実装し、二重実装を回避。当初は「必要になれば Tauri でラップ」としていたが、**本開発の初期（Phase 1）で Tauri アプリ化する**。理由: (1) 一般ユーザーに配る形がコンソール画面では成立しない、(2) 承認・QR・接続端末一覧は配布形態に強く依存し、後から載せ替えると UI とライフサイクル（起動・終了・二重起動防止・ロックファイル削除）を作り直すことになる、(3) 署名・公証・インストーラを早期に通しておくと、製品化直前のリスクが減る。制約: 外部通信ゼロの原則（[03](03-security.md) §1）を守るため、**Tauri の自動アップデータは使わない**（更新は配布サイトからの手動ダウンロード）。CLI は `hub-core` の統合テストと開発用に残す。
 - **ADR-05（プラグイン側クライアント: ゼロ外部依存自前 WS）**: `127.0.0.1` 平文 `ws://` 専用のため、`IXWebSocket` 等の外部依存を避け C++17 約 500 行の最小 RFC 6455 クライアントを自前実装する。
+- **ADR-06（プロトコルの単一ソース）** — *v1.2*: プロトコル v1 の正は [`protocol/`](../protocol/README.md) の JSON Schema とフィクスチャとし、[02](02-protocol.md) は解説文書と位置付ける。Rust（hub）・TypeScript（web）・C++（jmremote-client）は**同じフィクスチャを読むテスト**で整合を保証する。PoV では 3 言語で別々に手書きしており、C++ はキー名の文字列検索で JSON を読んでいた（構造を見ないため、入れ子に同名キーがあると誤読する）。6 製品 × 3 言語に広げる前に契約を一本化する。C++ の JSON 処理は `jmremote::detail` 内の自前最小パーサとし、nlohmann/json 等は同梱しない（ヘッダを PIMPL で隠しても、同じバイナリ内で Synth-80 同梱の別バージョンとリンクされると ODR 違反になりうるため）。
+- **ADR-07（各製品のフレームワーク）** — *v1.2*: MixCompare / ZeroEQ / ZeroComp / ZeroLimit は **JUCE を継続**する（いずれも OSS として公開しているため、JUCE のライセンス条件と両立する）。Synth-80 / Synth81Z は iPlug2。MixCompare の `iPlug2-migration` ブランチは JmRemote の前提にしない。したがって**先に作り込むアダプタは JUCE 用**で、MixCompare で固めたものを Zero シリーズへそのまま展開し、iPlug2 アダプタは Synth 統合時（Phase 4）に作る。
+- **ADR-08（プラグイン統合の 3 層構造）** — *v1.2*: プラグイン側を (1) 通信層 `cpp/jmremote-client`（フレームワーク非依存）、(2) フレームワーク層 `cpp/adapters/{juce,iplug2}`（パラメータ監視・スレッド受け渡し・ライフタイム）、(3) **製品結線層（各プラグインのリポジトリ側）**（公開パラメータ・固有コマンド・状態 JSON・メーター構成）に分ける。製品の内部構造に触れるコードは (3) にだけ置き、JmRemote には持ち込まない。取り込みは `FetchContent`（タグ固定）とし、手元の開発時は `-DFETCHCONTENT_SOURCE_DIR_JMREMOTE=<JmRemote のパス>` で差し替える（CI の再現性と手元の編集ループを両立）。PoV の `add_subdirectory(../JmRemote/...)` は廃止する。
+- **ADR-09（製品専用 UI を主役にする）** — *v1.2*: PoV で最も評価が高かったのは「製品専用のタッチ UI で直感的に操作でき、結果が手元の画面に直接返ってくる」点（[07](07-pov-report.md)）。スマホ UI は**製品ごとの専用ビューを第一級**とし、パラメータ記述から自動生成する汎用ビューは「専用ビュー未実装の製品・新パラメータ」のための**フォールバック**に留める。専用ビューは製品非依存のコア（プロトコル・状態管理・ジェスチャー・エコー抑制・メーター描画）の上に薄く載せ、コア側の改善が全製品に効く構造にする。

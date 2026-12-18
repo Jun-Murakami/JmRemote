@@ -1,4 +1,6 @@
-# 02. 通信プロトコル仕様（v1.1）
+# 02. 通信プロトコル仕様（v1.2）
+
+> **正（Source of Truth）について（ADR-06）**: メッセージの形の正は [`protocol/schema/`](../protocol/schema/) の JSON Schema と [`protocol/fixtures/`](../protocol/fixtures/) のフィクスチャです。本書は設計意図と振る舞い（参照カウント、タイムアウト、エコー抑制など）の解説で、メッセージの形が本書とスキーマで食い違う場合はスキーマを正とし、本書を直します。
 
 ## 1. 接続エンドポイント & 発見規約
 
@@ -323,3 +325,15 @@
 - **エラーコード**:
   - `AUTH_REQUIRED`, `AUTH_INVALID`, `AUTH_REJECTED`, `SESSION_CONFLICT`, `INSTANCE_NOT_FOUND`, `COMMAND_FORBIDDEN`, `RATE_LIMITED`, `INVALID_PAYLOAD`
   - 致命的認証エラー（`AUTH_INVALID`, `AUTH_REJECTED`, `SESSION_CONFLICT`）受信時は無限リトライせず、即座にペアリング画面へ遷移する。
+
+---
+
+## 7. 互換性ルール（v1.2 追加）
+
+ハブ・プラグイン・スマホ UI は別々に更新される（例: 新しいハブ × 古いプラグイン）。次のルールで、バージョン違いが混在しても壊れないようにする。
+
+1. **受信側は知らないフィールドを無視する**（エラーにしない）。スキーマは送信側の出力を厳密に検査するため `additionalProperties: false` にしているが、受信側の実装は寛容にする。
+2. **知らない `type` のメッセージは無視する**（`/client` からの未知 `type` だけはハブが `INVALID_PAYLOAD` を返してよい）。
+3. **任意フィールドの追加・新しいメッセージ型・新しいコマンドの追加では `v` を上げない**。追加したものは `capabilities` で有無を伝え、相手が対応していなければ使わない。
+4. **既存フィールドの意味・単位・必須性を変えるときだけ `v` を上げる**。`plugin.register` / `auth.hello` の `minV` / `maxV` で両者が扱える最大の版を選ぶ。
+5. 変更の手順は、スキーマとフィクスチャの更新 → 3 言語のテストが落ちることを確認 → 各実装を直す、の順で行う。
