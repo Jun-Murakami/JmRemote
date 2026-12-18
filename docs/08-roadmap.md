@@ -107,6 +107,13 @@ PoV（[07](07-pov-report.md)）を受けて本開発へ移行する。メンテ�
 
 **Phase 2 の完了条件**: [07](07-pov-report.md) §3 の受け入れ基準をすべて満たす。計測値が記録されている。MixCompare の通常リリース手順（署名・インストーラ）に JmRemote 対応が乗っている。
 
+## Phase 2.5：TinyVU（JUCE。2 製品目）— 実装済み（実機確認待ち）
+
+- JUCE アダプタに `JuceRemoteSession`（自動接続・状態保存・トラック名・メーター・状態送信・Identify をまとめた共通部品）を追加し、TinyVU の製品結線層はこれに `Product` を渡すだけにした（[04](04-plugin-integration.md) §3）。2 製品目で、MixCompare の Processor に個別に書いていた処理が共通化できることを確かめた。
+- プロトコルに `TinyVuState`（`numChannels`）を追加。メーターは `rmsDbL, rmsDbR`（dBFS）。
+- スマホに TinyVU ビュー（[05](05-frontend-pov.md) §2）。Demo Mode に TinyVU を追加。
+- TinyVU 側は作業用ツリー `TinyVU-remote`（ブランチ `jmremote`、`master` から分岐）。ビルドは `TINYVU_ENABLE_REMOTE`（既定 OFF）。
+
 ## Phase 3：Zero シリーズ統合（JUCE）
 
 - ZeroEQ（8 バンド EQ・Pre/Post スペクトラム = バイナリ FrameType 2）、ZeroComp / ZeroLimit（主要パラメータ・GR メーター）。
@@ -153,6 +160,10 @@ PoV（[07](07-pov-report.md)）を受けて本開発へ移行する。メンテ�
 | ~~MixCompare~~ | ~~「In へ戻る」を続けて押すと 2 回目以降が効かない（シークを `TRANSPORT_SEEK_NORM` の値の変化で行っており、APVTS と `ParameterAttachment` が同じ値を捨てるため）~~ | 解消：スマホは `mixcompare.seek` コマンド、本体の画面とシークバーは native 関数 `transport_seek`。どちらも `PluginProcessor::requestSeek` で毎回シークする（Web デモはモックの `WebBridgeManager` で同じ関数を処理） |
 | MixCompare | スマホの MixCompare 画面（プラグイン版の再現）に必要な送信（RMS・ソースごとの Momentary とホールド、再生位置、Sync to Host・メーター表示モード）は DAW 上で未確認。Demo Mode とコンパイルのみ確認 | 2-E の実機確認 |
 | MixCompare | VST3 をビルドすると `COPY_PLUGIN_AFTER_BUILD` でシステムの VST3 フォルダへ必ずコピーされる。DAW が読み込み中だと失敗し、インストール済みの版を開発ビルドで上書きしうる | 必要なら CMake オプション化 |
+| MixCompare | 結線層が `JuceRemoteSession` を使わず、同じ処理を Processor に個別に持っている | 次に MixCompare の結線層を触るとき |
+| TinyVU | DAW・実機では未確認（自動接続、メーター、モノラル / ステレオの切り替え、Remote ボタン、Identify）。リモートあり・なしのコンパイルと Demo Mode のみ確認 | 実機確認 |
+| TinyVU | プラグインの Remote ボタンはウィンドウ幅 580px 未満では出ない（TinyVU は小さく使うことが多い）。OFF にしたいときは一度ウィンドウを広げる必要がある | 使ってみて判断 |
+| TinyVU | スマホの針は 30Hz 以下のメーターフレームから描くので、プラグインのウィンドウ（120Hz で受信）より細かい揺れは少ない（弾道で均されるため実用上の差は小さい） | 必要なら購読レートの見直し |
 
 ## 未決事項（v1.2 で新たに出たもの）
 

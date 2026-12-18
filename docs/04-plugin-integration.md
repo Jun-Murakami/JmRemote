@@ -43,6 +43,8 @@ JmRemote/cpp/
 
 - 製品結線層は「どのパラメータ・コマンド・状態をスマホに見せるか」の宣言と、そのハンドラだけを持つ。製品の Processor に直接ぶら下げず、`RemoteBinding` のような独立したクラスにまとめると、製品側の差分が 1 か所に収まる（MixCompare の実例は下記）。
 - **取り込み（Phase 2-B で実装）**: JmRemote の `cpp/CMakeLists.txt` が入口で、`jmremote::client`（通信層）と `jmremote::juce_adapter`（JUCE アダプタ、ヘッダオンリーの INTERFACE ターゲット）を提供する。製品側は `FetchContent_Declare(jmremote GIT_REPOSITORY … GIT_TAG <タグ> SOURCE_SUBDIR cpp)` → `FetchContent_MakeAvailable(jmremote)` → `target_link_libraries(<plugin> PRIVATE jmremote::juce_adapter)`。手元では `-DFETCHCONTENT_SOURCE_DIR_JMREMOTE=<JmRemote>` で差し替える。
+- **製品結線層の共通部品 `jmremote::JuceRemoteSession`（`cpp/adapters/juce/JuceRemoteSession.h`、TinyVU で導入）**: MixCompare の Processor に個別に書いていた「自動接続（生成から 1.5 秒後、約 2 秒ごとに `hub.json` を確認）」「利用者の OFF とインスタンス ID の保存（プラグイン状態の子ノード `Remote`）」「トラック名・色の受け渡し」「メーターの購読と要求 Hz での送信」「状態の送信（`markStateDirty`、または `pollState` で 10Hz ごとに作り、文字列が変わったときだけ送る。ハブへ再接続したら送り直す）」「`ui.identify`（Editor の枠点滅用に `consumeIdentifyRequest`）」をまとめたクラス。製品は `Product`（`pluginType`・表示名・版、公開パラメータ、`meterLayout` と `readMeters`、`buildStateJson`、固有コマンドのハンドラ）を渡すだけでよい。Processor はコンストラクタで作り（通信はハブを見つけるまで始まらない）、デストラクタの最初に破棄する。`getStateInformation` / `setStateInformation` で `saveTo` / `restoreFrom`、`updateTrackProperties` で `setTrackProperties` を呼ぶ。MixCompare はまだ自前の実装のまま（次に MixCompare の結線層を触るときにこのクラスへ寄せる）。
+- **パラメータの単位**: アダプタは float パラメータの `getLabel()`（例: `dB`、`dBFS`）を `unit` として送る（16 文字まで）。
 - **JUCE アダプタの製品側オプション（`jmremote::JuceBridgeOptions`）**: `exposedParamIds`（スマホに見せるパラメータ ID と並び順。指定外のパラメータはハブから届いても無視される。空なら全パラメータ＝非推奨）と `instanceId`（プラグイン状態に保存した ID。再読込後も同じインスタンスとしてスマホに見せる。`instanceId()` で取得して保存する）。
 - 固有コマンド名と `args` は `protocol/` のスキーマに登録してから実装する（ハブのホワイトリストもスキーマと一致させる）。
 
@@ -102,6 +104,12 @@ JmRemote/cpp/
 - **製品結線層 `plugin/src/remote/RemoteBinding`（Phase 2-C で実装）**: コマンド `ui.identify` / `mixcompare.selectTrack` / `mixcompare.meteringReset` / `mixcompare.seek`（`PluginProcessor::requestSeek`。`TRANSPORT_SEEK_NORM` は APVTS が同じ値の再設定を通知しないため、同じ位置へのシークを繰り返せない。コマンドは毎回シークし、Sync to Host 中はパラメータ経由と同じく無視する。プラグイン本体の画面の「In へ戻る」とシークバーも、同じ理由で native 関数 `transport_seek` から `requestSeek` を呼ぶ）、状態 `MixCompareState`（`PlaylistManager::Listener` で変化を拾い 10Hz 以下にまとめて `state.update`。ハブへ再接続したときも今の状態を送り直す）、メーター（購読中だけスナップショットを要求 Hz で送る。並びは `hostPeakL, hostPeakR, playlistPeakL, playlistPeakR, lufsM`）。Processor はハブを見つけたとき（自動接続、または利用者の Remote ON）に作り、デストラクタの最初に破棄する。利用者が OFF にしたこと（`userOff`）とインスタンス ID はプラグイン状態の `Remote` 子ノードに保存し、セッション読込時はメッセージスレッドで復元する（旧テストビルドの `enabled` は読まない）。Editor の Remote ボタンは OFF（利用者が切った）/ Auto（ハブ待ち）/ Waiting（接続中）/ ON（接続済み。背景は隣のクレジットと同じ `text.secondary`）を出し分ける。ビルドは `MIXCOMPARE_ENABLE_REMOTE`（既定 OFF。JmRemote の公開までは OSS ビルドに影響させない）。
 - **トラック名・色**: `PluginProcessor::updateTrackProperties` で最新の値を保持し（`remotePersistLock`）、`RemoteBinding` があれば渡す。メッセージスレッド以外から届いたときは既存の 20Hz タイマーで渡す。Remote ON で `RemoteBinding` を作った直後にも渡すので、最初の登録からトラック名が載る。
 - **識別（OQ-02）**: 任意ニックネーム（ValueTree / セッション保存）と、`ui.identify` 受信時の PC エディタ枠点滅（Editor 開時のみ）をサポート。
+
+### TinyVU（JUCE。2 製品目）
+- **製品結線層 `plugin/src/remote/TinyVuRemote`**: `JuceRemoteSession::Product` を組み立てるだけ。公開パラメータは `REFERENCE_LEVEL`（-24〜0 dBFS、1 dB 刻み）と `THEME`（Dark / Light）。メーターは `rmsDbL, rmsDbR`（`TinyVUAudioProcessor::getLatestDbFS` の値そのまま。atomic の読み出しだけなので Editor の 120Hz 読み出しと干渉しない）。状態は `TinyVuState`（`getMainBusNumOutputChannels` を 10Hz で見て、変わったときだけ送る）。固有コマンドはない。
+- **プラグインの画面**: タイトル行のクレジットの左に Remote ボタン（MixCompare と同じ 4 状態・同じ色）。中央の操作子と重ならないよう、ウィンドウ幅 580px 未満では出さない（ハブが動いていれば、ボタンがなくても自動でつながる）。スマホの Identify でウィンドウの枠が点滅する。
+- **ビルド**: `TINYVU_ENABLE_REMOTE`（既定 OFF）。取り込み方は MixCompare と同じ（`TINYVU_JMREMOTE_GIT_TAG`、手元では `-DFETCHCONTENT_SOURCE_DIR_JMREMOTE`）。
+- **ビルド時の注意（作業用ツリー）**: TinyVU / MixCompare の CMake は configure のたびに共有の `D:\Synching\code\JUCE\patches` から JUCE パッチを同期し、当たらなければ JUCE の該当ファイルを元に戻して当て直す。作業用ツリーの `JUCE` を利用者のチェックアウトへのジャンクションにすると、利用者の JUCE が書き換わる。作業用ツリーには同じコミットの JUCE を別に用意する（`git clone --shared <repo>/.git/modules/JUCE` → 同じコミットを checkout）。
 
 ### ZeroEQ / ZeroComp / ZeroLimit（Phase 3）
 - **ZeroEQ**: 8 バンド APVTS + `AudioProcessor` 側単一タイマーで生成した Pre/Post 256-bin FFT（Binary FrameType `2`）および Momentary LKFS（FrameType `1`）。
