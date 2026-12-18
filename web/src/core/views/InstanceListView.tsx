@@ -62,6 +62,9 @@ export function InstanceListView() {
         p: 2,
         pt: 'max(16px, env(safe-area-inset-top))',
         pb: 'max(16px, env(safe-area-inset-bottom))',
+        // Landscape iPhone: keep clear of the camera housing (viewport-fit=cover in index.html).
+        pl: 'max(16px, env(safe-area-inset-left))',
+        pr: 'max(16px, env(safe-area-inset-right))',
       }}
     >
       <Box sx={{ mb: 2 }}>

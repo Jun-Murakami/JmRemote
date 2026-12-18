@@ -17,7 +17,7 @@
 
 ### iOS Safari / Android Chrome 必須レイアウト設定
 - ビューポート高さは `100vh` ではなく **`100dvh`** を使用（アドレスバー伸縮による崩れ防止）。
-- `<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">` と `env(safe-area-inset-*)` でノッチ・ホームバー回避。
+- `<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">` と `env(safe-area-inset-*)` でノッチ・ホームバー回避。`cover` は画面の端まで描く宣言なので、上下だけでなく左右も避ける（横向きの iPhone ではカメラ部分が左右に来る）。全画面の入れ物はペアリング（`PairingView`）・一覧（`InstanceListView`）・操作画面（`ControlScreen`。製品ビューと汎用ビューはこの中）の 3 つで、どれも 4 辺の余白を `max(既定の余白, env(safe-area-inset-*))` にしている。
 - ルート要素に **`overscroll-behavior: none`** を適用し、フェーダー下ドラッグ時の Pull-to-Refresh（リロード＝セッション消滅）を防止。
 
 ### 画面一覧

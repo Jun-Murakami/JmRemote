@@ -31,6 +31,9 @@ export function PairingView({ demoInstances }: PairingViewProps) {
         p: 2.5,
         pt: 'max(20px, env(safe-area-inset-top))',
         pb: 'max(20px, env(safe-area-inset-bottom))',
+        // Landscape iPhone: keep clear of the camera housing (viewport-fit=cover in index.html).
+        pl: 'max(20px, env(safe-area-inset-left))',
+        pr: 'max(20px, env(safe-area-inset-right))',
       }}
     >
       <Paper

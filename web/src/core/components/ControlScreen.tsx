@@ -33,6 +33,9 @@ export function ControlScreen({ title, children }: ControlScreenProps) {
         p: 1.5,
         pt: 'max(12px, env(safe-area-inset-top))',
         pb: 'max(12px, env(safe-area-inset-bottom))',
+        // Landscape iPhone: keep clear of the camera housing (viewport-fit=cover in index.html).
+        pl: 'max(12px, env(safe-area-inset-left))',
+        pr: 'max(12px, env(safe-area-inset-right))',
         gap: 1.25,
         overflow: 'hidden',
       }}
