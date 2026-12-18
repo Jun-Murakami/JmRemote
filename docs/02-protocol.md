@@ -375,7 +375,7 @@
 ```
 
 - 共通コマンド: `ui.identify`（PC 側プラグイン UI の枠を点滅させてインスタンスを視覚識別）。
-- 製品固有コマンド（例）: `mixcompare.selectTrack` (`{ trackId }`), `mixcompare.meteringReset`, `mixcompare.seek` (`{ positionSec }`。同じ位置でも毎回シークする。値が変わったときしか通知されないパラメータでは、ボタンを続けて押したときに 2 回目以降が効かないため), `synth.noteOn` / `synth.noteOff`（切断・タイムアウト時の自動 Note-Off 必須）。
+- 製品固有コマンド（例）: `mixcompare.selectTrack` (`{ trackId }`), `mixcompare.meteringReset`, `mixcompare.seek` (`{ positionSec }`。同じ位置でも毎回シークする。値が変わったときしか通知されないパラメータでは、ボタンを続けて押したときに 2 回目以降が効かないため), `zeroeq.resetAll`（引数は空の `{}` だけ。全 11 バンドの ON / FREQ / GAIN / Q / SLOPE をプラグイン画面の Reset All と同じ既定値へ戻す）, `synth.noteOn` / `synth.noteOff`（切断・タイムアウト時の自動 Note-Off 必須）。
 - 応答: `command.result`（`{ "id": "cmd-1", "ok": true, "data": {} }` または `{ "ok": false, "error": "COMMAND_FORBIDDEN" }`）。
 
 ---
@@ -395,7 +395,7 @@
 | `12` | 4 | `uint32` | `payloadBytes`（上限 `4096` bytes、実 WS フレーム長 `16 + payloadBytes` と一致必須） |
 
 - **FrameType `1` (Level/GR)**: `float32[]`（各要素の意味は `instance.snapshot` の `meterLayout.levelFields` に従う）。
-- **FrameType `2` (Spectrum256)**: `uint8[512]`（Pre 256 bin + Post 256 bin、`-100 dB .. 0 dB` を `0 .. 255` に線形量子化）。
+- **FrameType `2` (Spectrum256)**: `uint8[512]`（Pre 256 bin + Post 256 bin、`-100 dB .. 0 dB` を `0 .. 255` に線形量子化。`round((dB + 100) × 2.55)`、-100 以下と NaN は 0、0 以上は 255）。seq はレベルのフレームと同じカウンタを使う（受け手は 1 本の seq で順序を判定する）。C++ は `Client::sendSpectrum`（`jmremote::spectrumDbToByte` で量子化）、JUCE アダプタは `Product::readSpectrum` が新しいフレームのときだけ送る。ZeroEQ は表示しない側（ANALYZER_MODE が Pre だけなら Post）を 0 で埋め、モードが変わったときも 1 回送る（スマホ側の古い表示を消すため）。
 - **短い時系列を FrameType `1` で送る（ZeroLimit の波形）**: フレームごとに個数の違うデータ（約 200Hz の波形 slice）は、`levelFields` に「個数」と固定数の枠を並べて送る（ZeroLimit: `wfCount`, `wfPeak0..11`, `wfGr0..11`）。受け手は `levelFields` の名前で位置を引き、毎フレーム漏らさず読む（スマホの `subscribeLevelFrames`。描画用の最新値だけを読む `subscribeMeterFrames` では取りこぼす）。FrameType `3`（ScopeWave）は予約のまま使っていない。
 
 ---

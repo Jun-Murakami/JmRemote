@@ -129,8 +129,14 @@ JmRemote/cpp/
 - 公開パラメータは `THRESHOLD` / `RATIO` / `KNEE_DB` / `ATTACK_MS` / `RELEASE_MS` / `OUTPUT_GAIN` / `AUTO_MAKEUP` / `SIDECHAIN` / `SC_HPF_HZ` / `SC_HPF_SLOPE` / `SC_LPF_HZ` / `SC_LPF_SLOPE` / `MODE` / `METERING_MODE` / `DISPLAY_MODE`。メーターは ZeroLimit と同じ 36 項目・同じ名前（スマホの `ZeroIoMeterBlock` をそのまま使える）。状態と固有コマンドはない。
 - ビルド: `ZEROCOMP_ENABLE_REMOTE`（既定 OFF）。作業用ツリー `ZeroComp-remote`（ブランチ `jmremote`、`main` から分岐）。
 
-### ZeroEQ（Phase 3）
-- **ZeroEQ**: 8 バンド APVTS + `AudioProcessor` 側単一タイマーで生成した Pre/Post 256-bin FFT（Binary FrameType `2`）および Momentary LKFS（FrameType `1`）。
+### ZeroEQ（JUCE。5 製品目）
+- 作り方は ZeroComp と同じ（製品結線層 `plugin/src/remote/ZeroEQRemote`、共有メータースナップショット、Remote ボタンと入手案内、Identify でエディタを開く依頼）。ZeroEQ には GR と波形がないので、その部分はない。
+- 公開パラメータは `BYPASS` / `OUTPUT_GAIN` / `ANALYZER_MODE` / `EQ_DB_RANGE` と、11 バンドそれぞれの `BAND{i}_ON` / `_FREQ` / `_GAIN` / `_Q` / `_SLOPE`（計 59）。`BAND{i}_TYPE`（バンドごとに固定）と `BOTTOM_PANEL_OPEN`（画面の開閉）は出さない。
+- メーターは 10 項目（`inPeakL/R`・`outPeakL/R`・`inRmsL/R`・`outRmsL/R`・`inMomentary`・`outMomentary`。名前と単位は ZeroComp / ZeroLimit と同じ）。
+- **共有スペクトラムスナップショット**: Analyzer（`drainAndCompute`）は読むと FIFO が空になり、スムージングも呼ぶたびに進む。そこで Processor の 60Hz タイマー（メーターと同じ 1 本）だけが Pre / Post を計算して保存し、更新ごとに世代番号を進める。Editor とリモートはそれぞれ最後に送った世代と比べ、新しいフレームのときだけ送る（Editor の `spectrumUpdate` の中身は以前と同じ）。タイマーはメーターかスペクトラムの読み手がいる間だけ動く。
+- **スペクトラムの送信**: `meterLayout.spectrumBins = 256`（Analyzer の表示ビン数と同じなので並べ替えずに詰める。数が変わればビルドが止まる `static_assert`）。ビンは 20 Hz〜min(22 kHz, ナイキスト) の対数等分で、スマホのグラフの横軸（20 Hz〜22 kHz）と同じ。
+- **固有コマンド**: `zeroeq.resetAll`（メッセージスレッドで、既定値と違うパラメータだけをジェスチャー付きで戻す）。状態（`state`）はない。
+- ビルド: `ZEROEQ_ENABLE_REMOTE`（既定 OFF）。作業用ツリー `ZeroEQ-remote`（ブランチ `jmremote`）。
 
 ---
 

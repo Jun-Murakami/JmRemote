@@ -63,7 +63,11 @@
      - 縦向きは組み直す: 1 段目に THRESHOLD・RATIO・カーブ（または波形）と Makeup、2 段目にメーター（IN / GR / OUT と Peak / RMS / Momentary）と OUTPUT、その下に横スライダーをすべて 1 列に積む（サイドチェーン ON なら SC HPF / SC LPF、Knee、Mode、Attack、Release）。下の操作がなるべく画面に入るよう、1 段目は 90〜130px、2 段目は 80〜110px と低く抑え、見出しの行も詰める（390×844 ではサイドチェーン ON でも Release まで収まる）。
      - 上に Side-Chain（Off / On）と Metering / Waveform。カーブはプラグインと同じ静的カーブ（ソフトニー、Auto Makeup のぶん上にシフト）、点は今の入力レベル（メーター表示モードに合わせて Peak / RMS の大きい方、Momentary）。波形は ZeroComp の目盛り（-60..0 dB、-24 dB が中央）。
      - SC HPF / LPF は端で OFF（値の欄も OFF、slope の選択は無効）、互いを越えない（HPF ≤ LPF。片方が OFF なら制約なし）。slope はスマホの標準の選択（`<select>`）で選ぶ。
-   - **ZeroEQ ビュー（Phase 3）**
+   - **ZeroEQ ビュー**: 横向き（幅 600px 以上）はプラグイン版のウィンドウのまま。上にスペクトラムのグラフとその右に出力メーター、下にバンドの列と OUTPUT。スマホの横向きは低いので、グラフを先に縮めて（最小 90px）バンドの列は削らない。
+     - 縦向きは組み直す: 上段はグラフだけ（画面の残りの高さを使う。最小 150px）。下段は左に見出しの列（Gain / Freq / Q）を固定、11 バンドの列は横にスクロール、右に出力メーター（L / R、-30..0 dB）と OUTPUT を固定。
+     - バンドの列は空いた幅を均等に分けて伸び、幅が足りないときは最小幅（48px）のまま横にスクロールする（横向きの 844px では 11 列がスクロールなしで並ぶ）。
+     - グラフ: Pre / Post スペクトラム（-90..0 dB が全高、プラグインと同じ）、バンドごとの塗り、合成カーブ、バンドのノード。ノードをドラッグで周波数とゲイン（HP / LP は周波数だけ）、ダブルタップで ON / OFF、触ったバンドの列が見える位置までスクロールする。左上に ±3 / 6 / 12 / 24 / 32 dB、右上に Reset All（`zeroeq.resetAll`）と Spectrum（ANALYZER_MODE を Off ⇔ Pre+Post）。
+     - バンドの列: 一番上がフィルターの形のアイコンの ON / OFF、その下に Gain・Freq・Q のノブ（HP / LP は Q の代わりにスロープの選択 6p〜48p）。列の幅が 58px 以上あるときだけ、Gain と Freq の値の右に単位（dB / Hz）を薄く出す（プラグインが幅の狭いときに単位を消すのと同じ。列ごとの幅で決めるのでコンテナクエリを使う）。
    - **Synth-80 / Synth81Z Performance View（Phase 3）**
 
 ---
@@ -110,9 +114,10 @@
 
 - **製品の追加**: `src/products/<pluginType>/` にビュー（任意で Demo 用の `DemoInstance`）を作り、`registry.ts` の `PRODUCTS` に加える。製品側は WebSocket と store に直接触れない（Biome の `noRestrictedGlobals` / `noRestrictedImports` で禁止）。
 - **汎用ビュー**: `instance.snapshot` のパラメータ記述から、宣言順に操作子を並べる。`float` → フェーダー（`displayText` を表示）、`bool` → トグル（0.5 以上で ON）、ラベルが 2 個以上の `enum` → ラベルごとのボタン（正規化値 = index / (個数 − 1)）、ラベルのない `enum` と未知の `kind` → フェーダー。操作は製品ビューと同じ core の begin / set / end を通る。
-- **Zero シリーズの操作子（`core/zero/`）**: ZeroLimit で `ZeroGainReductionBar`（上から伸びる GR メーター、0〜30 dB）と `ZeroWaveformView`（波形、slice のリング `waveformRing.ts`。目盛りと範囲は引数）を追加し、ZeroComp で IN / GR / OUT のメーター一式を `ZeroIoMeterBlock` / `ZeroThinGrOut`（`ZeroIoMeters.tsx`）として共通化した（ZeroLimit と ZeroComp は同じ名前のメーター項目を送る）。波形のように毎フレームのデータを漏らさず使う部品は `subscribeLevelFrames`（届いたフレームごと）で受け、描画は共通の rAF ループ（`subscribeMeterFrames`）で変化があったときだけ行う。 ZeroEQ / ZeroComp / ZeroLimit / MixCompare の WebUI は同じ部品の系統（縦フェーダーの見た目、横スライダー、キャンバスのメーター）なので、製品ビューはここから組む。範囲・カーブ・目盛りは引数で渡す（MixCompare のメーターは -60..0dB で -24dB を中央、ZeroComp / Limit は -30..0dB で -15dB）。色は `zeroControlColors`（`design/tokens.ts`）。スマホ向けに操作だけ変えている:
+- **Zero シリーズの操作子（`core/zero/`）**: ZeroLimit で `ZeroGainReductionBar`（上から伸びる GR メーター、0〜30 dB）と `ZeroWaveformView`（波形、slice のリング `waveformRing.ts`。目盛りと範囲は引数）を追加し、ZeroComp で IN / GR / OUT のメーター一式を `ZeroIoMeterBlock` / `ZeroThinGrOut`（`ZeroIoMeters.tsx`）として共通化した（ZeroLimit と ZeroComp は同じ名前のメーター項目を送る）。ZeroEQ で回転ノブ `ZeroKnob`（プラグインと同じ 240° の円弧）と、スペクトラムを読む `latestSpectrum()`（`meterTicker.ts`）を足した。波形のように毎フレームのデータを漏らさず使う部品は `subscribeLevelFrames`（届いたフレームごと）で受け、描画は共通の rAF ループ（`subscribeMeterFrames`）で変化があったときだけ行う。 ZeroEQ / ZeroComp / ZeroLimit / MixCompare の WebUI は同じ部品の系統（縦フェーダーの見た目、横スライダー、キャンバスのメーター）なので、製品ビューはここから組む。範囲・カーブ・目盛りは引数で渡す（MixCompare のメーターは -60..0dB で -24dB を中央、ZeroComp / Limit は -30..0dB で -15dB）。色は `zeroControlColors`（`design/tokens.ts`）。スマホ向けに操作だけ変えている:
   - 縦フェーダーは**相対ドラッグ**（触れただけでは値が飛ばない）、**ダブルタップで既定値**（プラグインの Ctrl+クリックの代わり）、値の欄をタップして入力。指が動くまで DAW のジェスチャーを始めないので、触れただけで空のオートメーションが残らない。
   - 横スライダーはタップした位置へ移る。つまみは常に表示（スマホにはホバーがない）。
+  - ノブは上下のドラッグで回す（触れただけでは値が飛ばない）。`touch-action: pan-x` なので、ノブの上で横に指を動かすと列のスクロールになる。ダブルタップで既定値、値の欄をタップして入力。
   - メーターは 1 本の rAF ループ（`meterTicker`）で全部描き、ページが隠れている間は止める。数値表示は 100ms 以下に間引いて再描画する。
 - **デザイン**: スマホ UI も `src/design/`（`zeroTheme`・`zero.css`・`Panel` / `SectionLabel` / `ProductHeader`）を使う。`src/index.css` にはスマホ固有の規則（`100dvh`・`overscroll-behavior`・タップハイライト）だけを置く。
 - **型**: プロトコルの型は `protocol/schema/` から生成し、手書きしない（ADR-06）。
