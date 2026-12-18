@@ -53,3 +53,9 @@
 | `web/` | スマホ向け React アプリ（`index.html`）とハブ管理画面（`admin.html`）。共通デザインは `src/design/`（Zero シリーズ準拠） | `bun install` → `bun run build` / `bun run build:admin` / `bun run test:run`。管理画面の見た目確認は `bun run dev:admin-preview` |
 
 PoV 時点のスナップショットはタグ `pov-0.1` に残してある。
+
+ハブの配布用ビルド（Windows、署名付き）は `hub/build_windows_release.ps1`（[09](docs/09-hub-distribution.md) §4）。
+
+## ライセンス
+
+GNU Affero General Public License v3.0 以降（[LICENSE](LICENSE)）。ハブが同梱する第三者のライセンス表記は、ハブの画面右上のクレジットから開くダイアログで読める（ADR-14）。

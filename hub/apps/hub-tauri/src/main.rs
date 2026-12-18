@@ -30,6 +30,7 @@ use std::time::Duration;
 use tauri::menu::{MenuBuilder, MenuItemBuilder, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State, UserAttentionType, WindowEvent};
+use tauri_plugin_opener::OpenerExt;
 use tokio::sync::Mutex;
 
 /// Event the management window listens to; emitted whenever approvals, phones or plugins change.
@@ -268,6 +269,28 @@ fn quit_hub(app: AppHandle) {
     request_quit(&app);
 }
 
+/// Opens a web page in the system browser: the links of the licence dialog (author, source,
+/// package repositories). Only https URLs, so the window cannot have the OS open a file or run
+/// another scheme. The hub itself still sends nothing to the internet: the browser does.
+#[tauri::command]
+fn open_external(app: AppHandle, url: String) -> CmdResult {
+    if !is_web_page_url(&url) {
+        return Err("Only https:// pages can be opened.".into());
+    }
+    app.opener()
+        .open_url(url, None::<&str>)
+        .map_err(|e| format!("Couldn't open the browser: {e}"))
+}
+
+fn is_web_page_url(url: &str) -> bool {
+    url.len() <= 2048
+        && url.strip_prefix("https://").is_some_and(|rest| {
+            !rest.is_empty()
+                && !rest.starts_with('/')
+                && !rest.chars().any(|c| c.is_whitespace() || c.is_control())
+        })
+}
+
 // ---------------------------------------------------------------------------------------------
 // Window, tray and lifecycle
 // ---------------------------------------------------------------------------------------------
@@ -431,6 +454,8 @@ fn main() {
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             show_main_window(app);
         }))
+        // For open_external only: no opener permission is granted to the window itself.
+        .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![
             hub_view,
             approve_device,
@@ -441,7 +466,8 @@ fn main() {
             renew_qr,
             select_interface,
             retry_start,
-            quit_hub
+            quit_hub,
+            open_external
         ])
         .setup(|app| {
             let settings_path = app

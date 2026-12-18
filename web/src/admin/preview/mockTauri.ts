@@ -222,6 +222,9 @@ const commands: Record<string, (args: Record<string, unknown>) => unknown> = {
     view.preferredInterface = (name as string | null) ?? null;
   },
   retry_start: () => undefined,
+  open_external: ({ url }) => {
+    window.open(url as string, '_blank', 'noopener');
+  },
   quit_hub: () => {
     view.running = false;
     view.status = null;

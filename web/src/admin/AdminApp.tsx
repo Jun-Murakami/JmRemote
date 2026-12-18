@@ -32,6 +32,7 @@ import {
   zeroTheme,
 } from '../design';
 import { useAdminStore } from './adminStore';
+import { LicenseDialog } from './LicenseDialog';
 import { type AdminStatus, type HostPlatform, hubApi, type HubView, type PendingApproval } from './hubApi';
 
 const mono = { fontFamily: monoFontFamily } as const;
@@ -55,12 +56,27 @@ export function AdminApp() {
   const commandError = useAdminStore((s) => s.commandError);
   const syncError = useAdminStore((s) => s.syncError);
   const [confirm, setConfirm] = useState<PendingConfirm | null>(null);
+  const [licenseOpen, setLicenseOpen] = useState(false);
 
   return (
     <ThemeProvider theme={zeroTheme}>
-      <CssBaseline />
+      <CssBaseline enableColorScheme />
       <Box sx={{ height: '100dvh', display: 'flex', flexDirection: 'column', px: 2 }}>
-        <ProductHeader name="JmRemote Hub" />
+        <ProductHeader
+          name="JmRemote Hub"
+          right={
+            // As in the plugins: the credit opens the About / licence dialog.
+            <Typography
+              variant="caption"
+              color="text.secondary"
+              onClick={() => setLicenseOpen(true)}
+              title="Licenses"
+              sx={{ cursor: 'pointer' }}
+            >
+              by Jun Murakami
+            </Typography>
+          }
+        />
         {/* Everything between the header and the footer; only this part may scroll. */}
         <Box
           sx={{
@@ -92,6 +108,7 @@ export function AdminApp() {
         {view !== null && <QuitFooter onConfirm={setConfirm} />}
       </Box>
       <ConfirmDialog confirm={confirm} onClose={() => setConfirm(null)} />
+      <LicenseDialog open={licenseOpen} onClose={() => setLicenseOpen(false)} />
     </ThemeProvider>
   );
 }

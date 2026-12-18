@@ -99,4 +99,6 @@ export const hubApi = {
   selectInterface: (name: string | null) => invoke<void>('select_interface', { name }),
   retryStart: () => invoke<void>('retry_start'),
   quit: () => invoke<void>('quit_hub'),
+  /** A https page in the system browser (licence dialog links). */
+  openExternal: (url: string) => invoke<void>('open_external', { url }),
 };

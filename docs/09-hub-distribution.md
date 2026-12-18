@@ -1,6 +1,6 @@
 # 09. ハブ（Tauri アプリ）のビルドと配布（v1.2）
 
-ロードマップ Phase 1-B（[08](08-roadmap.md)）で作った Tauri 版ハブ `hub/apps/hub-tauri` のビルド方法と、配布に向けた署名・公証の手順をまとめる。**署名付きの配布パイプラインはまだ作っていない**（本書は調査結果と手順の記録）。
+ロードマップ Phase 1-B（[08](08-roadmap.md)）で作った Tauri 版ハブ `hub/apps/hub-tauri` のビルド方法と、配布に向けた署名・公証の手順をまとめる。Windows の署名付きビルドは `hub/build_windows_release.ps1`（§4）。macOS はまだ。
 
 ## 1. 構成
 
@@ -39,7 +39,9 @@ cargo build -p jmremote-hub-tauri
 | 管理ウィンドウ | 880×680 の 2 カラム。左にペアリング（QR と説明・待ち受け先・ネットワーク選択を横並び）、デバイス一覧、接続の注意書き。右にプラグイン一覧（トラック色・プラグイン名・トラック名・フォーマット・短縮 ID）。並び順はスマホでドラッグした順（ハブが `instance-order.json` に保存。最初は接続した順）。承認依頼が来ると QR の枠を承認カードに差し替える（QR はその時点で使用済み）。左右は等分。デバイス一覧は左カラムの空きを埋め、多いときは一覧の中だけがスクロールする。終了ボタンはどのスクロール領域にも入らないフッターの右端。幅 720px 未満では 1 列に積み、フッターの上だけがスクロールする。表記は「Device」（スマホに限らずタブレットも使うため） |
 | ウィンドウを閉じる | 非表示にするだけ（トレイに常駐し、ハブは動き続ける） |
 | トレイ | 左クリックでウィンドウ表示。メニュー：Show Window / Renew QR Code / Quit JmRemote Hub |
-| 言語・見た目 | 英語のみ。Zero シリーズのデザインシステム（`web/src/design/`、ADR-11） |
+| 言語・見た目 | 英語のみ。Zero シリーズのデザインシステム（`web/src/design/`、ADR-11）。OS の設定にかかわらず常にダーク（ウィンドウ枠は `tauri.conf.json` の `theme: "Dark"`、ページは `color-scheme: dark`。明るいタイトルバーの下だと灰色の地とクレジットが暗く沈んで見えるため） |
+| クレジットとライセンス | 右上の「by Jun Murakami」で About／ライセンスダイアログを開く（プラグインと同じ）。ハブ自身（v、開発者、Made with Tauri、AGPLv3、ソースへのリンク、無保証の文言）、Backend Dependencies（アプリにリンクされる Rust クレート。入っている OS 付き）、Frontend Dependencies（2 つの web バンドルの npm パッケージ）。ライセンス名を押すと本文が開く（一度に 1 つ）。一覧はダイアログを初めて開いたときに読み込む（別チャンク）。リンクは `open_external` コマンドで OS のブラウザに開く（https のみ。ウィンドウ自身には opener の権限を与えていない） |
+| ライセンス一覧の生成 | `web/scripts/generate-licenses.ts`（`bun run licenses`。`bun run build:admin` が先に実行する）。npm は `package.json` の `dependencies` から `node_modules` を Node と同じ規則でたどり、Rust は `cargo metadata` で `jmremote-hub-tauri` から通常の依存だけをたどる（ビルドスクリプト・dev 依存・proc macro はバイナリに入らないので除く。Windows / macOS / Linux それぞれのターゲットで）。各パッケージの LICENSE 系ファイル（`A AND B` なら全部）と NOTICE を本文として入れ、同じ本文は 1 回だけ保存する。crates.io の公開物にライセンスファイルがないクレート（objc2 系、webview2-com など）は、宣言されたライセンスの標準の本文（`web/scripts/license-texts/`、選べるなら MIT）に作者名の著作権行を付けて入れ、ダイアログでもその旨を出す。それ以外で本文が見つからなければ失敗する。出力 `web/src/admin/third-party-licenses.json` はコミットし、依存が変わったときだけ差分が出る（`--check` で古いかどうかを確かめられる） |
 | ペアリングコード | QR の横に「Or enter this code on the device」と 8 文字のコード（`4F7K-9QX2`）を出す。ホーム画面に追加した JmRemote のページなど、QR を読めない端末用。QR と同じく 1 回限りで、使用済みになると打ち消し線で薄く表示し、QR の更新で新しくなる。開発用 CLI は QR の URL の下に出す |
 | 承認依頼 | 新しい依頼が来ると、非表示でもウィンドウを前面に出し、タスクバーで注意を引く。承認カードの「Remember this device」（既定でオン）を付けて承認すると、その端末は次から QR も承認もなしでつながる（ADR-13）。同じ端末の古い記録（同じ名前・同じ IP で、今はつながっていない覚えた端末）があると、その下に「Replace its older entry (seen 3 days ago)」（既定でオン、Remember がオフなら無効）を出し、承認で古い記録を消す。CLI は `y` で置き換えも行う。古いページから来た依頼（公開鍵なし）では出さない |
 | 覚えた端末 | Devices 一覧の先頭に「Remembered」の印付きで出す（つながっていれば IP、なければ「Seen 3 days ago」）。Forget で忘れさせる（つながっていれば切れ、次は QR が必要）。保存先はハブ ID の隣の `devices.json`（公開鍵・名前・日時だけ。秘密の値はない）。開発用 CLI では承認時に `y`（覚える）/ `o`（今回だけ）、`f <番号>` で忘れさせる |
@@ -48,34 +50,28 @@ cargo build -p jmremote-hub-tauri
 | 終了 | 全接続を閉じてリスナーを止める → `hub.json` を削除 → ロックを解放 → 終了（3 秒の猶予つき。実測は 1 ミリ秒未満） |
 | 外部通信 | なし。自動アップデータは入れていない（ADR-04） |
 
-## 4. 配布用ビルド（未実施・手順）
+## 4. 配布用ビルド
 
-Tauri の配布物（インストーラ・`.app`・`.dmg` など）は Tauri CLI で作る。CLI はまだ依存に入れていない。
+Tauri の配布物は Tauri CLI（`cargo install tauri-cli --version "^2"`）で作る。アイコンは `hub/apps/hub-tauri/icons/`（仮のデザイン。正式なアイコンができたら `tauri icon` で一式を作り直す）。
+
+### Windows（`hub/build_windows_release.ps1`）
+
+Dialog シリーズの `build_windows_release.ps1` を元にした。署名の仕組み（Azure Key Vault の共通の証明書、署名対象の許可リスト、ビルド時だけの設定の重ね方、ログの絞り込み）は同じで、自動アップデータ関連（updater の鍵、`latest.json`、デプロイ）は持たない（ハブはインターネットに出ない。ADR-04）。
 
 ```powershell
-cd hub/apps/hub-tauri
-bunx @tauri-apps/cli@2 build    # web の 2 つのビルドを済ませてから
+cd hub
+.\build_windows_release.ps1                 # 署名付き
+.\build_windows_release.ps1 -SkipCodeSign   # 署名なし（テスト用）
 ```
 
-- アイコンは `hub/apps/hub-tauri/icons/`（仮のデザイン。正式なアイコンができたら `tauri icon` で一式を作り直す）。
-- `tauri.conf.json` の `bundle.targets` は `"all"`。Windows は NSIS / MSI、macOS は `.app` / `.dmg`、Linux は `.deb` / AppImage など。
+1. ツールの確認（bun / cargo / Tauri CLI、署名するなら `azuresigntool` と Azure の認証情報）。
+2. web のビルド：`bun install --frozen-lockfile` → `bun run build`（スマホ UI）→ `bun run build:admin`（ライセンス一覧の生成と管理画面）。一覧が変わったらコミットを促す。
+3. `cargo tauri build --bundles msi`。署名は `tauri.conf.json` の `bundle.windows.signCommand` が `apps/hub-tauri/sign-azure.ps1` を 1 ファイルずつ呼び、アプリの exe（`release\jmremote-hub.exe`）と MSI だけを署名する（WiX の DLL などは素通り）。`-SkipCodeSign` のときは一時 JSON で `signCommand` を外す（`tauri.conf.json` は書き換えない）。全ログは `hub/tauri-build.log`。
+4. 成果物を探し、署名するビルドでは exe と MSI の Authenticode を検証する。
+5. `hub/releases/<version>/` に `JmRemoteHub_<version>_Windows_x64.msi` とアプリの exe をコピーする（署名なしは `_unsigned` 付き）。
 
-### Windows（Authenticode）
-
-既存プラグインの `build_windows.ps1` と同じ Azure Key Vault の証明書を、同じ `azuresigntool` で使う。Tauri は `bundle.windows.signCommand` に書いたコマンドを、署名する各ファイル（`%1`）に対して実行する。
-
-```json
-{
-  "bundle": {
-    "windows": {
-      "signCommand": "azuresigntool sign -kvu %AZURE_KEYVAULT_URL% -kvc %AZURE_CERT_NAME% -kvm -tr http://timestamp.digicert.com -td sha256 -fd sha256 %1"
-    }
-  }
-}
-```
-
-- 認証は既存スクリプトと同じく `-kvm`（`AZURE_CLIENT_ID` / `AZURE_TENANT_ID` / `AZURE_CLIENT_SECRET`、または `az login`）。秘密情報は設定ファイルに書かない。
-- 環境変数の展開がこの書き方で効くかは、配布パイプラインを作るときに確認する（効かなければ `signCommand` から小さな PowerShell スクリプトを呼ぶ）。
+- 認証は `-kvm`（`AZURE_CLIENT_ID` / `AZURE_TENANT_ID` / `AZURE_CLIENT_SECRET`、または `az login`）。秘密情報は設定ファイルに書かない。
+- `cargo tauri build` を直接実行すると、`tauri.conf.json` の `signCommand` で署名しようとする（認証情報がなければ失敗する）。普段の開発は §2 の `cargo build` で、バンドルも署名もしない。
 
 ### macOS（署名・公証）
 
@@ -86,6 +82,7 @@ bunx @tauri-apps/cli@2 build    # web の 2 つのビルドを済ませてから
 ## 5. 未確認・未実装
 
 - macOS / Linux でのビルドと動作（Windows 11 でのみ確認）。
-- 配布用バンドルの作成と署名・公証（本書 §4 の手順は未実行）。
+- macOS の配布用ビルド・署名・公証（Dialog シリーズの `build_macos.zsh` を元に作る予定。Windows で確認できないため未着手）。
+- `Source on GitHub` のリンク先（`https://github.com/Jun-Murakami/JmRemote`）はまだ公開されていない。
 - OS ログイン時の自動起動（設計上は任意。未実装）。
 - 正式なアプリアイコン。
