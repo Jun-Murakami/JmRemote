@@ -1,3 +1,4 @@
+use crate::devices::{self, DeviceStore};
 use crate::order::InstanceOrder;
 use crate::protocol::{
     encode, CommandInvokePayload, CommandResultPayload, ErrorCode, HubParamSetPayload, HubToClient,
@@ -169,6 +170,27 @@ pub struct ConnectedClientSummary {
     pub device_name: String,
     pub peer_ip: String,
     pub connected: bool,
+    /// The remembered device this session belongs to.
+    pub device_id: Option<String>,
+}
+
+/// A remembered device as the hub window lists it.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RememberedDeviceSummary {
+    pub device_id: String,
+    pub name: String,
+    /// Unix seconds.
+    pub last_seen_at: u64,
+    pub connected: bool,
+    pub peer_ip: Option<String>,
+}
+
+/// The PC-side answer to a pairing request.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ApprovalDecision {
+    Reject,
+    Approve { remember: bool },
 }
 
 pub struct ClientSessionRecord {
@@ -180,6 +202,8 @@ pub struct ClientSessionRecord {
     pub last_active: Instant,
     pub active_tx: Option<mpsc::Sender<OutboundMsg>>,
     pub subscribed_instances: HashSet<String>,
+    /// Set when the session came from (or created) a remembered device.
+    pub device_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -189,6 +213,8 @@ pub struct PendingApprovalSummary {
     pub approval_code: String,
     pub device_name: String,
     pub peer_ip: String,
+    /// The phone sent a key, so it can be remembered.
+    pub can_remember: bool,
 }
 
 pub struct PendingApproval {
@@ -197,7 +223,8 @@ pub struct PendingApproval {
     pub device_name: String,
     pub peer_ip: IpAddr,
     pub created_at: Instant,
-    pub decision_tx: oneshot::Sender<bool>,
+    pub device_public_key: Option<String>,
+    pub decision_tx: oneshot::Sender<ApprovalDecision>,
 }
 
 #[derive(Debug, Clone)]
@@ -241,6 +268,12 @@ pub struct HubInner {
     pub instance_order_path: Option<PathBuf>,
     /// Bumped on every order change, so an older save never overwrites a newer one.
     pub instance_order_version: u64,
+    /// Devices the user chose to remember (public keys only).
+    pub devices: DeviceStore,
+    /// Where they are saved; `None` keeps them in memory only (tests).
+    pub device_store_path: Option<PathBuf>,
+    /// Bumped on every change to `devices` (saves, hub window refresh).
+    pub devices_version: u64,
     pub short_id_to_instance: HashMap<u32, String>,
 
     pub pair_token: PairTokenState,
@@ -261,11 +294,22 @@ pub struct HubInner {
     pub ip_failures: HashMap<IpAddr, IpFailureState>,
 }
 
+/// Files the hub keeps between runs; `None` keeps the data in memory for this run (tests).
+#[derive(Debug, Clone, Default)]
+pub struct HubStorage {
+    /// The plugin list order ([`InstanceOrder`]).
+    pub instance_order: Option<PathBuf>,
+    /// The remembered devices ([`DeviceStore`]).
+    pub devices: Option<PathBuf>,
+}
+
 #[derive(Clone)]
 pub struct HubState {
     pub inner: Arc<RwLock<HubInner>>,
     /// Version of the order last written to disk (saves run on a blocking thread).
     order_saved_version: Arc<std::sync::Mutex<u64>>,
+    /// Version of the devices last written to disk.
+    devices_saved_version: Arc<std::sync::Mutex<u64>>,
     /// Becomes `true` when the hub shuts down; every connection handler watches it.
     shutdown: Arc<watch::Sender<bool>>,
 }
@@ -278,12 +322,20 @@ impl HubState {
         auto_approve_for_tests: bool,
         hub_id: Option<String>,
         timings: HubTimings,
-        instance_order_path: Option<PathBuf>,
+        storage: HubStorage,
     ) -> Self {
+        let HubStorage {
+            instance_order: instance_order_path,
+            devices: device_store_path,
+        } = storage;
         let hub_id = hub_id.unwrap_or_else(|| Uuid::new_v4().to_string());
         let instance_order = instance_order_path
             .as_deref()
             .map(InstanceOrder::load)
+            .unwrap_or_default();
+        let devices = device_store_path
+            .as_deref()
+            .map(DeviceStore::load)
             .unwrap_or_default();
         let local_secret = generate_token_256();
         let pair_token = PairTokenState {
@@ -305,6 +357,9 @@ impl HubState {
                 instance_order,
                 instance_order_path,
                 instance_order_version: 0,
+                devices,
+                device_store_path,
+                devices_version: 0,
                 short_id_to_instance: HashMap::new(),
                 pair_token,
                 pending_approvals: HashMap::new(),
@@ -318,6 +373,7 @@ impl HubState {
             })),
             shutdown: Arc::new(watch::channel(false).0),
             order_saved_version: Arc::new(std::sync::Mutex::new(0)),
+            devices_saved_version: Arc::new(std::sync::Mutex::new(0)),
         }
     }
 
@@ -381,18 +437,107 @@ impl HubState {
                 approval_code: p.approval_code.clone(),
                 device_name: p.device_name.clone(),
                 peer_ip: p.peer_ip.to_string(),
+                can_remember: p.device_public_key.is_some(),
             })
             .collect()
     }
 
+    /// Approves (remembering the device when it sent a key) or rejects a pairing request.
     pub async fn decide_approval(&self, request_id: &str, approved: bool) -> bool {
+        let decision = if approved {
+            ApprovalDecision::Approve { remember: true }
+        } else {
+            ApprovalDecision::Reject
+        };
+        self.decide_pairing(request_id, decision).await
+    }
+
+    pub async fn decide_pairing(&self, request_id: &str, decision: ApprovalDecision) -> bool {
         let mut g = self.inner.write().await;
         if let Some(pending) = g.pending_approvals.remove(request_id) {
-            let _ = pending.decision_tx.send(approved);
+            let _ = pending.decision_tx.send(decision);
             true
         } else {
             false
         }
+    }
+
+    /// Remembered devices, most recently seen first.
+    pub async fn list_remembered_devices(&self) -> Vec<RememberedDeviceSummary> {
+        let g = self.inner.read().await;
+        let mut list: Vec<RememberedDeviceSummary> = g
+            .devices
+            .devices()
+            .iter()
+            .map(|d| {
+                let live = g.sessions.values().find(|s| {
+                    s.device_id.as_deref() == Some(d.device_id.as_str()) && s.active_tx.is_some()
+                });
+                RememberedDeviceSummary {
+                    device_id: d.device_id.clone(),
+                    name: d.name.clone(),
+                    last_seen_at: d.last_seen_at,
+                    connected: live.is_some(),
+                    peer_ip: live.map(|s| s.peer_ip.to_string()),
+                }
+            })
+            .collect();
+        list.sort_by(|a, b| b.last_seen_at.cmp(&a.last_seen_at));
+        list
+    }
+
+    /// Forgets a remembered device: it can no longer reconnect, and its sessions end now.
+    pub async fn forget_device(&self, device_id: &str) -> bool {
+        let session_ids: Vec<String> = {
+            let mut g = self.inner.write().await;
+            if !g.devices.forget(device_id) {
+                return false;
+            }
+            g.devices_version += 1;
+            g.sessions
+                .values()
+                .filter(|s| s.device_id.as_deref() == Some(device_id))
+                .map(|s| s.client_id.clone())
+                .collect()
+        };
+        // AUTH_INVALID: its credential no longer works (the phone drops its key and asks for
+        // the QR code), unlike a plain disconnect (AUTH_REJECTED).
+        for id in session_ids {
+            self.end_session(
+                &id,
+                ErrorCode::AuthInvalid,
+                "This device was forgotten on the PC",
+            )
+            .await;
+        }
+        self.persist_devices().await;
+        true
+    }
+
+    /// Writes the remembered devices to disk (when a path is set) on a blocking thread; an older
+    /// snapshot never overwrites a newer one.
+    async fn persist_devices(&self) {
+        let save = {
+            let g = self.inner.read().await;
+            g.device_store_path
+                .clone()
+                .map(|path| (path, g.devices.clone(), g.devices_version))
+        };
+        let Some((path, store, version)) = save else {
+            return;
+        };
+        let saved = self.devices_saved_version.clone();
+        let _ = tokio::task::spawn_blocking(move || {
+            let mut last = saved.lock().unwrap_or_else(|e| e.into_inner());
+            if version <= *last {
+                return;
+            }
+            match store.save(&path) {
+                Ok(()) => *last = version,
+                Err(e) => tracing::warn!("could not save remembered devices: {e}"),
+            }
+        })
+        .await;
     }
 
     pub async fn list_connected_clients(&self) -> Vec<ConnectedClientSummary> {
@@ -404,11 +549,23 @@ impl HubState {
                 device_name: s.device_name.clone(),
                 peer_ip: s.peer_ip.to_string(),
                 connected: s.active_tx.is_some(),
+                device_id: s.device_id.clone(),
             })
             .collect()
     }
 
     pub async fn revoke_client(&self, client_id: &str) -> bool {
+        self.end_session(
+            client_id,
+            ErrorCode::AuthRejected,
+            "Disconnected from the PC",
+        )
+        .await
+    }
+
+    /// Ends a session: tells a connected phone why (`code`), closes its connection, and releases
+    /// its gestures and meter subscriptions.
+    async fn end_session(&self, client_id: &str, code: ErrorCode, message: &str) -> bool {
         let (removed, plugin_ends, meter_stops) = {
             let mut g = self.inner.write().await;
             let Some(rec) = g.sessions.remove(client_id) else {
@@ -417,10 +574,7 @@ impl HubState {
             // Tell the phone why (the web app returns to the pairing screen on AUTH_REJECTED),
             // then close its connection right away instead of at its next message.
             if let Some(tx) = rec.active_tx {
-                let notice = encode(
-                    &HubToClient::error(ErrorCode::AuthRejected, "Disconnected from the PC"),
-                    None,
-                );
+                let notice = encode(&HubToClient::error(code, message), None);
                 let _ = tx.try_send(OutboundMsg::Text(notice));
                 let _ = tx.try_send(OutboundMsg::Close("revoked".into()));
             }
@@ -719,12 +873,16 @@ impl HubState {
     }
 
     /// Starts pairing with pairToken; marks token consumed immediately to prevent MFA fatigue.
+    /// With `device_public_key`, the approval code is derived from it and `hub_nonce` (whose
+    /// commitment the phone already holds), and the device can be remembered.
     pub async fn start_pairing(
         &self,
         pair_token: &str,
         raw_device_name: &str,
         peer_ip: IpAddr,
-    ) -> Result<(String, String, oneshot::Receiver<bool>), ErrorCode> {
+        device_public_key: Option<&str>,
+        hub_nonce: &[u8; 32],
+    ) -> Result<(String, String, oneshot::Receiver<ApprovalDecision>), ErrorCode> {
         let mut g = self.inner.write().await;
         if g.pair_token.consumed
             || Instant::now().duration_since(g.pair_token.created_at) > g.timings.pair_token_ttl
@@ -737,11 +895,15 @@ impl HubState {
 
         let device_name = sanitize_device_name(raw_device_name);
         let request_id = Uuid::new_v4().to_string();
-        let approval_code = generate_approval_code();
+        let key_bytes = device_public_key.and_then(devices::decode_hex_exact::<32>);
+        let approval_code = match &key_bytes {
+            Some(key) => devices::pairing_code(hub_nonce, key),
+            None => generate_approval_code(),
+        };
         let (tx, rx) = oneshot::channel();
 
         if g.auto_approve_for_tests {
-            let _ = tx.send(true);
+            let _ = tx.send(ApprovalDecision::Approve { remember: true });
         } else {
             g.pending_approvals.insert(
                 request_id.clone(),
@@ -751,6 +913,7 @@ impl HubState {
                     device_name,
                     peer_ip,
                     created_at: Instant::now(),
+                    device_public_key: key_bytes.map(hex::encode),
                     decision_tx: tx,
                 },
             );
@@ -758,31 +921,128 @@ impl HubState {
         Ok((request_id, approval_code, rx))
     }
 
+    /// Creates the session of an approved phone. With `remember_key` (its public key), the device
+    /// is remembered and its id returned.
     pub async fn finalize_pairing(
         &self,
         raw_device_name: &str,
         peer_ip: IpAddr,
         tx: mpsc::Sender<OutboundMsg>,
-    ) -> (String, String, String) {
-        let mut g = self.inner.write().await;
-        let client_id = format!("client-{}", &Uuid::new_v4().to_string()[..8]);
-        let session_token = generate_token_256();
-        let hub_id = g.hub_id.clone();
-        let now = Instant::now();
-        g.sessions.insert(
-            client_id.clone(),
-            ClientSessionRecord {
-                client_id: client_id.clone(),
-                session_token: session_token.clone(),
-                device_name: sanitize_device_name(raw_device_name),
-                peer_ip,
-                created_at: now,
-                last_active: now,
-                active_tx: Some(tx),
-                subscribed_instances: HashSet::new(),
-            },
-        );
-        (client_id, session_token, hub_id)
+        remember_key: Option<&str>,
+    ) -> (String, String, String, Option<String>) {
+        let device_name = sanitize_device_name(raw_device_name);
+        let (client_id, session_token, hub_id, device_id) = {
+            let mut g = self.inner.write().await;
+            let device_id = remember_key.map(|key| {
+                let id = g.devices.remember(&device_name, key, devices::now_unix());
+                g.devices_version += 1;
+                id
+            });
+            let client_id = format!("client-{}", &Uuid::new_v4().to_string()[..8]);
+            let session_token = generate_token_256();
+            let hub_id = g.hub_id.clone();
+            let now = Instant::now();
+            g.sessions.insert(
+                client_id.clone(),
+                ClientSessionRecord {
+                    client_id: client_id.clone(),
+                    session_token: session_token.clone(),
+                    device_name: device_name.clone(),
+                    peer_ip,
+                    created_at: now,
+                    last_active: now,
+                    active_tx: Some(tx),
+                    subscribed_instances: HashSet::new(),
+                    device_id: device_id.clone(),
+                },
+            );
+            (client_id, session_token, hub_id, device_id)
+        };
+        if device_id.is_some() {
+            self.persist_devices().await;
+        }
+        (client_id, session_token, hub_id, device_id)
+    }
+
+    /// A remembered device reconnecting: checks its signature over this connection's challenge
+    /// and opens a new session (ending any older session of the same device, e.g. a reloaded
+    /// page whose old socket has not timed out yet).
+    pub async fn authenticate_device(
+        &self,
+        device_id: &str,
+        signature: &[u8; 64],
+        challenge: &[u8; 32],
+        peer_ip: IpAddr,
+        tx: mpsc::Sender<OutboundMsg>,
+    ) -> Result<(String, String, String, String), ErrorCode> {
+        let old_sessions: Vec<String> = {
+            let mut g = self.inner.write().await;
+            if g.devices.expire(devices::now_unix()) {
+                g.devices_version += 1;
+            }
+            let Some(device) = g.devices.get(device_id) else {
+                return Err(ErrorCode::AuthInvalid);
+            };
+            let Some(public_key) = device.public_key_bytes() else {
+                return Err(ErrorCode::AuthInvalid);
+            };
+            if !devices::verify_device_signature(
+                &public_key,
+                &g.hub_id,
+                device_id,
+                challenge,
+                signature,
+            ) {
+                return Err(ErrorCode::AuthInvalid);
+            }
+            g.sessions
+                .values()
+                .filter(|s| s.device_id.as_deref() == Some(device_id))
+                .map(|s| s.client_id.clone())
+                .collect()
+        };
+        for id in old_sessions {
+            self.end_session(
+                &id,
+                ErrorCode::SessionConflict,
+                "This device connected again; this connection was closed",
+            )
+            .await;
+        }
+        let out = {
+            let mut g = self.inner.write().await;
+            // Forgotten while the old sessions were being closed.
+            let Some(device) = g.devices.get(device_id).cloned() else {
+                return Err(ErrorCode::AuthInvalid);
+            };
+            g.devices.touch(device_id, devices::now_unix());
+            g.devices_version += 1;
+            let client_id = format!("client-{}", &Uuid::new_v4().to_string()[..8]);
+            let session_token = generate_token_256();
+            let now = Instant::now();
+            g.sessions.insert(
+                client_id.clone(),
+                ClientSessionRecord {
+                    client_id: client_id.clone(),
+                    session_token: session_token.clone(),
+                    device_name: device.name.clone(),
+                    peer_ip,
+                    created_at: now,
+                    last_active: now,
+                    active_tx: Some(tx),
+                    subscribed_instances: HashSet::new(),
+                    device_id: Some(device_id.to_string()),
+                },
+            );
+            (
+                client_id,
+                session_token,
+                g.hub_id.clone(),
+                device_id.to_string(),
+            )
+        };
+        self.persist_devices().await;
+        Ok(out)
     }
 
     pub async fn on_client_disconnected(&self, client_id: &str) {
@@ -936,8 +1196,13 @@ impl HubState {
                 .collect();
             for k in expired_approvals {
                 if let Some(p) = g.pending_approvals.remove(&k) {
-                    let _ = p.decision_tx.send(false);
+                    let _ = p.decision_tx.send(ApprovalDecision::Reject);
                 }
+            }
+
+            // Forget devices unseen for 30 days (saved on the next change).
+            if g.devices.expire(devices::now_unix()) {
+                g.devices_version += 1;
             }
 
             // Forget commands the plugin never answered

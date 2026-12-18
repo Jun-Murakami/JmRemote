@@ -1,4 +1,5 @@
 pub mod admin;
+pub mod devices;
 pub mod order;
 pub mod protocol;
 pub mod security;
@@ -34,6 +35,9 @@ pub struct HubConfig {
     /// Where the plugin list order is saved (see [`order::default_instance_order_path`]).
     /// `None` keeps it in memory for this run only (tests).
     pub instance_order_path: Option<std::path::PathBuf>,
+    /// Where remembered devices are saved (see [`devices::default_device_store_path`]).
+    /// `None` remembers them for this run only (tests).
+    pub device_store_path: Option<std::path::PathBuf>,
 }
 
 impl Default for HubConfig {
@@ -47,6 +51,7 @@ impl Default for HubConfig {
             hub_id: None,
             timings: HubTimings::default(),
             instance_order_path: None,
+            device_store_path: None,
         }
     }
 }
@@ -141,7 +146,10 @@ pub async fn start_hub(cfg: HubConfig) -> std::io::Result<HubHandle> {
         cfg.auto_approve_for_tests,
         cfg.hub_id,
         cfg.timings,
-        cfg.instance_order_path,
+        state::HubStorage {
+            instance_order: cfg.instance_order_path,
+            devices: cfg.device_store_path,
+        },
     );
 
     let qr_url = state.current_qr_url().await;
@@ -222,6 +230,7 @@ mod tests {
             hub_id: None,
             timings: Default::default(),
             instance_order_path: None,
+            device_store_path: None,
         };
         let hub = start_hub(cfg).await.expect("start hub");
         let local_secret = hub.state.inner.read().await.local_secret.clone();
@@ -286,7 +295,8 @@ mod tests {
         ))
         .await
         .unwrap();
-        // auth.pending -> auth.ok -> instances.list
+        // auth.challenge -> auth.pending -> auth.ok -> instances.list
+        let _ = c1.next().await;
         let _ = c1.next().await;
         let ok1 = c1.next().await.unwrap().unwrap().into_text().unwrap();
         assert!(ok1.contains("auth.ok"));
@@ -315,6 +325,7 @@ mod tests {
         ))
         .await
         .unwrap();
+        let _ = c2.next().await;
         let _ = c2.next().await;
         let _ = c2.next().await;
         let _ = c2.next().await;

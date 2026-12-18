@@ -184,7 +184,22 @@
 ### 4.1 ペアリング QR 形式 & 認証
 - QR URL 形式（将来の証明書フィンガープリント `fp` 追加に耐える KV フラグメント）:
   - `http://<lan_ip>:<lan_port>/#v=1&pair=<256bit_hex>&hub=<hubId>`
-- WebSocket 接続後 5 秒以内に `auth.hello` を送信必須。
+- `/client` に接続すると、ハブが最初に `auth.challenge` を送る。スマホはそれを受け取ってから `auth.hello` を送る（接続から 5 秒以内）。
+- 認証は 3 通り。**秘密の値をネットワークに流すのは「覚えていない端末」の `sessionToken` だけ**（下の 3）。
+
+```json
+// Hub → Client（接続直後。接続ごとに新しい乱数）
+{
+  "v": 1,
+  "type": "auth.challenge",
+  "payload": {
+    "challenge": "<256bit hex：覚えた端末が署名する>",
+    "pairCommitment": "<SHA-256(hubNonce) の hex：ペアリング用のハブの乱数への約束>"
+  }
+}
+```
+
+**1. ペアリング（QR から）**
 
 ```json
 // Client → Hub
@@ -192,19 +207,47 @@
   "v": 1,
   "type": "auth.hello",
   "payload": {
-    "minV": 1,
-    "maxV": 1,
+    "minV": 1, "maxV": 1,
     "pairToken": "<#pair から取得>",
-    "sessionToken": "<再接続時のみ>",
-    "deviceName": "iPhone (Safari)"
+    "deviceName": "iPhone (Safari)",
+    "devicePublicKey": "<スマホの Ed25519 公開鍵（32 バイト）の hex>"
+  }
+}
+
+// Hub → Client（PC 側の承認待ち）。hubNonce を明かす
+{ "v": 1, "type": "auth.pending", "payload": { "approvalCode": "730-471", "hubNonce": "<256bit hex>" } }
+```
+
+- **照合コード** = SHA-256(`"jmremote-pair-v1"` ‖ hubNonce(32) ‖ devicePublicKey(32)) の先頭 4 バイトを big-endian の整数にして 1,000,000 で割った余りを `ddd-ddd` に。
+- スマホは SHA-256(hubNonce) が `pairCommitment` と一致することを確かめ（違えばペアリングをやめる）、**照合コードを自分で計算して表示する**（`approvalCode` は使わない）。ハブは同じ式で計算して PC の承認カードに出す。
+- ハブは公開鍵を受け取る前に hubNonce に約束しているので、途中で公開鍵をすり替えると両方の画面のコードが（確率 1/1,000,000 を除いて）食い違い、利用者が拒否できる。すり替える側は hubNonce を後から選べないので、コードを合わせ込めない。
+- PC で「Remember this device」を付けて承認すると、ハブは公開鍵を覚え、`auth.ok` に `deviceId`（`dev-` + 16 バイトの hex）を付ける。スマホは秘密鍵・`deviceId`・`hubId` を `localStorage` に保存する。付けずに承認したときは `deviceId` がなく、何も保存しない。
+- `devicePublicKey` のないペアリング（古いページ）では、照合コードはハブの乱数で、端末は覚えられない。
+
+**2. 覚えた端末の再接続（QR も PC の承認もなし）**
+
+```json
+// Client → Hub
+{
+  "v": 1,
+  "type": "auth.hello",
+  "payload": {
+    "minV": 1, "maxV": 1, "deviceName": "iPhone (Safari)",
+    "deviceId": "dev-0123456789abcdef0123456789abcdef",
+    "deviceSignature": "<Ed25519 署名（64 バイト）の hex>"
   }
 }
 ```
 
-```json
-// Hub → Client（PC側承認待ち）
-{ "v": 1, "type": "auth.pending", "payload": { "approvalCode": "482-915" } }
+- 署名する内容は `"jmremote-auth-v1"` ‖ 0x00 ‖ hubId ‖ 0x00 ‖ deviceId ‖ 0x00 ‖ challenge(32 バイト)。ハブは覚えた公開鍵で厳密に検証する（ed25519-dalek `verify_strict`）。challenge は接続ごとに違うので、盗み見た署名は使い回せない。
+- 失敗（知らない端末・違う鍵・古い challenge の署名）は `AUTH_INVALID`。スマホは保存した鍵を消し、QR を読み直すよう表示する。
+- 同じ端末の古い接続が残っていれば（ページの再読み込みなど）、ハブは古い方を `SESSION_CONFLICT` で閉じてから新しい接続を通す。
+- PC で端末を忘れさせる（Forget）と、つながっていた接続は `AUTH_INVALID` で閉じる。30 日つながなかった端末は自動で忘れる。覚えられるのは 32 台まで（超えたら最後につないだのが一番古いものから忘れる）。
+- 計算の正しさは `protocol/fixtures/crypto/` の固定値で、ハブ（Rust）とスマホ（TypeScript）の両方のテストが確かめる。
 
+**3. 覚えていない端末の短い再接続**：`auth.hello` に `sessionToken` を付ける（従来どおり。メモリだけに持ち、再接続のたびに入れ替える）。覚えた端末は `sessionToken` を使わない。
+
+```json
 // Hub → Client（認証完了・再接続時は毎回新しい sessionToken を発行＝ローテーション）
 {
   "v": 1,
@@ -214,7 +257,8 @@
     "hubVersion": "0.1.0",
     "clientId": "client-123",
     "sessionToken": "<256bit hex・再接続ごとに更新>",
-    "capabilities": ["ws-v1", "binary-meters"]
+    "capabilities": ["ws-v1", "binary-meters"],
+    "deviceId": "<覚えた端末のときだけ>"
   }
 }
 ```

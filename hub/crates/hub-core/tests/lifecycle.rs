@@ -24,6 +24,7 @@ fn test_config(loopback: (u16, u16), lan: (u16, u16), hub_id: Option<String>) ->
         hub_id,
         timings: Default::default(),
         instance_order_path: None,
+        device_store_path: None,
     }
 }
 

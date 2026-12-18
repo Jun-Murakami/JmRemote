@@ -1,12 +1,14 @@
+use crate::devices;
 use crate::protocol::{
-    decode_client_text, decode_plugin_text, encode, parse_bounded_json, AuthOkPayload,
-    AuthPendingPayload, BinaryHeader, ClientToHub, EmptyPayload, ErrorCode, HubToClient,
-    HubToPlugin, Inbound, PluginRegisterAckPayload, PluginToHub, SysErrorPayload,
+    decode_client_text, decode_plugin_text, encode, parse_bounded_json, AuthChallengePayload,
+    AuthOkPayload, AuthPendingPayload, BinaryHeader, ClientToHub, EmptyPayload, ErrorCode,
+    HubToClient, HubToPlugin, Inbound, PluginRegisterAckPayload, PluginToHub, SysErrorPayload,
     MAX_CLIENT_JSON_BYTES, MAX_CLIENT_JSON_DEPTH, MAX_PLUGIN_JSON_BYTES,
 };
 use crate::security::{verify_client_origin, verify_exact_host};
 use crate::state::{
-    build_instances_list_text, HubState, OutboundMsg, UnauthSlot, MAX_CLIENT_QUEUE,
+    build_instances_list_text, ApprovalDecision, HubState, OutboundMsg, UnauthSlot,
+    MAX_CLIENT_QUEUE,
 };
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::extract::{ConnectInfo, State};
@@ -256,6 +258,17 @@ async fn handle_client_socket(
     });
 
     let timings = state.timings().await;
+
+    // First message: the challenge a remembered device signs, and the commitment to the nonce
+    // the pairing code is derived from (revealed in auth.pending, after the phone's key).
+    let challenge = devices::random_32();
+    let hub_nonce = devices::random_32();
+    let opening = HubToClient::AuthChallenge(AuthChallengePayload {
+        challenge: hex::encode(challenge),
+        pair_commitment: hex::encode(devices::pair_commitment(&hub_nonce)),
+    });
+    let _ = out_tx.send(OutboundMsg::Text(encode(&opening, None))).await;
+
     // Must authenticate within the first-message timeout (docs: 5 s)
     let auth_res = tokio::time::timeout(timings.first_message_timeout, ws_rx.next()).await;
     let first_text = match auth_res {
@@ -280,33 +293,58 @@ async fn handle_client_socket(
         }
     };
 
-    let auth_outcome: Result<(String, String, String), ErrorCode> =
-        if let Some(stoken) = hello.session_token.as_deref().filter(|s| !s.is_empty()) {
-            state.authenticate_session(stoken, out_tx.clone()).await
-        } else if let Some(ptoken) = hello.pair_token.as_deref().filter(|s| !s.is_empty()) {
-            match state
-                .start_pairing(ptoken, &hello.device_name, peer_ip)
+    // (client id, session token, hub id, remembered device id)
+    type AuthOutcome = Result<(String, String, String, Option<String>), ErrorCode>;
+    let auth_outcome: AuthOutcome = if let (Some(device_id), Some(signature)) = (
+        hello.device_id.as_deref(),
+        hello.device_signature.as_deref(),
+    ) {
+        // Shapes were checked by decode_client_text.
+        match devices::decode_hex_exact::<64>(signature) {
+            Some(sig) => state
+                .authenticate_device(device_id, &sig, &challenge, peer_ip, out_tx.clone())
                 .await
-            {
-                Ok((_req_id, approval_code, decision_rx)) => {
-                    let pending = HubToClient::AuthPending(AuthPendingPayload { approval_code });
-                    let _ = out_tx.send(OutboundMsg::Text(encode(&pending, None))).await;
-                    match tokio::time::timeout(timings.approval_timeout, decision_rx).await {
-                        Ok(Ok(true)) => Ok(state
-                            .finalize_pairing(&hello.device_name, peer_ip, out_tx.clone())
-                            .await),
-                        _ => Err(ErrorCode::AuthRejected),
-                    }
+                .map(|(c, t, h, d)| (c, t, h, Some(d))),
+            None => Err(ErrorCode::AuthInvalid),
+        }
+    } else if let Some(stoken) = hello.session_token.as_deref().filter(|s| !s.is_empty()) {
+        state
+            .authenticate_session(stoken, out_tx.clone())
+            .await
+            .map(|(c, t, h)| (c, t, h, None))
+    } else if let Some(ptoken) = hello.pair_token.as_deref().filter(|s| !s.is_empty()) {
+        let device_key = hello.device_public_key.as_deref();
+        match state
+            .start_pairing(ptoken, &hello.device_name, peer_ip, device_key, &hub_nonce)
+            .await
+        {
+            Ok((_req_id, approval_code, decision_rx)) => {
+                let pending = HubToClient::AuthPending(AuthPendingPayload {
+                    approval_code,
+                    hub_nonce: device_key.map(|_| hex::encode(hub_nonce)),
+                });
+                let _ = out_tx.send(OutboundMsg::Text(encode(&pending, None))).await;
+                match tokio::time::timeout(timings.approval_timeout, decision_rx).await {
+                    Ok(Ok(ApprovalDecision::Approve { remember })) => Ok(state
+                        .finalize_pairing(
+                            &hello.device_name,
+                            peer_ip,
+                            out_tx.clone(),
+                            device_key.filter(|_| remember),
+                        )
+                        .await),
+                    _ => Err(ErrorCode::AuthRejected),
                 }
-                Err(code) => Err(code),
             }
-        } else {
-            Err(ErrorCode::AuthRequired)
-        };
+            Err(code) => Err(code),
+        }
+    } else {
+        Err(ErrorCode::AuthRequired)
+    };
 
     slot.release().await;
 
-    let (client_id, session_token, hub_id) = match auth_outcome {
+    let (client_id, session_token, hub_id, device_id) = match auth_outcome {
         Ok(ok) => ok,
         Err(code) => {
             if code == ErrorCode::AuthInvalid {
@@ -327,6 +365,7 @@ async fn handle_client_socket(
         client_id: client_id.clone(),
         session_token,
         capabilities: vec!["ws-v1".into(), "binary-meters".into()],
+        device_id,
     });
     let _ = out_tx.send(OutboundMsg::Text(encode(&ok_msg, None))).await;
 

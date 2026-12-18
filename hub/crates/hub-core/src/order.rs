@@ -8,7 +8,6 @@
 use crate::protocol::{PublicInstanceInfo, MAX_ID_CHARS};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
-use std::io::Write;
 use std::path::{Path, PathBuf};
 
 /// The most ids the saved order keeps (connected or not). Beyond it, the last ids of plugins
@@ -147,8 +146,6 @@ impl InstanceOrder {
 
     /// Saves the order (written to a temporary file, then renamed over the old one).
     pub fn save(&self, path: &Path) -> std::io::Result<()> {
-        let dir = path.parent().unwrap_or_else(|| Path::new("."));
-        crate::security::create_private_dir(dir)?;
         let file = OrderFile {
             instance_order: self
                 .ids
@@ -157,27 +154,7 @@ impl InstanceOrder {
                 .collect(),
         };
         let json = serde_json::to_string_pretty(&file).map_err(std::io::Error::other)?;
-        let tmp = dir.join(format!(
-            "{ORDER_FILE_NAME}.{}.tmp",
-            &crate::security::generate_token_256()[..16]
-        ));
-        {
-            let mut opts = std::fs::OpenOptions::new();
-            opts.write(true).create_new(true);
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::OpenOptionsExt;
-                opts.mode(0o600);
-            }
-            let mut f = opts.open(&tmp)?;
-            f.write_all(json.as_bytes())?;
-            f.sync_all()?;
-        }
-        #[cfg(target_os = "windows")]
-        if path.exists() {
-            let _ = std::fs::remove_file(path);
-        }
-        std::fs::rename(&tmp, path)
+        crate::security::write_private_file_atomic(path, json.as_bytes())
     }
 }
 

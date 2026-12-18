@@ -6,23 +6,29 @@
 //! approved by typing `y`. The hub has no HTTP management interface, so no browser can reach
 //! management functions.
 //!
+//! A connection request is answered with `y` (approve and remember the device, so it reconnects
+//! without the QR code), `o` (approve once) or anything else (reject).
+//!
 //! Commands while running:
 //!   r      renew the QR code (needed again after a phone has paired)
-//!   s      show phones and plugins
+//!   s      show phones, remembered devices and plugins
 //!   d <n>  disconnect phone number n (as listed by `s`)
+//!   f <n>  forget remembered device number n (as listed by `s`)
 //!   q      quit (Ctrl+C works too)
 
 use jmremote_hub_core::admin::{admin_status, qr_terminal};
+use jmremote_hub_core::devices::default_device_store_path;
 use jmremote_hub_core::order::default_instance_order_path;
 use jmremote_hub_core::security::{list_private_lan_interfaces, load_or_create_hub_id};
-use jmremote_hub_core::state::HubState;
+use jmremote_hub_core::state::{ApprovalDecision, HubState};
 use jmremote_hub_core::{start_hub, HubConfig};
 use std::collections::HashSet;
 use std::io::Write;
 use std::time::Duration;
 use tokio::io::{AsyncBufReadExt, BufReader};
 
-const HELP: &str = "Commands: r = renew QR code, s = status, d <n> = disconnect device n, q = quit";
+const HELP: &str =
+    "Commands: r = renew QR code, s = status, d <n> = disconnect device n, f <n> = forget remembered device n, q = quit";
 
 #[tokio::main]
 async fn main() {
@@ -58,6 +64,7 @@ async fn main() {
         lan_interface: ifaces.into_iter().next(),
         hub_id,
         instance_order_path: Some(default_instance_order_path()),
+        device_store_path: Some(default_device_store_path()),
         ..HubConfig::default()
     })
     .await
@@ -144,7 +151,11 @@ async fn run_console(state: &HubState) {
                         asking = Some(p.request_id.clone());
                         println!("\n*** Connection request from {} ({})", p.device_name, p.peer_ip);
                         println!("    Code shown on the device: {}", p.approval_code);
-                        print!("    Approve only if the codes match. Approve? [y/N] ");
+                        if p.can_remember {
+                            print!("    Approve only if the codes match. Approve and remember (y), approve once (o), reject (N)? ");
+                        } else {
+                            print!("    Approve only if the codes match. Approve? [y/N] ");
+                        }
                         let _ = std::io::stdout().flush();
                     }
                 }
@@ -160,8 +171,13 @@ async fn run_console(state: &HubState) {
                 };
                 let text = text.trim();
                 if let Some(request_id) = asking.take() {
-                    let approve = matches!(text, "y" | "Y" | "yes" | "Yes");
-                    if state.decide_approval(&request_id, approve).await {
+                    let decision = match text {
+                        "y" | "Y" | "yes" | "Yes" => ApprovalDecision::Approve { remember: true },
+                        "o" | "O" | "once" => ApprovalDecision::Approve { remember: false },
+                        _ => ApprovalDecision::Reject,
+                    };
+                    let approve = decision != ApprovalDecision::Reject;
+                    if state.decide_pairing(&request_id, decision).await {
                         println!("{}", if approve { "Approved." } else { "Rejected." });
                         if approve {
                             println!("Type r to renew the QR code before pairing another device.");
@@ -178,6 +194,7 @@ async fn run_console(state: &HubState) {
                     ["r"] => print_qr(&state.rotate_pair_token().await),
                     ["s"] => print_status(state).await,
                     ["d", n] => disconnect(state, n).await,
+                    ["f", n] => forget(state, n).await,
                     _ => println!("{HELP}"),
                 }
                 prompt();
@@ -207,6 +224,25 @@ async fn print_status(state: &HubState) {
         for (i, c) in status.connected_clients.iter().enumerate() {
             let online = if c.connected { "online" } else { "offline" };
             println!("  {}. {} ({}) {online}", i + 1, c.device_name, c.peer_ip);
+        }
+    }
+    if status.remembered_devices.is_empty() {
+        println!("Remembered devices: none");
+    } else {
+        println!("Remembered devices (reconnect without the QR code):");
+        let now = jmremote_hub_core::devices::now_unix();
+        for (i, d) in status.remembered_devices.iter().enumerate() {
+            let seen = if d.connected {
+                "online".to_string()
+            } else {
+                let days = now.saturating_sub(d.last_seen_at) / 86_400;
+                match days {
+                    0 => "seen today".to_string(),
+                    1 => "seen 1 day ago".to_string(),
+                    n => format!("seen {n} days ago"),
+                }
+            };
+            println!("  {}. {} {seen}", i + 1, d.name);
         }
     }
     if status.instances.is_empty() {
@@ -246,5 +282,20 @@ async fn disconnect(state: &HubState, n: &str) {
             println!("Disconnected {}.", c.device_name)
         }
         _ => println!("No device number {n}; type s to list them."),
+    }
+}
+
+async fn forget(state: &HubState, n: &str) {
+    let status = admin_status(state).await;
+    let target = n
+        .parse::<usize>()
+        .ok()
+        .and_then(|n| n.checked_sub(1))
+        .and_then(|i| status.remembered_devices.get(i));
+    match target {
+        Some(d) if state.forget_device(&d.device_id).await => {
+            println!("Forgot {}. It needs the QR code to connect again.", d.name)
+        }
+        _ => println!("No remembered device number {n}; type s to list them."),
     }
 }

@@ -1,0 +1,8 @@
+{
+  "v": 1,
+  "type": "auth.pending",
+  "payload": {
+    "approvalCode": "730-471",
+    "hubNonce": "3c1f0e5d7a9b2c4d6e8f0a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f"
+  }
+}

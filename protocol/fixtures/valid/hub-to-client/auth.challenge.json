@@ -1,0 +1,8 @@
+{
+  "v": 1,
+  "type": "auth.challenge",
+  "payload": {
+    "challenge": "a0b1c2d3e4f5061728394a5b6c7d8e9fa0b1c2d3e4f5061728394a5b6c7d8e9f",
+    "pairCommitment": "2be10c17c4235384db7ff59ce563937fe06842b39e856b863c4c64b86cbaec2e"
+  }
+}

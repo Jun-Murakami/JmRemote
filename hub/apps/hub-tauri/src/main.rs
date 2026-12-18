@@ -14,10 +14,12 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use jmremote_hub_core::admin::{admin_status, AdminStatus};
+use jmremote_hub_core::devices::default_device_store_path;
 use jmremote_hub_core::order::default_instance_order_path;
 use jmremote_hub_core::security::{
     list_private_lan_interfaces, load_or_create_hub_id, LanInterface,
 };
+use jmremote_hub_core::state::ApprovalDecision;
 use jmremote_hub_core::state::HubState;
 use jmremote_hub_core::{start_hub, HubConfig, HubHandle};
 use serde::{Deserialize, Serialize};
@@ -92,6 +94,7 @@ impl HubSlot {
             lan_interface,
             hub_id: self.hub_id.clone(),
             instance_order_path: Some(default_instance_order_path()),
+            device_store_path: Some(default_device_store_path()),
             ..HubConfig::default()
         };
         match start_hub(config).await {
@@ -168,22 +171,40 @@ async fn hub_view(app: State<'_, AppState>) -> CmdResult<HubView> {
     })
 }
 
+/// Approves a pairing request. With `remember`, the device reconnects later without the QR
+/// code (it must have sent a key; older phone pages cannot be remembered).
 #[tauri::command]
-async fn approve_device(app: State<'_, AppState>, request_id: String) -> CmdResult {
-    decide(&app, &request_id, true).await
+async fn approve_device(
+    app: State<'_, AppState>,
+    request_id: String,
+    remember: Option<bool>,
+) -> CmdResult {
+    let remember = remember.unwrap_or(true);
+    decide(&app, &request_id, ApprovalDecision::Approve { remember }).await
 }
 
 #[tauri::command]
 async fn reject_device(app: State<'_, AppState>, request_id: String) -> CmdResult {
-    decide(&app, &request_id, false).await
+    decide(&app, &request_id, ApprovalDecision::Reject).await
 }
 
-async fn decide(app: &AppState, request_id: &str, approve: bool) -> CmdResult {
+async fn decide(app: &AppState, request_id: &str, decision: ApprovalDecision) -> CmdResult {
     let hub = app.hub.lock().await.running_state()?;
-    if hub.decide_approval(request_id, approve).await {
+    if hub.decide_pairing(request_id, decision).await {
         Ok(())
     } else {
         Err("This request has expired or was already handled.".into())
+    }
+}
+
+/// Forgets a remembered device: it disconnects and needs the QR code again.
+#[tauri::command]
+async fn forget_device(app: State<'_, AppState>, device_id: String) -> CmdResult {
+    let hub = app.hub.lock().await.running_state()?;
+    if hub.forget_device(&device_id).await {
+        Ok(())
+    } else {
+        Err("This device is already forgotten.".into())
     }
 }
 
@@ -385,10 +406,11 @@ async fn fingerprint(
     instances.sort();
     let mut pending_ids: Vec<&String> = known_requests.iter().collect();
     pending_ids.sort();
-    // The order version: a phone's drag refreshes the Plugins panel at once.
+    // The order version: a phone's drag refreshes the Plugins panel at once; the devices
+    // version: a device remembered, reconnecting or forgotten refreshes the Devices panel.
     format!(
-        "{pending_ids:?}|{clients:?}|{instances:?}|{}|{}|{}",
-        g.pair_token.token, g.pair_token.consumed, g.instance_order_version
+        "{pending_ids:?}|{clients:?}|{instances:?}|{}|{}|{}|{}",
+        g.pair_token.token, g.pair_token.consumed, g.instance_order_version, g.devices_version
     )
 }
 
@@ -410,6 +432,7 @@ fn main() {
             reject_device,
             disconnect_device,
             disconnect_all_devices,
+            forget_device,
             renew_qr,
             select_interface,
             retry_start,

@@ -101,6 +101,7 @@ async fn the_order_survives_a_restart() {
         hub_id: None,
         timings: timings(),
         instance_order_path: Some(path.clone()),
+        device_store_path: None,
     };
 
     let hub = start_with(config()).await;

@@ -1,0 +1,11 @@
+{
+  "v": 1,
+  "type": "auth.hello",
+  "payload": {
+    "minV": 1,
+    "maxV": 1,
+    "deviceName": "iPhone (Safari)",
+    "deviceId": "dev-0123456789abcdef0123456789abcdef",
+    "deviceSignature": "d77af62d78148470c8beb8986387935e12c8c8bbad72f19eaf47784966089f5a79ee93a8102cedf3f841b5db6d6ad25e5c834554f3a655f543f13bc784e8ca"
+  }
+}

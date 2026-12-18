@@ -416,6 +416,7 @@ async fn connect_client(lan_port: u16) -> Ws {
 async fn pair_client(c: &Checker, hub: &jmremote_hub_core::HubHandle) -> (Ws, String) {
     let token = hub.state.inner.read().await.pair_token.token.clone();
     let mut ws = connect_client(hub.lan_port).await;
+    c.client_msg(&mut ws, "auth.challenge").await;
     let mut hello = fixture_json("valid/client-to-hub/auth.hello.pair.json");
     hello["payload"]["pairToken"] = json!(token);
     send(&mut ws, &hello).await;
@@ -445,6 +446,7 @@ async fn running_hub_sends_only_schema_valid_messages() {
         hub_id: None,
         timings: Default::default(),
         instance_order_path: None,
+        device_store_path: None,
     })
     .await
     .expect("start hub");

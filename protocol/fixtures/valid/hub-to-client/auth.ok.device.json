@@ -1,0 +1,16 @@
+{
+  "v": 1,
+  "type": "auth.ok",
+  "ts": 1734480000124,
+  "payload": {
+    "hubId": "4c2a1f0e-9d8c-4b7a-8695-a4b3c2d1e0f9",
+    "hubVersion": "0.1.0",
+    "clientId": "client-1",
+    "sessionToken": "fedcba9876543210fedcba98765432100f1e2d3c4b5a69788796a5b4c3d2e1f0",
+    "capabilities": [
+      "ws-v1",
+      "binary-meters"
+    ],
+    "deviceId": "dev-0123456789abcdef0123456789abcdef"
+  }
+}

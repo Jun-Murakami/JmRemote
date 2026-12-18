@@ -337,7 +337,24 @@ impl ClientToHub {
         match self {
             ClientToHub::AuthHello(p) => {
                 require(p.min_v >= 1 && p.min_v <= p.max_v)?;
-                require(p.device_name.chars().count() <= 64)
+                require(p.device_name.chars().count() <= 64)?;
+                require(
+                    p.device_public_key
+                        .as_deref()
+                        .is_none_or(|k| crate::devices::decode_hex_exact::<32>(k).is_some()),
+                )?;
+                require(
+                    p.device_id
+                        .as_deref()
+                        .is_none_or(crate::devices::valid_device_id),
+                )?;
+                require(
+                    p.device_signature
+                        .as_deref()
+                        .is_none_or(|s| crate::devices::decode_hex_exact::<64>(s).is_some()),
+                )?;
+                // A device id and its signature come together.
+                require(p.device_id.is_some() == p.device_signature.is_some())
             }
             ClientToHub::SysPing(_) => Ok(()),
             ClientToHub::InstanceSubscribe(p) => require(valid_id(&p.instance_id)),
@@ -471,6 +488,8 @@ impl HubToPlugin {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", content = "payload")]
 pub enum HubToClient {
+    #[serde(rename = "auth.challenge")]
+    AuthChallenge(AuthChallengePayload),
     #[serde(rename = "auth.pending")]
     AuthPending(AuthPendingPayload),
     #[serde(rename = "auth.ok")]
@@ -493,6 +512,7 @@ pub enum HubToClient {
 
 impl HubToClient {
     pub const TYPES: &'static [&'static str] = &[
+        "auth.challenge",
         "auth.pending",
         "auth.ok",
         "sys.error",
@@ -728,12 +748,33 @@ pub struct AuthHelloPayload {
     pub session_token: Option<String>,
     #[serde(default)]
     pub device_name: String,
+    /// With `pair_token`: the phone's Ed25519 public key (hex), to remember the device.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device_public_key: Option<String>,
+    /// A remembered device reconnecting (with `device_signature`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device_id: Option<String>,
+    /// Ed25519 signature (hex) over [`crate::devices::auth_message`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device_signature: Option<String>,
+}
+
+/// First message on `/client`: the challenge a remembered device signs, and the commitment to
+/// the nonce that the pairing code is derived from.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AuthChallengePayload {
+    pub challenge: String,
+    pub pair_commitment: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AuthPendingPayload {
     pub approval_code: String,
+    /// Revealed when the phone sent a public key (its SHA-256 is the commitment).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hub_nonce: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -744,6 +785,9 @@ pub struct AuthOkPayload {
     pub client_id: String,
     pub session_token: String,
     pub capabilities: Vec<String>,
+    /// Set when the device is remembered.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device_id: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

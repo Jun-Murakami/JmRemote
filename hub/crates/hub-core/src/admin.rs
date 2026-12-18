@@ -5,6 +5,7 @@ use crate::protocol::PublicInstanceInfo;
 use crate::security::LanInterface;
 use crate::state::{
     sorted_public_instances, ConnectedClientSummary, HubState, PendingApprovalSummary,
+    RememberedDeviceSummary,
 };
 use serde::Serialize;
 
@@ -27,6 +28,8 @@ pub struct AdminStatus {
     pub pair_token_used: bool,
     pub pending_approvals: Vec<PendingApprovalSummary>,
     pub connected_clients: Vec<ConnectedClientSummary>,
+    /// Devices that reconnect without the QR code (most recently seen first).
+    pub remembered_devices: Vec<RememberedDeviceSummary>,
     pub instances: Vec<PublicInstanceInfo>,
 }
 
@@ -63,6 +66,7 @@ pub async fn admin_status(state: &HubState) -> AdminStatus {
     pending_approvals.sort_by(|a, b| a.request_id.cmp(&b.request_id));
     let mut connected_clients = state.list_connected_clients().await;
     connected_clients.sort_by(|a, b| a.client_id.cmp(&b.client_id));
+    let remembered_devices = state.list_remembered_devices().await;
     let (hub_id, lan_interface, lan_url, pair_token_used, instances) = {
         let g = state.inner.read().await;
         let instances = sorted_public_instances(&g);
@@ -84,6 +88,7 @@ pub async fn admin_status(state: &HubState) -> AdminStatus {
         pair_token_used,
         pending_approvals,
         connected_clients,
+        remembered_devices,
         instances,
     }
 }

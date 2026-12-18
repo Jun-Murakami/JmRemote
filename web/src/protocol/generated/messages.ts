@@ -102,9 +102,22 @@ export type ClientToHubMessage =
   | ParamEndMessage
   | CommandInvokeMessage;
 /**
+ * pairToken と一緒に送る端末の公開鍵。照合コードはこの鍵とハブの乱数から計算する。
+ */
+export type Ed25519PublicKey = string;
+/**
+ * 覚えた端末の ID（deviceSignature と一緒に送る）。
+ */
+export type DeviceId = string;
+/**
+ * "jmremote-auth-v1" ‖ 0 ‖ hubId ‖ 0 ‖ deviceId ‖ 0 ‖ challenge への Ed25519 署名。
+ */
+export type Ed25519Signature = string;
+/**
  * /client 上でハブが送るメッセージ。
  */
 export type HubToClientMessage =
+  | AuthChallengeMessage
   | AuthPendingMessage
   | AuthOkMessage
   | SysErrorMessage
@@ -114,6 +127,34 @@ export type HubToClientMessage =
   | ParamUpdateMessage
   | StateUpdateMessage
   | CommandResultMessage;
+/**
+ * 256-bit CSPRNG トークンの 16 進表記（64 文字）。
+ */
+export type Token2561 = string;
+/**
+ * 256-bit CSPRNG トークンの 16 進表記（64 文字）。
+ */
+export type Token2562 = string;
+/**
+ * 256-bit CSPRNG トークンの 16 進表記（64 文字）。
+ */
+export type Token2563 = string;
+/**
+ * PC 側で「この端末を覚える」を選んで承認したときだけ付く。以後この ID と署名で再接続する。
+ */
+export type DeviceId1 = string;
+/**
+ * 覚えた端末の ID（ハブが発行）。"dev-" + 16 バイトの乱数の 16 進表記。
+ */
+export type DeviceId2 = string;
+/**
+ * 端末の Ed25519 公開鍵（32 バイト）の 16 進表記。秘密鍵はスマホから出ない。
+ */
+export type Ed25519PublicKey1 = string;
+/**
+ * Ed25519 署名（64 バイト）の 16 進表記。
+ */
+export type Ed25519Signature1 = string;
 /**
  * JmRemote プロトコル v1 の唯一の正（ADR-06）。チャネルと方向ごとの共用体は definitions の *ToHubMessage / Hub*Message を参照する。
  */
@@ -464,7 +505,7 @@ export interface AuthHelloMessage {
   payload: AuthHelloPayload;
 }
 /**
- * pairToken（初回ペアリング）か sessionToken（再接続）のどちらかを付ける。
+ * 次のどれか 1 つで認証する: pairToken（QR から。devicePublicKey を付けると端末を覚えられる）、deviceId + deviceSignature（覚えた端末の再接続）、sessionToken（覚えていない端末の短時間の再接続）。
  */
 export interface AuthHelloPayload {
   minV: number;
@@ -472,6 +513,9 @@ export interface AuthHelloPayload {
   pairToken?: Token256;
   sessionToken?: Token256;
   deviceName: string;
+  devicePublicKey?: Ed25519PublicKey;
+  deviceId?: DeviceId;
+  deviceSignature?: Ed25519Signature;
 }
 /**
  * Client → Hub。
@@ -537,6 +581,20 @@ export interface ClientParamSetPayload {
   value: NormalizedValue;
 }
 /**
+ * Hub → Client。/client に接続した直後にハブが最初に送る。スマホは受け取ってから auth.hello を送る。
+ */
+export interface AuthChallengeMessage {
+  v: ProtocolVersion;
+  type: 'auth.challenge';
+  id?: MessageId;
+  ts?: Timestamp;
+  payload: AuthChallengePayload;
+}
+export interface AuthChallengePayload {
+  challenge: Token2561;
+  pairCommitment: Token2562;
+}
+/**
  * Hub → Client。PC 側の承認待ち。
  */
 export interface AuthPendingMessage {
@@ -548,6 +606,7 @@ export interface AuthPendingMessage {
 }
 export interface AuthPendingPayload {
   approvalCode: string;
+  hubNonce?: Token2563;
 }
 /**
  * Hub → Client。sessionToken は再接続ごとに新しくなる。
@@ -568,6 +627,7 @@ export interface AuthOkPayload {
    * @maxItems 32
    */
   capabilities: string[];
+  deviceId?: DeviceId1;
 }
 /**
  * Hub → Client。認証直後とインスタンスの増減時。

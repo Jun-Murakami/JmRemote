@@ -299,6 +299,38 @@ pub(crate) fn create_private_dir(dir: &std::path::Path) -> std::io::Result<()> {
     Ok(())
 }
 
+/// Writes a file only this user can read: a temporary file in the same folder, then renamed
+/// over `path` (the folder is created private when missing).
+pub(crate) fn write_private_file_atomic(
+    path: &std::path::Path,
+    bytes: &[u8],
+) -> std::io::Result<()> {
+    let dir = path.parent().unwrap_or_else(|| std::path::Path::new("."));
+    create_private_dir(dir)?;
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "file".into());
+    let tmp = dir.join(format!("{name}.{}.tmp", &generate_token_256()[..16]));
+    {
+        let mut opts = fs::OpenOptions::new();
+        opts.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            opts.mode(0o600);
+        }
+        let mut f = opts.open(&tmp)?;
+        f.write_all(bytes)?;
+        f.sync_all()?;
+    }
+    #[cfg(target_os = "windows")]
+    if path.exists() {
+        let _ = fs::remove_file(path);
+    }
+    fs::rename(&tmp, path)
+}
+
 /// Loads the persistent hub id (`hub-id` in [`user_config_dir`]), creating it on first use.
 ///
 /// The id identifies "this PC's hub" to phones across restarts, whichever launcher (Tauri app or

@@ -45,6 +45,7 @@ pub async fn start(timings: HubTimings, auto_approve: bool) -> HubHandle {
         hub_id: None,
         timings,
         instance_order_path: None,
+        device_store_path: None,
     })
     .await
 }
@@ -177,7 +178,24 @@ pub async fn connect_plugin(hub: &HubHandle, instance_id: &str) -> (Ws, u64) {
 // Phones
 // ---------------------------------------------------------------------------------------------
 
+/// Opens a phone socket and reads the hub's opening `auth.challenge`.
 pub async fn open_phone_socket(hub: &HubHandle) -> Ws {
+    open_phone_socket_with_challenge(hub).await.0
+}
+
+/// Opens a phone socket; returns it with the opening `auth.challenge` payload.
+pub async fn open_phone_socket_with_challenge(hub: &HubHandle) -> (Ws, Value) {
+    let mut ws = open_raw_phone_socket(hub).await;
+    let challenge = next_json(&mut ws).await;
+    assert_eq!(
+        challenge["type"], "auth.challenge",
+        "first message: {challenge}"
+    );
+    (ws, challenge["payload"].clone())
+}
+
+/// Opens a phone socket without reading anything.
+pub async fn open_raw_phone_socket(hub: &HubHandle) -> Ws {
     let mut req = format!("ws://127.0.0.1:{}/client", hub.lan_port)
         .into_client_request()
         .unwrap();

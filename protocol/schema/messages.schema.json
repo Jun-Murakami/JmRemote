@@ -800,7 +800,7 @@
     },
     "AuthHelloPayload": {
       "title": "AuthHelloPayload",
-      "description": "pairToken（初回ペアリング）か sessionToken（再接続）のどちらかを付ける。",
+      "description": "次のどれか 1 つで認証する: pairToken（QR から。devicePublicKey を付けると端末を覚えられる）、deviceId + deviceSignature（覚えた端末の再接続）、sessionToken（覚えていない端末の短時間の再接続）。",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -826,6 +826,18 @@
         "deviceName": {
           "type": "string",
           "maxLength": 64
+        },
+        "devicePublicKey": {
+          "description": "pairToken と一緒に送る端末の公開鍵。照合コードはこの鍵とハブの乱数から計算する。",
+          "$ref": "#/definitions/Ed25519PublicKey"
+        },
+        "deviceId": {
+          "description": "覚えた端末の ID（deviceSignature と一緒に送る）。",
+          "$ref": "#/definitions/DeviceId"
+        },
+        "deviceSignature": {
+          "description": "\"jmremote-auth-v1\" ‖ 0 ‖ hubId ‖ 0 ‖ deviceId ‖ 0 ‖ challenge への Ed25519 署名。",
+          "$ref": "#/definitions/Ed25519Signature"
         }
       }
     },
@@ -840,6 +852,10 @@
         "approvalCode": {
           "type": "string",
           "pattern": "^[0-9]{3}-[0-9]{3}$"
+        },
+        "hubNonce": {
+          "description": "devicePublicKey 付きのペアリングで明かすハブの乱数。SHA-256 が auth.challenge の pairCommitment と一致しなければ、スマホはペアリングをやめる。照合コードはスマホが自分で計算する。",
+          "$ref": "#/definitions/Token256"
         }
       }
     },
@@ -875,6 +891,10 @@
             "type": "string",
             "maxLength": 32
           }
+        },
+        "deviceId": {
+          "description": "PC 側で「この端末を覚える」を選んで承認したときだけ付く。以後この ID と署名で再接続する。",
+          "$ref": "#/definitions/DeviceId"
         }
       }
     },
@@ -1487,6 +1507,72 @@
         }
       }
     },
+    "DeviceId": {
+      "title": "DeviceId",
+      "description": "覚えた端末の ID（ハブが発行）。\"dev-\" + 16 バイトの乱数の 16 進表記。",
+      "type": "string",
+      "pattern": "^dev-[0-9a-f]{32}$"
+    },
+    "Ed25519PublicKey": {
+      "title": "Ed25519PublicKey",
+      "description": "端末の Ed25519 公開鍵（32 バイト）の 16 進表記。秘密鍵はスマホから出ない。",
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "Ed25519Signature": {
+      "title": "Ed25519Signature",
+      "description": "Ed25519 署名（64 バイト）の 16 進表記。",
+      "type": "string",
+      "pattern": "^[0-9a-f]{128}$"
+    },
+    "AuthChallengeMessage": {
+      "title": "AuthChallengeMessage",
+      "description": "Hub → Client。/client に接続した直後にハブが最初に送る。スマホは受け取ってから auth.hello を送る。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "v",
+        "type",
+        "payload"
+      ],
+      "properties": {
+        "v": {
+          "$ref": "#/definitions/ProtocolVersion"
+        },
+        "type": {
+          "type": "string",
+          "const": "auth.challenge"
+        },
+        "id": {
+          "$ref": "#/definitions/MessageId"
+        },
+        "ts": {
+          "$ref": "#/definitions/Timestamp"
+        },
+        "payload": {
+          "$ref": "#/definitions/AuthChallengePayload"
+        }
+      }
+    },
+    "AuthChallengePayload": {
+      "title": "AuthChallengePayload",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "challenge",
+        "pairCommitment"
+      ],
+      "properties": {
+        "challenge": {
+          "description": "覚えた端末が署名する、接続ごとに違う 256 bit の乱数。",
+          "$ref": "#/definitions/Token256"
+        },
+        "pairCommitment": {
+          "description": "ペアリング用のハブの乱数 hubNonce の SHA-256。hubNonce は auth.pending で明かす（端末の公開鍵を受け取った後）。",
+          "$ref": "#/definitions/Token256"
+        }
+      }
+    },
     "AuthHelloMessage": {
       "title": "AuthHelloMessage",
       "description": "Client → Hub。接続後 5 秒以内に送る。",
@@ -1781,6 +1867,9 @@
       "title": "HubToClientMessage",
       "description": "/client 上でハブが送るメッセージ。",
       "oneOf": [
+        {
+          "$ref": "#/definitions/AuthChallengeMessage"
+        },
         {
           "$ref": "#/definitions/AuthPendingMessage"
         },

@@ -12,6 +12,7 @@ protocol/
     invalid/<channel>/*.json    # 受信側が必ず捨てるメッセージ（JSON として壊れているものを含む）
     binary/valid/*.json         # メーター用バイナリフレーム（hex）と期待するデコード結果
     binary/invalid/*.json       # 捨てるべきバイナリフレームと、捨てる側（rejectedBy）
+    crypto/*.json               # 覚えた端末の照合コードと再接続署名の固定値（docs/02 §4.1。架空の鍵）
 ```
 
 `<channel>` は送信方向を表す。
@@ -27,8 +28,8 @@ protocol/
 
 | 実装 | テスト | 保証すること |
 | :--- | :--- | :--- |
-| Web（`web/`） | Vitest | 全フィクスチャがスキーマどおり（valid は適合、invalid は不適合）。TypeScript の型がスキーマから生成された最新のものである。バイナリデコーダが `binary/` の期待どおりに動く |
-| ハブ（`hub/`） | `cargo test` | `client-to-hub` / `plugin-to-hub` の valid をすべて受理し、invalid をすべて拒否する。ハブが組み立てる送信メッセージの型が `hub-to-client` / `hub-to-plugin` のフィクスチャと一致し、スキーマに適合する。バイナリヘッダ検査が `rejectedBy` に `hub` を含むものを拒否する |
+| Web（`web/`） | Vitest | 全フィクスチャがスキーマどおり（valid は適合、invalid は不適合）。TypeScript の型がスキーマから生成された最新のものである。バイナリデコーダが `binary/` の期待どおりに動く。照合コードと署名が `crypto/` の固定値と一致する |
+| ハブ（`hub/`） | `cargo test` | `client-to-hub` / `plugin-to-hub` の valid をすべて受理し、invalid をすべて拒否する。ハブが組み立てる送信メッセージの型が `hub-to-client` / `hub-to-plugin` のフィクスチャと一致し、スキーマに適合する。バイナリヘッダ検査が `rejectedBy` に `hub` を含むものを拒否する。照合コードと署名の検証が `crypto/` の固定値と一致する |
 | C++（`cpp/jmremote-client/`） | CTest | `hub-to-plugin` の valid をすべて正しく復号し、invalid ではコールバックを呼ばない。送信メッセージ（`plugin-to-hub`）の符号化結果がフィクスチャと一致する。C++ が作る FrameType 1（Level）の符号化結果が `binary/valid/level-*.json` とバイト単位で一致する（FrameType 2 は Phase 3 の ZeroEQ で対応、`binary/invalid/` はプラグインが受信しないので対象外） |
 
 3 つの実装が同じフィクスチャで検査されるので、どこか 1 か所だけ形を変えると他の実装のテストが落ちる。
