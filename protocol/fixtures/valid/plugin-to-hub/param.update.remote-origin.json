@@ -1,0 +1,15 @@
+{
+  "v": 1,
+  "type": "param.update",
+  "payload": {
+    "instanceId": "6f1d2c3b-4a59-4e8d-9c7b-1a2b3c4d5e6f",
+    "originClientId": "client-1",
+    "changes": [
+      {
+        "id": "HOST_GAIN",
+        "value": 0.5,
+        "displayText": "-27.0 dB"
+      }
+    ]
+  }
+}

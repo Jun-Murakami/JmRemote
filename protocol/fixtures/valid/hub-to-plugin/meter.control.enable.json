@@ -1,0 +1,10 @@
+{
+  "v": 1,
+  "type": "meter.control",
+  "ts": 1734480000400,
+  "payload": {
+    "instanceId": "6f1d2c3b-4a59-4e8d-9c7b-1a2b3c4d5e6f",
+    "enabled": true,
+    "hz": 30
+  }
+}

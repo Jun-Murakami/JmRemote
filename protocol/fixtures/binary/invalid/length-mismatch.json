@@ -1,0 +1,8 @@
+{
+  "description": "payloadBytes=20 だが実データは 16 バイト。",
+  "hex": "4a4d01010700000001000000140000000000003f0000803e000000be0000803f",
+  "rejectedBy": [
+    "hub",
+    "client"
+  ]
+}

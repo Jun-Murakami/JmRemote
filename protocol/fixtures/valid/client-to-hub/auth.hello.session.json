@@ -1,0 +1,10 @@
+{
+  "v": 1,
+  "type": "auth.hello",
+  "payload": {
+    "minV": 1,
+    "maxV": 1,
+    "sessionToken": "0f1e2d3c4b5a69788796a5b4c3d2e1f00123456789abcdef0123456789abcdef",
+    "deviceName": "Android (Chrome)"
+  }
+}

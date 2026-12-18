@@ -1,0 +1,13 @@
+{
+  "description": "seq が uint32 の最大値（次は 0 に巻き戻る）。",
+  "hex": "4a4d0101ffffffffffffffff040000000000003f",
+  "expect": {
+    "frameType": 1,
+    "instanceShortId": 4294967295,
+    "seq": 4294967295,
+    "payloadBytes": 4,
+    "levels": [
+      0.5
+    ]
+  }
+}

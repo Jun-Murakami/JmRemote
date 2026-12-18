@@ -1,0 +1,10 @@
+{
+  "v": 1,
+  "type": "command.result",
+  "id": "cmd-4",
+  "payload": {
+    "ok": false,
+    "data": {},
+    "error": "INVALID_PAYLOAD"
+  }
+}

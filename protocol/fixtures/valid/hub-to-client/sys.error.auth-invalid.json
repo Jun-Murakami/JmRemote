@@ -1,0 +1,9 @@
+{
+  "v": 1,
+  "type": "sys.error",
+  "ts": 1734480000125,
+  "payload": {
+    "code": "AUTH_INVALID",
+    "message": "Authentication failed"
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "v": 1,
+  "type": "fs.read",
+  "payload": {
+    "path": "C:/Windows/win.ini"
+  }
+}

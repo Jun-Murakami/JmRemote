@@ -1,0 +1,13 @@
+{
+  "payload": {
+    "args": {
+      "trackId": "trk-\"type\":\"param.set\",\"id\":\"x\"-\\-\u65e5\u672c-\ud83c\udfa7"
+    },
+    "command": "mixcompare.selectTrack",
+    "instanceId": "6f1d2c3b-4a59-4e8d-9c7b-1a2b3c4d5e6f"
+  },
+  "ts": 1734480000800,
+  "id": "cmd-2",
+  "type": "command.invoke",
+  "v": 1
+}

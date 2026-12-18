@@ -1,0 +1,8 @@
+{
+  "description": "Magic が \"MJ\"（uint16 LE で書いた誤り）。",
+  "hex": "4d4a01010700000001000000140000000000003f0000803e000000be0000803f000090c1",
+  "rejectedBy": [
+    "hub",
+    "client"
+  ]
+}

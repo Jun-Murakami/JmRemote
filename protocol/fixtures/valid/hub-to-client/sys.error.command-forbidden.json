@@ -1,0 +1,10 @@
+{
+  "v": 1,
+  "type": "sys.error",
+  "id": "cmd-9",
+  "ts": 1734480000126,
+  "payload": {
+    "code": "COMMAND_FORBIDDEN",
+    "message": "Command not allowed"
+  }
+}

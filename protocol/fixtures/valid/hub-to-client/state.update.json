@@ -1,0 +1,24 @@
+{
+  "v": 1,
+  "type": "state.update",
+  "ts": 1734480000134,
+  "payload": {
+    "instanceId": "6f1d2c3b-4a59-4e8d-9c7b-1a2b3c4d5e6f",
+    "patch": {
+      "activeTrackId": "trk_01",
+      "durationSec": 215.5,
+      "playlist": [
+        {
+          "id": "trk_01",
+          "title": "Reference_A.wav",
+          "durationSec": 215.5
+        },
+        {
+          "id": "trk_02",
+          "title": "リファレンス B 🎧.flac",
+          "durationSec": 187.25
+        }
+      ]
+    }
+  }
+}

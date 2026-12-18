@@ -1,0 +1,29 @@
+{
+  "v": 1,
+  "type": "instances.list",
+  "ts": 1734480000128,
+  "payload": {
+    "instances": [
+      {
+        "instanceId": "6f1d2c3b-4a59-4e8d-9c7b-1a2b3c4d5e6f",
+        "instanceShortId": 7,
+        "pluginType": "mixcompare",
+        "pluginName": "MixCompare",
+        "trackName": "Master",
+        "nickname": "Master Ref",
+        "format": "VST3",
+        "schemaHash": "mixcompare-3.0.10"
+      },
+      {
+        "instanceId": "0c9b8a7d-6e5f-4a3b-8c2d-1e0f9a8b7c6d",
+        "instanceShortId": 8,
+        "pluginType": "mixcompare",
+        "pluginName": "MixCompare",
+        "trackName": "",
+        "nickname": "",
+        "format": "CLAP",
+        "schemaHash": "mixcompare-3.0.10"
+      }
+    ]
+  }
+}

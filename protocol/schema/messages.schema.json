@@ -1,0 +1,1630 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://jmremote.invalid/protocol/v1/messages.schema.json",
+  "title": "JmRemoteProtocolV1",
+  "description": "JmRemote プロトコル v1 の唯一の正（ADR-06）。チャネルと方向ごとの共用体は definitions の *ToHubMessage / Hub*Message を参照する。",
+  "anyOf": [
+    {
+      "$ref": "#/definitions/PluginToHubMessage"
+    },
+    {
+      "$ref": "#/definitions/HubToPluginMessage"
+    },
+    {
+      "$ref": "#/definitions/ClientToHubMessage"
+    },
+    {
+      "$ref": "#/definitions/HubToClientMessage"
+    }
+  ],
+  "definitions": {
+    "ProtocolVersion": {
+      "title": "ProtocolVersion",
+      "description": "プロトコルのメジャーバージョン。互換性ルールは docs/02-protocol.md §7。",
+      "type": "integer",
+      "const": 1
+    },
+    "MessageId": {
+      "title": "MessageId",
+      "description": "送信側が付ける要求 ID。command.invoke / command.result の対応付けと sys.ping の応答照合に使う。",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "Timestamp": {
+      "title": "Timestamp",
+      "description": "送信時刻（Unix epoch ミリ秒）。参考情報で、受信側は順序判定に使わない。",
+      "type": "integer",
+      "minimum": 0
+    },
+    "InstanceId": {
+      "title": "InstanceId",
+      "description": "プラグインインスタンスの UUID（プラグインが生成）。",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "InstanceShortId": {
+      "title": "InstanceShortId",
+      "description": "ハブが 1 から単調増加で採番する uint32（再利用しない）。バイナリフレームのヘッダに入る。",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 4294967295
+    },
+    "ParamId": {
+      "title": "ParamId",
+      "description": "パラメータ ID（JUCE の paramID / iPlug2 の固定 ID 文字列）。",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "NormalizedValue": {
+      "title": "NormalizedValue",
+      "description": "正規化値 [0.0, 1.0]。NaN / Infinity は JSON で表現できず、受信側は範囲外も破棄する。",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "Token256": {
+      "title": "Token256",
+      "description": "256-bit CSPRNG トークンの 16 進表記（64 文字）。",
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "ClientId": {
+      "title": "ClientId",
+      "description": "ハブが認証済みスマホ接続に割り当てる ID。",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "HubId": {
+      "title": "HubId",
+      "description": "ハブの永続 ID。",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "ErrorCode": {
+      "title": "ErrorCode",
+      "type": "string",
+      "enum": [
+        "AUTH_REQUIRED",
+        "AUTH_INVALID",
+        "AUTH_REJECTED",
+        "SESSION_CONFLICT",
+        "INSTANCE_NOT_FOUND",
+        "COMMAND_FORBIDDEN",
+        "RATE_LIMITED",
+        "INVALID_PAYLOAD"
+      ]
+    },
+    "EmptyObject": {
+      "title": "EmptyObject",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {}
+    },
+    "JsonObject": {
+      "title": "JsonObject",
+      "description": "任意の JSON オブジェクト。",
+      "type": "object"
+    },
+    "ParamDescriptor": {
+      "title": "ParamDescriptor",
+      "description": "パラメータの静的定義と現在値。数値は正規化値（value / defaultNorm）と実値（minReal / maxReal）をフィールド名で分ける。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "kind",
+        "defaultNorm",
+        "value",
+        "displayText"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/definitions/ParamId"
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "float",
+            "bool",
+            "enum"
+          ]
+        },
+        "minReal": {
+          "type": "number",
+          "description": "実値の最小（kind=float のとき）。"
+        },
+        "maxReal": {
+          "type": "number",
+          "description": "実値の最大（kind=float のとき）。"
+        },
+        "defaultNorm": {
+          "$ref": "#/definitions/NormalizedValue"
+        },
+        "value": {
+          "$ref": "#/definitions/NormalizedValue"
+        },
+        "unit": {
+          "type": "string",
+          "maxLength": 16
+        },
+        "labels": {
+          "type": "array",
+          "maxItems": 128,
+          "items": {
+            "type": "string",
+            "maxLength": 64
+          }
+        },
+        "displayText": {
+          "type": "string",
+          "maxLength": 64
+        }
+      }
+    },
+    "ParamValue": {
+      "title": "ParamValue",
+      "description": "パラメータの現在値（更新通知・コンパクトなスナップショット用）。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "value"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/definitions/ParamId"
+        },
+        "value": {
+          "$ref": "#/definitions/NormalizedValue"
+        },
+        "displayText": {
+          "type": "string",
+          "maxLength": 64
+        }
+      }
+    },
+    "MeterLayout": {
+      "title": "MeterLayout",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "levelFields",
+        "spectrumBins"
+      ],
+      "properties": {
+        "levelFields": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32
+          },
+          "description": "FrameType 1 の float32 配列の各要素の意味（順序どおり）。"
+        },
+        "spectrumBins": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 256
+        }
+      }
+    },
+    "PublicInstanceInfo": {
+      "title": "PublicInstanceInfo",
+      "description": "スマホに見せるインスタンス情報（localSecret 等は含めない）。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "instanceId",
+        "instanceShortId",
+        "pluginType",
+        "pluginName",
+        "trackName",
+        "nickname",
+        "format",
+        "schemaHash"
+      ],
+      "properties": {
+        "instanceId": {
+          "$ref": "#/definitions/InstanceId"
+        },
+        "instanceShortId": {
+          "$ref": "#/definitions/InstanceShortId"
+        },
+        "pluginType": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "pluginName": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "trackName": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "nickname": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "format": {
+          "type": "string",
+          "maxLength": 16
+        },
+        "schemaHash": {
+          "type": "string",
+          "maxLength": 64
+        }
+      }
+    },
+    "MixCompareTrack": {
+      "title": "MixCompareTrack",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "title",
+        "durationSec"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "不透明なトラック ID（ファイルパスは含めない）。"
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 256,
+          "description": "表示名（ファイルのベース名）。"
+        },
+        "durationSec": {
+          "type": "number",
+          "minimum": 0
+        }
+      }
+    },
+    "MixCompareState": {
+      "title": "MixCompareState",
+      "description": "MixCompare の構造化状態（instance.snapshot の state / state.update の patch）。フルパスは絶対に含めない。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "activeTrackId",
+        "durationSec",
+        "playlist"
+      ],
+      "properties": {
+        "activeTrackId": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "選択中のトラック ID。未選択なら空文字。"
+        },
+        "durationSec": {
+          "type": "number",
+          "minimum": 0,
+          "description": "選択中のトラックの長さ。"
+        },
+        "playlist": {
+          "type": "array",
+          "maxItems": 1000,
+          "items": {
+            "$ref": "#/definitions/MixCompareTrack"
+          }
+        }
+      }
+    },
+    "IdentifyCommand": {
+      "title": "IdentifyCommand",
+      "description": "共通: PC 側プラグイン UI の枠を点滅させてインスタンスを見分ける。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "instanceId",
+        "command",
+        "args"
+      ],
+      "properties": {
+        "instanceId": {
+          "$ref": "#/definitions/InstanceId"
+        },
+        "command": {
+          "type": "string",
+          "const": "ui.identify"
+        },
+        "args": {
+          "$ref": "#/definitions/EmptyObject"
+        }
+      }
+    },
+    "MixCompareSelectTrackCommand": {
+      "title": "MixCompareSelectTrackCommand",
+      "description": "MixCompare: プレイリストのトラックを選択する。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "instanceId",
+        "command",
+        "args"
+      ],
+      "properties": {
+        "instanceId": {
+          "$ref": "#/definitions/InstanceId"
+        },
+        "command": {
+          "type": "string",
+          "const": "mixcompare.selectTrack"
+        },
+        "args": {
+          "title": "MixCompareSelectTrackArgs",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "trackId"
+          ],
+          "properties": {
+            "trackId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          }
+        }
+      }
+    },
+    "MixCompareMeteringResetCommand": {
+      "title": "MixCompareMeteringResetCommand",
+      "description": "MixCompare: メーターのホールド値をリセットする。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "instanceId",
+        "command",
+        "args"
+      ],
+      "properties": {
+        "instanceId": {
+          "$ref": "#/definitions/InstanceId"
+        },
+        "command": {
+          "type": "string",
+          "const": "mixcompare.meteringReset"
+        },
+        "args": {
+          "title": "MixCompareMeteringResetArgs",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [],
+          "properties": {
+            "type": {
+              "type": "string",
+              "enum": [
+                "momentary",
+                "peak"
+              ],
+              "description": "省略時は両方をリセット。"
+            }
+          }
+        }
+      }
+    },
+    "CommandInvokePayload": {
+      "title": "CommandInvokePayload",
+      "oneOf": [
+        {
+          "$ref": "#/definitions/IdentifyCommand"
+        },
+        {
+          "$ref": "#/definitions/MixCompareSelectTrackCommand"
+        },
+        {
+          "$ref": "#/definitions/MixCompareMeteringResetCommand"
+        }
+      ]
+    },
+    "PluginRegisterPayload": {
+      "title": "PluginRegisterPayload",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "minV",
+        "maxV",
+        "localSecret",
+        "instanceId",
+        "pluginType",
+        "pluginName",
+        "pluginVersion",
+        "schemaHash",
+        "format",
+        "trackName",
+        "nickname",
+        "capabilities",
+        "meterLayout",
+        "params",
+        "initialState"
+      ],
+      "properties": {
+        "minV": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "maxV": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "localSecret": {
+          "$ref": "#/definitions/Token256"
+        },
+        "instanceId": {
+          "$ref": "#/definitions/InstanceId"
+        },
+        "pluginType": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "pattern": "^[a-z0-9][a-z0-9-]*$"
+        },
+        "pluginName": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "pluginVersion": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "schemaHash": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "format": {
+          "type": "string",
+          "maxLength": 16
+        },
+        "trackName": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "nickname": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "capabilities": {
+          "type": "array",
+          "maxItems": 32,
+          "items": {
+            "type": "string",
+            "maxLength": 32
+          }
+        },
+        "meterLayout": {
+          "$ref": "#/definitions/MeterLayout"
+        },
+        "params": {
+          "type": "array",
+          "maxItems": 512,
+          "items": {
+            "$ref": "#/definitions/ParamDescriptor"
+          }
+        },
+        "initialState": {
+          "$ref": "#/definitions/JsonObject"
+        }
+      }
+    },
+    "PluginRegisterAckPayload": {
+      "title": "PluginRegisterAckPayload",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "instanceId",
+        "instanceShortId",
+        "hubId"
+      ],
+      "properties": {
+        "instanceId": {
+          "$ref": "#/definitions/InstanceId"
+        },
+        "instanceShortId": {
+          "$ref": "#/definitions/InstanceShortId"
+        },
+        "hubId": {
+          "$ref": "#/definitions/HubId"
+        }
+      }
+    },
+    "MeterControlPayload": {
+      "title": "MeterControlPayload",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "instanceId",
+        "enabled",
+        "hz"
+      ],
+      "properties": {
+        "instanceId": {
+          "$ref": "#/definitions/InstanceId"
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "hz": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 30
+        }
+      }
+    },
+    "ParamUpdatePayload": {
+      "title": "ParamUpdatePayload",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "instanceId",
+        "changes"
+      ],
+      "properties": {
+        "instanceId": {
+          "$ref": "#/definitions/InstanceId"
+        },
+        "originClientId": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/ClientId"
+            }
+          ],
+          "description": "変更がスマホ操作に由来するとき、その clientId（エコーバック抑制用）。DAW / PC 由来なら省略。"
+        },
+        "changes": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 512,
+          "items": {
+            "$ref": "#/definitions/ParamValue"
+          }
+        }
+      }
+    },
+    "StateUpdatePayload": {
+      "title": "StateUpdatePayload",
+      "description": "製品固有の構造化状態の差分（浅いマージ）。MixCompare は MixCompareState。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "instanceId",
+        "patch"
+      ],
+      "properties": {
+        "instanceId": {
+          "$ref": "#/definitions/InstanceId"
+        },
+        "patch": {
+          "$ref": "#/definitions/JsonObject"
+        }
+      }
+    },
+    "CommandResultPayload": {
+      "title": "CommandResultPayload",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ok"
+      ],
+      "properties": {
+        "ok": {
+          "type": "boolean"
+        },
+        "data": {
+          "$ref": "#/definitions/JsonObject"
+        },
+        "error": {
+          "$ref": "#/definitions/ErrorCode"
+        }
+      }
+    },
+    "ParamGesturePayload": {
+      "title": "ParamGesturePayload",
+      "description": "param.begin / param.end の共通形。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "instanceId",
+        "paramId"
+      ],
+      "properties": {
+        "instanceId": {
+          "$ref": "#/definitions/InstanceId"
+        },
+        "paramId": {
+          "$ref": "#/definitions/ParamId"
+        }
+      }
+    },
+    "ClientParamSetPayload": {
+      "title": "ClientParamSetPayload",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "instanceId",
+        "paramId",
+        "value"
+      ],
+      "properties": {
+        "instanceId": {
+          "$ref": "#/definitions/InstanceId"
+        },
+        "paramId": {
+          "$ref": "#/definitions/ParamId"
+        },
+        "value": {
+          "$ref": "#/definitions/NormalizedValue"
+        }
+      }
+    },
+    "HubParamSetPayload": {
+      "title": "HubParamSetPayload",
+      "description": "ハブがスマホの param.set をプラグインへ転送するときの形。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "instanceId",
+        "paramId",
+        "value",
+        "originClientId"
+      ],
+      "properties": {
+        "instanceId": {
+          "$ref": "#/definitions/InstanceId"
+        },
+        "paramId": {
+          "$ref": "#/definitions/ParamId"
+        },
+        "value": {
+          "$ref": "#/definitions/NormalizedValue"
+        },
+        "originClientId": {
+          "$ref": "#/definitions/ClientId"
+        }
+      }
+    },
+    "AuthHelloPayload": {
+      "title": "AuthHelloPayload",
+      "description": "pairToken（初回ペアリング）か sessionToken（再接続）のどちらかを付ける。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "minV",
+        "maxV",
+        "deviceName"
+      ],
+      "properties": {
+        "minV": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "maxV": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "pairToken": {
+          "$ref": "#/definitions/Token256"
+        },
+        "sessionToken": {
+          "$ref": "#/definitions/Token256"
+        },
+        "deviceName": {
+          "type": "string",
+          "maxLength": 64
+        }
+      }
+    },
+    "AuthPendingPayload": {
+      "title": "AuthPendingPayload",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "approvalCode"
+      ],
+      "properties": {
+        "approvalCode": {
+          "type": "string",
+          "pattern": "^[0-9]{3}-[0-9]{3}$"
+        }
+      }
+    },
+    "AuthOkPayload": {
+      "title": "AuthOkPayload",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "hubId",
+        "hubVersion",
+        "clientId",
+        "sessionToken",
+        "capabilities"
+      ],
+      "properties": {
+        "hubId": {
+          "$ref": "#/definitions/HubId"
+        },
+        "hubVersion": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "clientId": {
+          "$ref": "#/definitions/ClientId"
+        },
+        "sessionToken": {
+          "$ref": "#/definitions/Token256"
+        },
+        "capabilities": {
+          "type": "array",
+          "maxItems": 32,
+          "items": {
+            "type": "string",
+            "maxLength": 32
+          }
+        }
+      }
+    },
+    "SysErrorPayload": {
+      "title": "SysErrorPayload",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "code",
+        "message"
+      ],
+      "properties": {
+        "code": {
+          "$ref": "#/definitions/ErrorCode"
+        },
+        "message": {
+          "type": "string",
+          "maxLength": 256
+        }
+      }
+    },
+    "InstancesListPayload": {
+      "title": "InstancesListPayload",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "instances"
+      ],
+      "properties": {
+        "instances": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "$ref": "#/definitions/PublicInstanceInfo"
+          }
+        }
+      }
+    },
+    "InstanceSubscribePayload": {
+      "title": "InstanceSubscribePayload",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "instanceId"
+      ],
+      "properties": {
+        "instanceId": {
+          "$ref": "#/definitions/InstanceId"
+        },
+        "meters": {
+          "type": "boolean"
+        },
+        "meterHz": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 30
+        },
+        "knownSchemaHash": {
+          "type": "string",
+          "maxLength": 64
+        }
+      }
+    },
+    "InstanceUnsubscribePayload": {
+      "title": "InstanceUnsubscribePayload",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "instanceId"
+      ],
+      "properties": {
+        "instanceId": {
+          "$ref": "#/definitions/InstanceId"
+        }
+      }
+    },
+    "InstanceSnapshotPayload": {
+      "title": "InstanceSnapshotPayload",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "instanceId",
+        "instanceShortId",
+        "schemaHash",
+        "compact",
+        "meterLayout",
+        "params",
+        "state"
+      ],
+      "properties": {
+        "instanceId": {
+          "$ref": "#/definitions/InstanceId"
+        },
+        "instanceShortId": {
+          "$ref": "#/definitions/InstanceShortId"
+        },
+        "schemaHash": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "compact": {
+          "type": "boolean",
+          "description": "true のとき params は ParamValue（スマホがキャッシュ済みの定義と schemaHash が一致）。"
+        },
+        "meterLayout": {
+          "$ref": "#/definitions/MeterLayout"
+        },
+        "params": {
+          "type": "array",
+          "maxItems": 512,
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/ParamDescriptor"
+              },
+              {
+                "$ref": "#/definitions/ParamValue"
+              }
+            ]
+          }
+        },
+        "state": {
+          "$ref": "#/definitions/JsonObject"
+        }
+      }
+    },
+    "PluginRegisterMessage": {
+      "title": "PluginRegisterMessage",
+      "description": "Plugin → Hub。接続後 5 秒以内に送る。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "v",
+        "type",
+        "payload"
+      ],
+      "properties": {
+        "v": {
+          "$ref": "#/definitions/ProtocolVersion"
+        },
+        "type": {
+          "type": "string",
+          "const": "plugin.register"
+        },
+        "id": {
+          "$ref": "#/definitions/MessageId"
+        },
+        "ts": {
+          "$ref": "#/definitions/Timestamp"
+        },
+        "payload": {
+          "$ref": "#/definitions/PluginRegisterPayload"
+        }
+      }
+    },
+    "PluginRegisterAckMessage": {
+      "title": "PluginRegisterAckMessage",
+      "description": "Hub → Plugin。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "v",
+        "type",
+        "payload"
+      ],
+      "properties": {
+        "v": {
+          "$ref": "#/definitions/ProtocolVersion"
+        },
+        "type": {
+          "type": "string",
+          "const": "plugin.register.ack"
+        },
+        "id": {
+          "$ref": "#/definitions/MessageId"
+        },
+        "ts": {
+          "$ref": "#/definitions/Timestamp"
+        },
+        "payload": {
+          "$ref": "#/definitions/PluginRegisterAckPayload"
+        }
+      }
+    },
+    "MeterControlMessage": {
+      "title": "MeterControlMessage",
+      "description": "Hub → Plugin。購読数 0→1 で enabled=true、1→0 で false。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "v",
+        "type",
+        "payload"
+      ],
+      "properties": {
+        "v": {
+          "$ref": "#/definitions/ProtocolVersion"
+        },
+        "type": {
+          "type": "string",
+          "const": "meter.control"
+        },
+        "id": {
+          "$ref": "#/definitions/MessageId"
+        },
+        "ts": {
+          "$ref": "#/definitions/Timestamp"
+        },
+        "payload": {
+          "$ref": "#/definitions/MeterControlPayload"
+        }
+      }
+    },
+    "ParamUpdateMessage": {
+      "title": "ParamUpdateMessage",
+      "description": "Plugin → Hub → Client。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "v",
+        "type",
+        "payload"
+      ],
+      "properties": {
+        "v": {
+          "$ref": "#/definitions/ProtocolVersion"
+        },
+        "type": {
+          "type": "string",
+          "const": "param.update"
+        },
+        "id": {
+          "$ref": "#/definitions/MessageId"
+        },
+        "ts": {
+          "$ref": "#/definitions/Timestamp"
+        },
+        "payload": {
+          "$ref": "#/definitions/ParamUpdatePayload"
+        }
+      }
+    },
+    "StateUpdateMessage": {
+      "title": "StateUpdateMessage",
+      "description": "Plugin → Hub → Client。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "v",
+        "type",
+        "payload"
+      ],
+      "properties": {
+        "v": {
+          "$ref": "#/definitions/ProtocolVersion"
+        },
+        "type": {
+          "type": "string",
+          "const": "state.update"
+        },
+        "id": {
+          "$ref": "#/definitions/MessageId"
+        },
+        "ts": {
+          "$ref": "#/definitions/Timestamp"
+        },
+        "payload": {
+          "$ref": "#/definitions/StateUpdatePayload"
+        }
+      }
+    },
+    "CommandInvokeMessage": {
+      "title": "CommandInvokeMessage",
+      "description": "Client → Hub → Plugin。id 必須（結果の対応付け）。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "v",
+        "type",
+        "payload",
+        "id"
+      ],
+      "properties": {
+        "v": {
+          "$ref": "#/definitions/ProtocolVersion"
+        },
+        "type": {
+          "type": "string",
+          "const": "command.invoke"
+        },
+        "id": {
+          "$ref": "#/definitions/MessageId"
+        },
+        "ts": {
+          "$ref": "#/definitions/Timestamp"
+        },
+        "payload": {
+          "$ref": "#/definitions/CommandInvokePayload"
+        }
+      }
+    },
+    "CommandResultMessage": {
+      "title": "CommandResultMessage",
+      "description": "Plugin → Hub → Client。id は command.invoke と同じ。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "v",
+        "type",
+        "payload",
+        "id"
+      ],
+      "properties": {
+        "v": {
+          "$ref": "#/definitions/ProtocolVersion"
+        },
+        "type": {
+          "type": "string",
+          "const": "command.result"
+        },
+        "id": {
+          "$ref": "#/definitions/MessageId"
+        },
+        "ts": {
+          "$ref": "#/definitions/Timestamp"
+        },
+        "payload": {
+          "$ref": "#/definitions/CommandResultPayload"
+        }
+      }
+    },
+    "ParamBeginMessage": {
+      "title": "ParamBeginMessage",
+      "description": "Client → Hub、および Hub → Plugin（参照カウント 0→1 のときだけ）。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "v",
+        "type",
+        "payload"
+      ],
+      "properties": {
+        "v": {
+          "$ref": "#/definitions/ProtocolVersion"
+        },
+        "type": {
+          "type": "string",
+          "const": "param.begin"
+        },
+        "id": {
+          "$ref": "#/definitions/MessageId"
+        },
+        "ts": {
+          "$ref": "#/definitions/Timestamp"
+        },
+        "payload": {
+          "$ref": "#/definitions/ParamGesturePayload"
+        }
+      }
+    },
+    "ParamEndMessage": {
+      "title": "ParamEndMessage",
+      "description": "Client → Hub、および Hub → Plugin（参照カウント 1→0 のときだけ）。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "v",
+        "type",
+        "payload"
+      ],
+      "properties": {
+        "v": {
+          "$ref": "#/definitions/ProtocolVersion"
+        },
+        "type": {
+          "type": "string",
+          "const": "param.end"
+        },
+        "id": {
+          "$ref": "#/definitions/MessageId"
+        },
+        "ts": {
+          "$ref": "#/definitions/Timestamp"
+        },
+        "payload": {
+          "$ref": "#/definitions/ParamGesturePayload"
+        }
+      }
+    },
+    "ClientParamSetMessage": {
+      "title": "ClientParamSetMessage",
+      "description": "Client → Hub。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "v",
+        "type",
+        "payload"
+      ],
+      "properties": {
+        "v": {
+          "$ref": "#/definitions/ProtocolVersion"
+        },
+        "type": {
+          "type": "string",
+          "const": "param.set"
+        },
+        "id": {
+          "$ref": "#/definitions/MessageId"
+        },
+        "ts": {
+          "$ref": "#/definitions/Timestamp"
+        },
+        "payload": {
+          "$ref": "#/definitions/ClientParamSetPayload"
+        }
+      }
+    },
+    "HubParamSetMessage": {
+      "title": "HubParamSetMessage",
+      "description": "Hub → Plugin。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "v",
+        "type",
+        "payload"
+      ],
+      "properties": {
+        "v": {
+          "$ref": "#/definitions/ProtocolVersion"
+        },
+        "type": {
+          "type": "string",
+          "const": "param.set"
+        },
+        "id": {
+          "$ref": "#/definitions/MessageId"
+        },
+        "ts": {
+          "$ref": "#/definitions/Timestamp"
+        },
+        "payload": {
+          "$ref": "#/definitions/HubParamSetPayload"
+        }
+      }
+    },
+    "SysPingMessage": {
+      "title": "SysPingMessage",
+      "description": "アプリ層ハートビート（5 秒間隔）。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "v",
+        "type",
+        "payload"
+      ],
+      "properties": {
+        "v": {
+          "$ref": "#/definitions/ProtocolVersion"
+        },
+        "type": {
+          "type": "string",
+          "const": "sys.ping"
+        },
+        "id": {
+          "$ref": "#/definitions/MessageId"
+        },
+        "ts": {
+          "$ref": "#/definitions/Timestamp"
+        },
+        "payload": {
+          "$ref": "#/definitions/EmptyObject"
+        }
+      }
+    },
+    "SysPongMessage": {
+      "title": "SysPongMessage",
+      "description": "sys.ping への応答。id は ping と同じ。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "v",
+        "type",
+        "payload"
+      ],
+      "properties": {
+        "v": {
+          "$ref": "#/definitions/ProtocolVersion"
+        },
+        "type": {
+          "type": "string",
+          "const": "sys.pong"
+        },
+        "id": {
+          "$ref": "#/definitions/MessageId"
+        },
+        "ts": {
+          "$ref": "#/definitions/Timestamp"
+        },
+        "payload": {
+          "$ref": "#/definitions/EmptyObject"
+        }
+      }
+    },
+    "SysErrorMessage": {
+      "title": "SysErrorMessage",
+      "description": "Hub → Client / Plugin。id は原因になった要求の id（あれば）。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "v",
+        "type",
+        "payload"
+      ],
+      "properties": {
+        "v": {
+          "$ref": "#/definitions/ProtocolVersion"
+        },
+        "type": {
+          "type": "string",
+          "const": "sys.error"
+        },
+        "id": {
+          "$ref": "#/definitions/MessageId"
+        },
+        "ts": {
+          "$ref": "#/definitions/Timestamp"
+        },
+        "payload": {
+          "$ref": "#/definitions/SysErrorPayload"
+        }
+      }
+    },
+    "AuthHelloMessage": {
+      "title": "AuthHelloMessage",
+      "description": "Client → Hub。接続後 5 秒以内に送る。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "v",
+        "type",
+        "payload"
+      ],
+      "properties": {
+        "v": {
+          "$ref": "#/definitions/ProtocolVersion"
+        },
+        "type": {
+          "type": "string",
+          "const": "auth.hello"
+        },
+        "id": {
+          "$ref": "#/definitions/MessageId"
+        },
+        "ts": {
+          "$ref": "#/definitions/Timestamp"
+        },
+        "payload": {
+          "$ref": "#/definitions/AuthHelloPayload"
+        }
+      }
+    },
+    "AuthPendingMessage": {
+      "title": "AuthPendingMessage",
+      "description": "Hub → Client。PC 側の承認待ち。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "v",
+        "type",
+        "payload"
+      ],
+      "properties": {
+        "v": {
+          "$ref": "#/definitions/ProtocolVersion"
+        },
+        "type": {
+          "type": "string",
+          "const": "auth.pending"
+        },
+        "id": {
+          "$ref": "#/definitions/MessageId"
+        },
+        "ts": {
+          "$ref": "#/definitions/Timestamp"
+        },
+        "payload": {
+          "$ref": "#/definitions/AuthPendingPayload"
+        }
+      }
+    },
+    "AuthOkMessage": {
+      "title": "AuthOkMessage",
+      "description": "Hub → Client。sessionToken は再接続ごとに新しくなる。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "v",
+        "type",
+        "payload"
+      ],
+      "properties": {
+        "v": {
+          "$ref": "#/definitions/ProtocolVersion"
+        },
+        "type": {
+          "type": "string",
+          "const": "auth.ok"
+        },
+        "id": {
+          "$ref": "#/definitions/MessageId"
+        },
+        "ts": {
+          "$ref": "#/definitions/Timestamp"
+        },
+        "payload": {
+          "$ref": "#/definitions/AuthOkPayload"
+        }
+      }
+    },
+    "InstancesListMessage": {
+      "title": "InstancesListMessage",
+      "description": "Hub → Client。認証直後とインスタンスの増減時。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "v",
+        "type",
+        "payload"
+      ],
+      "properties": {
+        "v": {
+          "$ref": "#/definitions/ProtocolVersion"
+        },
+        "type": {
+          "type": "string",
+          "const": "instances.list"
+        },
+        "id": {
+          "$ref": "#/definitions/MessageId"
+        },
+        "ts": {
+          "$ref": "#/definitions/Timestamp"
+        },
+        "payload": {
+          "$ref": "#/definitions/InstancesListPayload"
+        }
+      }
+    },
+    "InstanceSubscribeMessage": {
+      "title": "InstanceSubscribeMessage",
+      "description": "Client → Hub。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "v",
+        "type",
+        "payload"
+      ],
+      "properties": {
+        "v": {
+          "$ref": "#/definitions/ProtocolVersion"
+        },
+        "type": {
+          "type": "string",
+          "const": "instance.subscribe"
+        },
+        "id": {
+          "$ref": "#/definitions/MessageId"
+        },
+        "ts": {
+          "$ref": "#/definitions/Timestamp"
+        },
+        "payload": {
+          "$ref": "#/definitions/InstanceSubscribePayload"
+        }
+      }
+    },
+    "InstanceUnsubscribeMessage": {
+      "title": "InstanceUnsubscribeMessage",
+      "description": "Client → Hub。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "v",
+        "type",
+        "payload"
+      ],
+      "properties": {
+        "v": {
+          "$ref": "#/definitions/ProtocolVersion"
+        },
+        "type": {
+          "type": "string",
+          "const": "instance.unsubscribe"
+        },
+        "id": {
+          "$ref": "#/definitions/MessageId"
+        },
+        "ts": {
+          "$ref": "#/definitions/Timestamp"
+        },
+        "payload": {
+          "$ref": "#/definitions/InstanceUnsubscribePayload"
+        }
+      }
+    },
+    "InstanceSnapshotMessage": {
+      "title": "InstanceSnapshotMessage",
+      "description": "Hub → Client。購読応答。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "v",
+        "type",
+        "payload"
+      ],
+      "properties": {
+        "v": {
+          "$ref": "#/definitions/ProtocolVersion"
+        },
+        "type": {
+          "type": "string",
+          "const": "instance.snapshot"
+        },
+        "id": {
+          "$ref": "#/definitions/MessageId"
+        },
+        "ts": {
+          "$ref": "#/definitions/Timestamp"
+        },
+        "payload": {
+          "$ref": "#/definitions/InstanceSnapshotPayload"
+        }
+      }
+    },
+    "PluginToHubMessage": {
+      "title": "PluginToHubMessage",
+      "description": "/plugin 上でプラグインが送るメッセージ。",
+      "oneOf": [
+        {
+          "$ref": "#/definitions/PluginRegisterMessage"
+        },
+        {
+          "$ref": "#/definitions/ParamUpdateMessage"
+        },
+        {
+          "$ref": "#/definitions/StateUpdateMessage"
+        },
+        {
+          "$ref": "#/definitions/CommandResultMessage"
+        },
+        {
+          "$ref": "#/definitions/SysPingMessage"
+        }
+      ]
+    },
+    "HubToPluginMessage": {
+      "title": "HubToPluginMessage",
+      "description": "/plugin 上でハブが送るメッセージ。",
+      "oneOf": [
+        {
+          "$ref": "#/definitions/PluginRegisterAckMessage"
+        },
+        {
+          "$ref": "#/definitions/ParamBeginMessage"
+        },
+        {
+          "$ref": "#/definitions/HubParamSetMessage"
+        },
+        {
+          "$ref": "#/definitions/ParamEndMessage"
+        },
+        {
+          "$ref": "#/definitions/MeterControlMessage"
+        },
+        {
+          "$ref": "#/definitions/CommandInvokeMessage"
+        },
+        {
+          "$ref": "#/definitions/SysPongMessage"
+        },
+        {
+          "$ref": "#/definitions/SysErrorMessage"
+        }
+      ]
+    },
+    "ClientToHubMessage": {
+      "title": "ClientToHubMessage",
+      "description": "/client 上でスマホが送るメッセージ。",
+      "oneOf": [
+        {
+          "$ref": "#/definitions/AuthHelloMessage"
+        },
+        {
+          "$ref": "#/definitions/SysPingMessage"
+        },
+        {
+          "$ref": "#/definitions/InstanceSubscribeMessage"
+        },
+        {
+          "$ref": "#/definitions/InstanceUnsubscribeMessage"
+        },
+        {
+          "$ref": "#/definitions/ParamBeginMessage"
+        },
+        {
+          "$ref": "#/definitions/ClientParamSetMessage"
+        },
+        {
+          "$ref": "#/definitions/ParamEndMessage"
+        },
+        {
+          "$ref": "#/definitions/CommandInvokeMessage"
+        }
+      ]
+    },
+    "HubToClientMessage": {
+      "title": "HubToClientMessage",
+      "description": "/client 上でハブが送るメッセージ。",
+      "oneOf": [
+        {
+          "$ref": "#/definitions/AuthPendingMessage"
+        },
+        {
+          "$ref": "#/definitions/AuthOkMessage"
+        },
+        {
+          "$ref": "#/definitions/SysErrorMessage"
+        },
+        {
+          "$ref": "#/definitions/SysPongMessage"
+        },
+        {
+          "$ref": "#/definitions/InstancesListMessage"
+        },
+        {
+          "$ref": "#/definitions/InstanceSnapshotMessage"
+        },
+        {
+          "$ref": "#/definitions/ParamUpdateMessage"
+        },
+        {
+          "$ref": "#/definitions/StateUpdateMessage"
+        },
+        {
+          "$ref": "#/definitions/CommandResultMessage"
+        }
+      ]
+    }
+  }
+}

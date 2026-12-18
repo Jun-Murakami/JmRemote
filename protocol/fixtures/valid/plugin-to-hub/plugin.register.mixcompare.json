@@ -1,0 +1,82 @@
+{
+  "v": 1,
+  "type": "plugin.register",
+  "payload": {
+    "minV": 1,
+    "maxV": 1,
+    "localSecret": "3f9a1c0e7b2d4f6a8c1e3b5d7f9a2c4e6b8d0f1a3c5e7b9d2f4a6c8e0b1d3f5a",
+    "instanceId": "6f1d2c3b-4a59-4e8d-9c7b-1a2b3c4d5e6f",
+    "pluginType": "mixcompare",
+    "pluginName": "MixCompare",
+    "pluginVersion": "3.0.10",
+    "schemaHash": "mixcompare-3.0.10",
+    "format": "VST3",
+    "trackName": "",
+    "nickname": "Master Ref",
+    "capabilities": [
+      "params",
+      "meters",
+      "commands",
+      "identify"
+    ],
+    "meterLayout": {
+      "levelFields": [
+        "hostPeakL",
+        "hostPeakR",
+        "playlistPeakL",
+        "playlistPeakR",
+        "lufsM"
+      ],
+      "spectrumBins": 0
+    },
+    "params": [
+      {
+        "id": "SOURCE_SELECT",
+        "name": "Source",
+        "kind": "enum",
+        "defaultNorm": 0.0,
+        "value": 0.0,
+        "labels": [
+          "HOST",
+          "WAV"
+        ],
+        "displayText": "HOST"
+      },
+      {
+        "id": "HOST_GAIN",
+        "name": "Host Gain",
+        "kind": "float",
+        "minReal": -60.0,
+        "maxReal": 6.0,
+        "defaultNorm": 0.9090909090909091,
+        "value": 0.9090909090909091,
+        "unit": "dB",
+        "displayText": "0.0 dB"
+      },
+      {
+        "id": "LPF_ENABLED",
+        "name": "LPF",
+        "kind": "bool",
+        "defaultNorm": 0.0,
+        "value": 1.0,
+        "displayText": "On"
+      }
+    ],
+    "initialState": {
+      "activeTrackId": "trk_01",
+      "durationSec": 215.5,
+      "playlist": [
+        {
+          "id": "trk_01",
+          "title": "Reference_A.wav",
+          "durationSec": 215.5
+        },
+        {
+          "id": "trk_02",
+          "title": "リファレンス B 🎧.flac",
+          "durationSec": 187.25
+        }
+      ]
+    }
+  }
+}

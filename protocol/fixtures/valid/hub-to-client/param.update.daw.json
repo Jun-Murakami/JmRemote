@@ -1,0 +1,15 @@
+{
+  "v": 1,
+  "type": "param.update",
+  "ts": 1734480000133,
+  "payload": {
+    "instanceId": "6f1d2c3b-4a59-4e8d-9c7b-1a2b3c4d5e6f",
+    "changes": [
+      {
+        "id": "LPF_ENABLED",
+        "value": 0.0,
+        "displayText": "Off"
+      }
+    ]
+  }
+}

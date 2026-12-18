@@ -1,0 +1,17 @@
+{
+  "description": "FrameType 1（Level）。MixCompare の levelFields 5 要素。値は float32 で誤差なく表せるものを使う。",
+  "hex": "4a4d0101070000002a000000140000000000003f0000803e000000be0000803f000090c1",
+  "expect": {
+    "frameType": 1,
+    "instanceShortId": 7,
+    "seq": 42,
+    "payloadBytes": 20,
+    "levels": [
+      0.5,
+      0.25,
+      -0.125,
+      1.0,
+      -18.0
+    ]
+  }
+}

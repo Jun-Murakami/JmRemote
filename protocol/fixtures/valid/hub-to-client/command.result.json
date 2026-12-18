@@ -1,0 +1,12 @@
+{
+  "v": 1,
+  "type": "command.result",
+  "id": "cmd-2",
+  "ts": 1734480000135,
+  "payload": {
+    "ok": true,
+    "data": {
+      "selected": true
+    }
+  }
+}

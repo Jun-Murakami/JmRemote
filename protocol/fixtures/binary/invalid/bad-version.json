@@ -1,0 +1,8 @@
+{
+  "description": "Version 2。",
+  "hex": "4a4d02010700000001000000140000000000003f0000803e000000be0000803f000090c1",
+  "rejectedBy": [
+    "hub",
+    "client"
+  ]
+}

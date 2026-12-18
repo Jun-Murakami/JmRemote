@@ -1,0 +1,8 @@
+{
+  "description": "ヘッダ 16 バイトに満たない。",
+  "hex": "4a4d0101070000000100",
+  "rejectedBy": [
+    "hub",
+    "client"
+  ]
+}
