@@ -12,6 +12,8 @@ import { EDITOR_MODES, type EditorMode } from './modes';
 import { LOWER_STRIP, PATCH_STRIP, UPPER_STRIP } from './panel';
 
 const INK = '#192229';
+/** The plugin's PATCH_DARK, the colour of the patch name. */
+const PATCH_NAME_INK = '#1a2126';
 
 function ToneTab({
   slot,
@@ -197,8 +199,11 @@ export function EditorHeader({
               flex: 1,
               minWidth: 0,
               textAlign: 'left',
+              // As the plugin's PresetBar (FileNameDisplay): Red Hat Mono 15px, semi-bold.
               fontFamily: monoFontFamily,
-              fontSize: 16,
+              fontSize: 15,
+              fontWeight: 600,
+              color: PATCH_NAME_INK,
               overflow: 'hidden',
               textOverflow: 'ellipsis',
               whiteSpace: 'nowrap',
