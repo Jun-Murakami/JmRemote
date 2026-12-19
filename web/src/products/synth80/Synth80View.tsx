@@ -121,28 +121,34 @@ function PhoneBrowser({
           borderBottom: `1px solid ${LINE}`,
         }}
       >
+        {/* Portrait: the patch on its own row, then search, filters and Restore. Landscape: one row.
+            Restore always sits right of the filter button; the search box takes about half of the
+            width it would have alone with the filter button. */}
         <Box
           sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: wide ? 'nowrap' : 'wrap' }}
         >
-          <Box sx={{ flex: wide ? '1 1 140px' : '1 1 0', minWidth: 0, display: 'flex', order: 0 }}>
+          <Box sx={{ flex: wide ? '1 1 140px' : '1 0 100%', minWidth: 0, display: 'flex' }}>
             <CurrentPatch b={b} />
           </Box>
-          <Box
-            sx={{ display: 'flex', minWidth: 0, maxWidth: wide ? 220 : '60%', order: wide ? 3 : 1 }}
-          >
-            <RestoreButton b={b} />
-          </Box>
+          {/* One row that never wraps: a wrapping row breaks before Restore shrinks. */}
           <Box
             sx={{
               display: 'flex',
               alignItems: 'center',
               gap: 1,
-              order: 2,
-              flex: wide ? '2 1 220px' : '1 0 100%',
               minWidth: 0,
+              flex: wide ? '0 1 auto' : '1 0 100%',
             }}
           >
-            <SearchField b={b} />
+            <Box
+              sx={{
+                display: 'flex',
+                minWidth: 96,
+                flex: wide ? '0 1 180px' : '0 1 calc((100% - 52px) / 2)',
+              }}
+            >
+              <SearchField b={b} />
+            </Box>
             <Pill
               type="button"
               aria-pressed={badge > 0}
@@ -152,6 +158,11 @@ function PhoneBrowser({
               <Icon name="tune" />
               {badge > 0 && <span className="badge">{badge}</span>}
             </Pill>
+            <Box
+              sx={{ display: 'flex', minWidth: 0, flex: '0 1 auto', maxWidth: wide ? 220 : 'none' }}
+            >
+              <RestoreButton b={b} />
+            </Box>
           </Box>
         </Box>
         {(scope || b.ui.loadTarget !== 'patch') && (
@@ -313,10 +324,10 @@ function TabletBrowser({
         <Box sx={{ flex: '1 1 120px', display: 'flex', minWidth: 0 }}>
           <CurrentPatch b={b} />
         </Box>
-        <Box sx={{ flex: '2 1 180px', maxWidth: 360, display: 'flex', minWidth: 0 }}>
+        <Box sx={{ flex: '2 1 120px', maxWidth: 240, display: 'flex', minWidth: 0 }}>
           <SearchField b={b} />
         </Box>
-        <LoadToSegment b={b} />
+        <LoadToSegment b={b} compact />
         <Box sx={{ flex: '0 1 auto', maxWidth: 260, display: 'flex', minWidth: 0, ml: 'auto' }}>
           <RestoreButton b={b} />
         </Box>

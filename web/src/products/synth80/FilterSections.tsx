@@ -50,7 +50,6 @@ export function SearchField({ b }: { b: BrowserController }) {
         autoComplete="off"
         autoCorrect="off"
         spellCheck={false}
-        placeholder="Search name, folder, tag…"
         aria-label="Search presets"
         value={b.ui.filter.query}
         onChange={(e) => b.setFilter({ query: e.target.value })}
@@ -87,11 +86,15 @@ export function SearchField({ b }: { b: BrowserController }) {
   );
 }
 
-export function LoadToSegment({ b }: { b: BrowserController }) {
+/**
+ * LOAD TO: PATCH / UPPER / LOWER. `compact` (the tablet's top row) squeezes the labels to 2/3 of
+ * their width and trims the side padding, so the row keeps room for the patch name.
+ */
+export function LoadToSegment({ b, compact = false }: { b: BrowserController; compact?: boolean }) {
   return (
-    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexShrink: 0 }}>
       <Caption>LOAD TO</Caption>
-      <Segment role="group" aria-label="Load to">
+      <Segment role="group" aria-label="Load to" data-compact={compact || undefined}>
         {LOAD_TARGETS.map((t) => (
           <button
             key={t.value}
@@ -99,7 +102,7 @@ export function LoadToSegment({ b }: { b: BrowserController }) {
             aria-pressed={b.ui.loadTarget === t.value}
             onClick={() => b.setLoadTarget(t.value)}
           >
-            {t.label}
+            {compact ? <span className="squeeze">{t.label}</span> : t.label}
           </button>
         ))}
       </Segment>
