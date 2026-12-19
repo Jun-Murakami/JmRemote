@@ -91,6 +91,8 @@ export interface LcdKnobProps {
   /** Typed text → position, or null to ignore it. */
   parseValue?: (text: string) => number | null;
   disabled?: boolean;
+  /** Narrow cells (eight knobs in one row): the plugin's 10 px label and value. */
+  compact?: boolean;
   onBegin: () => void;
   onChange: (position: number) => void;
   onEnd: () => void;
@@ -105,6 +107,7 @@ export function LcdKnob({
   valueText,
   parseValue,
   disabled = false,
+  compact = false,
   onBegin,
   onChange,
   onEnd,
@@ -165,9 +168,9 @@ export function LcdKnob({
     >
       <Box
         sx={{
-          fontSize: '11px',
+          fontSize: compact ? '10px' : '11px',
           fontWeight: 700,
-          letterSpacing: '0.08em',
+          letterSpacing: compact ? '0.06em' : '0.08em',
           textTransform: 'uppercase',
           textAlign: 'center',
           lineHeight: 1.1,
@@ -247,12 +250,12 @@ export function LcdKnob({
           zIndex: 1,
           // Over the knob's lower gap, as the plugin's readout.
           mt: `-${Math.max(0, Math.round(size * 0.225 - 2))}px`,
-          width: Math.max(64, size + 16),
+          width: compact ? '100%' : Math.max(64, size + 16),
           height: 18,
           boxSizing: 'border-box',
           p: '0 2px',
           fontFamily: monoFontFamily,
-          fontSize: '11px',
+          fontSize: compact ? '10px' : '11px',
           fontWeight: 700,
           lineHeight: '16px',
           textAlign: 'center',

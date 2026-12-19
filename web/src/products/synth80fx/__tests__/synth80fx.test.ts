@@ -148,3 +148,25 @@ describe('layout and data', () => {
     expect(snap.params).toHaveLength(3 + SLOT_COUNT * 10);
   });
 });
+
+describe('notchedPanelPath', () => {
+  it('cuts the bottom-right corner with rounded edges', async () => {
+    const { notchedPanelPath } = await import('../Synth80FxView');
+    const d = notchedPanelPath(300, 500, 128, 200, 4);
+    expect(d.startsWith('M 4 0 H 296 A 4 4 0 0 1 300 4')).toBe(true);
+    // Down the right edge to the notch, along its top, down its left edge, then the bottom.
+    expect(d).toContain('V 296 A 4 4 0 0 1 296 300');
+    expect(d).toContain('H 176 A 4 4 0 0 0 172 304');
+    expect(d).toContain('V 496 A 4 4 0 0 1 168 500');
+    expect(d.endsWith('Z')).toBe(true);
+  });
+});
+
+describe('knobColumns', () => {
+  it('lays eight knobs in whole rows whatever the effect', async () => {
+    const { knobColumns } = await import('../SlotEditor');
+    expect(knobColumns(529)).toBe(8); // phone landscape: one row, like the plugin
+    expect(knobColumns(348)).toBe(4); // phone portrait: two rows of four
+    expect(knobColumns(300)).toBe(2);
+  });
+});

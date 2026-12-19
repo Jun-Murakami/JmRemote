@@ -73,6 +73,82 @@ function useWidth(): [(el: HTMLElement | null) => void, number] {
   return [setEl, width];
 }
 
+function useSize(): [(el: HTMLElement | null) => void, { w: number; h: number }] {
+  const [el, setEl] = useState<HTMLElement | null>(null);
+  const [size, setSize] = useState({ w: 0, h: 0 });
+  // One justified effect: observes the element's size (external system).
+  useEffect(() => {
+    if (!el) return;
+    const ro = new ResizeObserver(() => {
+      // The border box (the clip path is drawn in it), not the content rect.
+      const r = el.getBoundingClientRect();
+      const w = Math.round(r.width);
+      const h = Math.round(r.height);
+      setSize((cur) => (cur.w === w && cur.h === h ? cur : { w, h }));
+    });
+    ro.observe(el, { box: 'border-box' });
+    return () => ro.disconnect();
+  }, [el]);
+  return [setEl, size];
+}
+
+// Portrait: the LCD keeps PATCH VOLUME in its bottom-left corner and is cut away at the bottom
+// right, where the VOLUME fader and the meter sit on the metal (the plugin keeps them off the LCD).
+const NOTCH_W = 128;
+const NOTCH_FADER_H = 120;
+/** Fader label, cap room, value box (WhiteFader) and the gap to the LCD above. */
+const NOTCH_H = NOTCH_FADER_H + 68 + 12;
+const LCD_RADIUS = 4;
+
+/** The LCD's outline with the bottom-right notch, for clip-path (rounded like the panel). */
+export function notchedPanelPath(
+  w: number,
+  h: number,
+  notchW: number,
+  notchH: number,
+  r = LCD_RADIUS,
+) {
+  const nx = w - notchW;
+  const ny = h - notchH;
+  return [
+    `M ${r} 0 H ${w - r} A ${r} ${r} 0 0 1 ${w} ${r}`,
+    `V ${ny - r} A ${r} ${r} 0 0 1 ${w - r} ${ny}`,
+    `H ${nx + r} A ${r} ${r} 0 0 0 ${nx} ${ny + r}`,
+    `V ${h - r} A ${r} ${r} 0 0 1 ${nx - r} ${h}`,
+    `H ${r} A ${r} ${r} 0 0 1 0 ${h - r} V ${r} A ${r} ${r} 0 0 1 ${r} 0 Z`,
+  ].join(' ');
+}
+
+/** The panel's dark rim along the notch (the CSS border only follows the rectangle). */
+function NotchRim({ w, h }: { w: number; h: number }) {
+  const r = LCD_RADIUS;
+  const nx = w - NOTCH_W;
+  const ny = h - NOTCH_H;
+  const d = [
+    `M ${w - 0.5} ${ny - r - 2} V ${ny - r} A ${r - 0.5} ${r - 0.5} 0 0 1 ${w - r} ${ny - 0.5}`,
+    `H ${nx + r} A ${r + 0.5} ${r + 0.5} 0 0 0 ${nx - 0.5} ${ny + r}`,
+    `V ${h - r} A ${r - 0.5} ${r - 0.5} 0 0 1 ${nx - r} ${h - 0.5} H ${nx - r - 2}`,
+  ].join(' ');
+  return (
+    <Box
+      component="svg"
+      aria-hidden="true"
+      width={w}
+      height={h}
+      // The LCD gives its SVG a drop shadow; the rim is part of the panel, not a glyph on it.
+      style={{ filter: 'none' }}
+      sx={{ position: 'absolute', left: 0, top: 0, pointerEvents: 'none' }}
+    >
+      <path d={d} fill="none" stroke="rgba(0,0,0,0.5)" strokeWidth={1} />
+      <path
+        d={`M ${w - r} ${ny - 1.5} H ${nx + r}`}
+        stroke="rgba(255,255,255,0.08)"
+        strokeWidth={1}
+      />
+    </Box>
+  );
+}
+
 /** Several parameter changes one after another, each as its own gesture (as the plugin UI). */
 function writeAll(writes: readonly ParamWrite[], byId: Map<string, ParamControl>) {
   for (const w of writes) byId.get(w.id)?.commit(w.value);
@@ -113,7 +189,7 @@ function ChainBypass({ disabled }: { disabled: boolean }) {
   );
 }
 
-function PatchVolume({ disabled }: { disabled: boolean }) {
+function PatchVolume({ disabled, size = 52 }: { disabled: boolean; size?: number }) {
   const patch = useParam('PATCH_VOLUME');
   const min = patch.param?.minReal ?? -12;
   const max = patch.param?.maxReal ?? 12;
@@ -125,7 +201,7 @@ function PatchVolume({ disabled }: { disabled: boolean }) {
       position={v}
       defaultPosition={patch.param?.defaultNorm ?? 0.5}
       bipolar
-      size={52}
+      size={size}
       valueText={`${db >= 0 ? '+' : ''}${db.toFixed(1)} dB`}
       parseValue={(t) => {
         const n = Number.parseFloat(t.replace(/db/i, ''));
@@ -226,8 +302,11 @@ export function Synth80FxView() {
   const byId = useMemo(() => controlsById(slots), [slots]);
   const [selected, setSelected] = useState(0);
   const [measure, width] = useWidth();
-  const [lcdMeasure, lcdWidth] = useWidth();
+  const [lcdMeasure, lcdSize] = useSize();
+  // Inside the LCD's padding and border (the grid of knobs is laid out in it).
+  const lcdWidth = Math.max(0, lcdSize.w - 18);
   const wide = width >= WIDE;
+  const notched = !wide && lcdSize.w > NOTCH_W * 2 && lcdSize.h > NOTCH_H + 40;
 
   const typeCount = (s: (typeof slots)[number]) => s.type.param?.labels?.length ?? 16;
   const chain = slots.map((s) => {
@@ -267,16 +346,17 @@ export function Synth80FxView() {
         ref={measure}
         elevation={0}
         sx={{
-          // Landscape: as tall as its content, at the top (no empty black below it); it still
-          // scrolls when taller than the screen. Portrait: the whole height.
-          flex: wide ? '0 1 auto' : 1,
+          // As tall as its content, at the top: the metal shows the same margin above and below
+          // the LCD (no empty black below it). It still scrolls when taller than the screen.
+          flex: '0 1 auto',
           minHeight: 0,
           overflowY: 'auto',
           borderRadius: 1,
           p: 1.5,
           display: 'flex',
           flexDirection: wide ? 'row' : 'column',
-          alignItems: wide ? 'flex-start' : 'stretch',
+          // Landscape: the LCD is as tall as the VOLUME column beside it (as in the plugin window).
+          alignItems: 'stretch',
           gap: 2,
           scrollbarWidth: 'none',
           '&::-webkit-scrollbar': { display: 'none' },
@@ -284,66 +364,125 @@ export function Synth80FxView() {
         }}
       >
         <Box
-          ref={lcdMeasure}
           sx={{
-            flex: 1,
+            position: 'relative',
+            flex: wide ? 1 : '0 0 auto',
             minWidth: 0,
-            p: 1,
             display: 'flex',
             flexDirection: 'column',
-            gap: 1.25,
-            ...lcdPanelSx,
           }}
         >
-          <Box sx={{ display: 'flex', alignItems: 'center' }}>
-            <ChainBypass disabled={missing} />
-          </Box>
-          {types.length === 0 && (
-            <Typography sx={{ fontSize: '0.8rem', color: LCD_INK }}>
-              Waiting for the effect list from the plugin…
-            </Typography>
-          )}
-          <EffectChain
-            slots={chain}
-            types={types}
-            selected={selected}
-            disabled={missing}
-            onSelect={setSelected}
-            onToggleBypass={toggleBypass}
-            onSelectType={selectType}
-            onMove={move}
-          />
-          <Box sx={{ height: '1px', bgcolor: LCD_DIVIDER, mx: -1 }} />
-          <Box sx={{ display: 'flex', flexDirection: wide ? 'row' : 'column', gap: 1.5 }}>
-            <Box sx={{ flex: 1, minWidth: 0, py: 0.5 }}>
-              {sel && (
-                <SlotEditor
-                  slot={selected}
-                  type={findType(types, chain[selected].typeId)}
-                  bypassed={isOn(sel.bypass)}
-                  params={sel.params}
-                  width={editorWidth}
-                  disabled={missing}
-                />
+          <Box
+            ref={lcdMeasure}
+            sx={{
+              position: 'relative',
+              flex: wide ? 1 : '0 0 auto',
+              minWidth: 0,
+              p: 1,
+              pb: wide ? 1 : 0,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 1.25,
+              ...lcdPanelSx,
+              ...(notched && {
+                clipPath: `path('${notchedPanelPath(lcdSize.w, lcdSize.h, NOTCH_W, NOTCH_H)}')`,
+              }),
+            }}
+          >
+            <Box sx={{ display: 'flex', alignItems: 'center' }}>
+              <ChainBypass disabled={missing} />
+            </Box>
+            {types.length === 0 && (
+              <Typography sx={{ fontSize: '0.8rem', color: LCD_INK }}>
+                Waiting for the effect list from the plugin…
+              </Typography>
+            )}
+            <EffectChain
+              slots={chain}
+              types={types}
+              selected={selected}
+              disabled={missing}
+              onSelect={setSelected}
+              onToggleBypass={toggleBypass}
+              onSelectType={selectType}
+              onMove={move}
+            />
+            <Box sx={{ height: '1px', bgcolor: LCD_DIVIDER, mx: -1 }} />
+            <Box
+              sx={{ display: 'flex', flexDirection: wide ? 'row' : 'column', gap: wide ? 1.5 : 0 }}
+            >
+              <Box sx={{ flex: 1, minWidth: 0, py: 0.5, pb: wide ? 0.5 : 1.25 }}>
+                {sel && (
+                  <SlotEditor
+                    slot={selected}
+                    type={findType(types, chain[selected].typeId)}
+                    bypassed={isOn(sel.bypass)}
+                    params={sel.params}
+                    width={editorWidth}
+                    disabled={missing}
+                  />
+                )}
+              </Box>
+              {wide ? (
+                <Box
+                  sx={{
+                    flexShrink: 0,
+                    display: 'flex',
+                    justifyContent: 'center',
+                    width: 110,
+                    borderLeft: `1px dashed ${LCD_DIVIDER}`,
+                    pl: 1,
+                  }}
+                >
+                  <PatchVolume disabled={missing} />
+                </Box>
+              ) : (
+                // Portrait: PATCH VOLUME in the LCD's bottom-left corner; the rest of that row is
+                // the notch with the VOLUME fader and the meter on the metal.
+                <Box sx={{ display: 'flex', height: NOTCH_H }}>
+                  <Box
+                    sx={{
+                      flex: 1,
+                      minWidth: 0,
+                      ml: -1,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      borderTop: `1px dashed ${LCD_DIVIDER}`,
+                    }}
+                  >
+                    <PatchVolume disabled={missing} size={60} />
+                  </Box>
+                  <Box sx={{ width: NOTCH_W - 8, flexShrink: 0 }} />
+                </Box>
               )}
             </Box>
+            {notched && <NotchRim w={lcdSize.w} h={lcdSize.h} />}
+          </Box>
+          {!wide && (
             <Box
               sx={{
-                flexShrink: 0,
+                position: 'absolute',
+                right: 0,
+                bottom: 0,
+                width: NOTCH_W,
+                height: NOTCH_H,
+                pt: '12px',
+                pl: '12px',
+                boxSizing: 'border-box',
                 display: 'flex',
                 justifyContent: 'center',
-                ...(wide
-                  ? { width: 110, borderLeft: `1px dashed ${LCD_DIVIDER}`, pl: 1 }
-                  : { borderTop: `1px dashed ${LCD_DIVIDER}`, pt: 1.25 }),
               }}
             >
-              <PatchVolume disabled={missing} />
+              <MasterVolume disabled={missing} height={NOTCH_FADER_H} />
             </Box>
+          )}
+        </Box>
+        {wide && (
+          <Box sx={{ flexShrink: 0 }}>
+            <MasterVolume disabled={missing} height={170} />
           </Box>
-        </Box>
-        <Box sx={{ flexShrink: 0, pt: wide ? 0 : 0.5 }}>
-          <MasterVolume disabled={missing} height={wide ? 170 : 150} />
-        </Box>
+        )}
       </Paper>
     </ControlScreen>
   );
