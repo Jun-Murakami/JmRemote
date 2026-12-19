@@ -1,0 +1,272 @@
+// IPlug2RemoteBridge / IPlug2RemoteSession against a stub of the iPlug2 API (tests/stub). No network:
+// the hub's messages are fed in through the same queue the network thread uses, and the outgoing
+// parameter changes are read before they would go to the client.
+
+#include "IPlug2RemoteSession.h"
+#include "TestHarness.h"
+
+#include <cctype>
+#include <string>
+#include <vector>
+
+namespace jmremote {
+
+struct IPlug2RemoteBridgeTestAccess {
+    using Event = IPlug2RemoteBridge::Event;
+
+    /// What setEnabled(true) does to the bridge's own state, without starting the client.
+    static void prime(IPlug2RemoteBridge& b) {
+        b.enabled_ = true;
+        for (size_t i = 0; i < b.entries_.size(); ++i) {
+            b.entries_[i].lastSentNorm = b.describe(i).value;
+            b.entries_[i].hasSent = true;
+        }
+    }
+    static void connection(IPlug2RemoteBridge& b, bool connected) {
+        Event e;
+        e.kind = Event::Kind::Connection;
+        e.flag = connected;
+        e.a = connected ? "Connected" : "Disconnected from JmRemote Hub";
+        b.push(std::move(e));
+    }
+    static void begin(IPlug2RemoteBridge& b, const std::string& id) {
+        Event e;
+        e.kind = Event::Kind::ParamBegin;
+        e.a = id;
+        b.push(std::move(e));
+    }
+    static void set(IPlug2RemoteBridge& b, const std::string& id, double norm, const std::string& origin) {
+        Event e;
+        e.kind = Event::Kind::ParamSet;
+        e.a = id;
+        e.b = origin;
+        e.value = norm;
+        b.push(std::move(e));
+    }
+    static void end(IPlug2RemoteBridge& b, const std::string& id) {
+        Event e;
+        e.kind = Event::Kind::ParamEnd;
+        e.a = id;
+        b.push(std::move(e));
+    }
+    static void apply(IPlug2RemoteBridge& b) { b.applyQueuedEvents(); }
+    static std::vector<std::pair<std::string, std::vector<ParamChange>>> changes(IPlug2RemoteBridge& b) {
+        return b.collectParamChanges();
+    }
+};
+
+} // namespace jmremote
+
+using jmremote::IPlug2BridgeOptions;
+using jmremote::IPlug2RemoteBridge;
+using T = jmremote::IPlug2RemoteBridgeTestAccess;
+
+namespace {
+
+// 0: a gain in dB, 1: an enum, 2: a 0..1 generic value, 3: internal (not exposed)
+struct FakePlugin : iplug::IPlugAPIBase {
+    FakePlugin() : iplug::IPlugAPIBase(4) {
+        GetParam(0)->InitDouble("Master", -12.0, -30.0, 0.0, "dB");
+        GetParam(1)->InitEnum("FX 1 Type", 0, { "Off", "Synth Chorus", "Studio Chorus" });
+        GetParam(2)->InitDouble("FX 1 P0", 0.25, 0.0, 1.0, "");
+        GetParam(3)->InitDouble("Internal", 0.0, 0.0, 1.0, "");
+    }
+};
+
+IPlug2BridgeOptions options() {
+    IPlug2BridgeOptions o;
+    o.exposedParams = { { "MASTER_VOLUME", 0 }, { "SLOT1_TYPE", 1 }, { "SLOT1_P0", 2 },
+                        { "BAD_INDEX", 99 }, { "SLOT1_P0", 3 }, { "", 3 } };
+    o.instanceId = "test-instance";
+    return o;
+}
+
+std::string callsText(const FakePlugin& p) {
+    std::string out;
+    for (const auto& c : p.calls) {
+        char buf[64];
+        std::snprintf(buf, sizeof(buf), "%s:%d:%.3f ", c.what.c_str(), c.paramIdx, c.value);
+        out += buf;
+    }
+    return out;
+}
+
+} // namespace
+
+TEST_CASE(exposed_params_skip_bad_index_and_repeated_ids) {
+    FakePlugin plugin;
+    IPlug2RemoteBridge bridge(plugin, "synth80fx", "Synth-80 FX", "1.0.0", "VST3", options());
+    CHECK_EQ(bridge.numExposedParams(), static_cast<size_t>(3));
+    CHECK_EQ(bridge.instanceId(), std::string("test-instance"));
+}
+
+TEST_CASE(descriptors_follow_the_iparams) {
+    FakePlugin plugin;
+    IPlug2RemoteBridge bridge(plugin, "synth80fx", "Synth-80 FX", "1.0.0", "VST3", options());
+
+    const auto master = bridge.describe(0);
+    CHECK_EQ(master.id, std::string("MASTER_VOLUME"));
+    CHECK_EQ(master.name, std::string("Master"));
+    CHECK_EQ(master.kind, std::string("float"));
+    CHECK_EQ(master.unit, std::string("dB"));
+    CHECK(master.hasRealRange);
+    CHECK_EQ(master.minReal, -30.0);
+    CHECK_EQ(master.maxReal, 0.0);
+    CHECK_EQ(master.value, 0.6);
+    CHECK_EQ(master.defaultNorm, 0.6);
+    CHECK_EQ(master.displayText, std::string("-12.0"));
+
+    const auto type = bridge.describe(1);
+    CHECK_EQ(type.kind, std::string("enum"));
+    REQUIRE(type.labels.size() == 3);
+    CHECK_EQ(type.labels[0], std::string("Off"));
+    CHECK_EQ(type.labels[2], std::string("Studio Chorus"));
+    CHECK(!type.hasRealRange);
+    CHECK_EQ(type.displayText, std::string("Off"));
+}
+
+TEST_CASE(phone_gesture_drives_host_and_editor_in_order) {
+    FakePlugin plugin;
+    IPlug2RemoteBridge bridge(plugin, "synth80fx", "Synth-80 FX", "1.0.0", "VST3", options());
+    T::prime(bridge);
+
+    T::begin(bridge, "SLOT1_P0");
+    T::begin(bridge, "SLOT1_P0"); // a second phone: the host sees one gesture
+    T::set(bridge, "SLOT1_P0", 0.5, "phone-a");
+    T::set(bridge, "SLOT1_P0", 1.5, "phone-a"); // clamped
+    T::set(bridge, "NOT_EXPOSED", 0.5, "phone-a");
+    T::end(bridge, "SLOT1_P0");
+    T::end(bridge, "SLOT1_P0");
+    CHECK(plugin.calls.empty()); // nothing touches the plugin before OnIdle
+    T::apply(bridge);
+
+    CHECK_EQ(callsText(plugin), std::string("begin:2:0.000 setUI:2:0.500 setDelegate:2:0.500 "
+                                            "setUI:2:1.000 setDelegate:2:1.000 end:2:0.000 "));
+    CHECK_EQ(plugin.GetParam(2)->value_, 1.0);
+}
+
+TEST_CASE(lost_connection_ends_open_gestures) {
+    FakePlugin plugin;
+    IPlug2RemoteBridge bridge(plugin, "synth80fx", "Synth-80 FX", "1.0.0", "VST3", options());
+    T::prime(bridge);
+    T::begin(bridge, "MASTER_VOLUME");
+    T::begin(bridge, "SLOT1_TYPE");
+    T::end(bridge, "SLOT1_TYPE");
+    T::connection(bridge, false);
+    T::apply(bridge);
+    CHECK_EQ(callsText(plugin), std::string("begin:0:0.000 begin:1:0.000 end:1:0.000 end:0:0.000 "));
+}
+
+TEST_CASE(changes_are_sent_once_and_grouped_by_origin) {
+    FakePlugin plugin;
+    IPlug2RemoteBridge bridge(plugin, "synth80fx", "Synth-80 FX", "1.0.0", "VST3", options());
+    T::prime(bridge);
+
+    CHECK(T::changes(bridge).empty()); // the registration carried these values
+
+    plugin.GetParam(0)->value_ = -6.0; // host automation / the plugin's own editor
+    T::set(bridge, "SLOT1_TYPE", 1.0, "phone-a");
+    T::apply(bridge);
+    plugin.GetParam(3)->value_ = 0.5; // not exposed: never sent
+    auto batches = T::changes(bridge);
+    REQUIRE(batches.size() == 2);
+    CHECK_EQ(batches[0].first, std::string(""));
+    REQUIRE(batches[0].second.size() == 1);
+    CHECK_EQ(batches[0].second[0].id, std::string("MASTER_VOLUME"));
+    CHECK_EQ(batches[0].second[0].value, 0.8);
+    CHECK_EQ(batches[0].second[0].displayText, std::string("-6.0"));
+    CHECK_EQ(batches[1].first, std::string("phone-a"));
+    REQUIRE(batches[1].second.size() == 1);
+    CHECK_EQ(batches[1].second[0].id, std::string("SLOT1_TYPE"));
+    CHECK_EQ(batches[1].second[0].displayText, std::string("Studio Chorus"));
+
+    CHECK(T::changes(bridge).empty()); // sent once
+
+    // A phone value that changed nothing does not tag a later host change with its origin.
+    T::set(bridge, "SLOT1_P0", plugin.GetParam(2)->GetNormalized(), "phone-b");
+    T::apply(bridge);
+    CHECK(T::changes(bridge).empty());
+    plugin.GetParam(2)->value_ = 0.75;
+    batches = T::changes(bridge);
+    REQUIRE(batches.size() == 1);
+    CHECK_EQ(batches[0].first, std::string(""));
+}
+
+TEST_CASE(reconnection_sends_every_exposed_param_again) {
+    FakePlugin plugin;
+    IPlug2RemoteBridge bridge(plugin, "synth80fx", "Synth-80 FX", "1.0.0", "VST3", options());
+    T::prime(bridge);
+    T::connection(bridge, true);
+    T::apply(bridge);
+    const auto batches = T::changes(bridge);
+    REQUIRE(batches.size() == 1);
+    CHECK_EQ(batches[0].second.size(), static_cast<size_t>(3));
+    CHECK(T::changes(bridge).empty());
+}
+
+TEST_CASE(stalled_idle_caps_queued_values_but_keeps_gestures) {
+    FakePlugin plugin;
+    IPlug2RemoteBridge bridge(plugin, "synth80fx", "Synth-80 FX", "1.0.0", "VST3", options());
+    T::prime(bridge);
+    T::begin(bridge, "SLOT1_P0");
+    for (size_t i = 0; i < IPlug2RemoteBridge::kMaxQueuedParamSets + 100; ++i) T::set(bridge, "SLOT1_P0", 0.5, "");
+    T::end(bridge, "SLOT1_P0");
+    T::apply(bridge);
+    size_t sets = 0;
+    for (const auto& c : plugin.calls) sets += c.what == "setUI" ? 1 : 0;
+    CHECK_EQ(sets, IPlug2RemoteBridge::kMaxQueuedParamSets);
+    CHECK_EQ(plugin.calls.front().what, std::string("begin"));
+    CHECK_EQ(plugin.calls.back().what, std::string("end"));
+}
+
+TEST_CASE(nothing_is_applied_while_off) {
+    FakePlugin plugin;
+    IPlug2RemoteBridge bridge(plugin, "synth80fx", "Synth-80 FX", "1.0.0", "VST3", options());
+    T::set(bridge, "SLOT1_P0", 0.5, "");
+    bridge.processIdle(); // not enabled
+    CHECK(plugin.calls.empty());
+}
+
+TEST_CASE(random_instance_ids_are_uuid_v4) {
+    const auto a = IPlug2RemoteBridge::newInstanceId();
+    const auto b = IPlug2RemoteBridge::newInstanceId();
+    CHECK(a != b);
+    REQUIRE(a.size() == 36);
+    CHECK(a[8] == '-' && a[13] == '-' && a[18] == '-' && a[23] == '-');
+    CHECK(a[14] == '4');
+    CHECK(a[19] == '8' || a[19] == '9' || a[19] == 'a' || a[19] == 'b');
+    for (char c : a) CHECK(c == '-' || std::isxdigit(static_cast<unsigned char>(c)));
+}
+
+TEST_CASE(session_persists_instance_and_user_off) {
+    FakePlugin plugin;
+    jmremote::IPlug2RemoteSession::Product product;
+    product.pluginType = "synth80fx";
+    product.pluginName = "Synth-80 FX";
+    product.pluginVersion = "1.0.0";
+    jmremote::IPlug2RemoteSession session(plugin, product);
+
+    CHECK(session.persistedState().isEmpty());
+    CHECK(session.info().enabled);
+    CHECK(!session.info().running);
+
+    session.setUserEnabled(false);
+    CHECK(!session.info().enabled);
+    CHECK_EQ(session.info().status, std::string("Off"));
+    CHECK(session.persistedState().userOff);
+
+    jmremote::IPlug2RemoteSession::PersistedState restored;
+    restored.instanceId = "from-state";
+    restored.userOff = false;
+    session.restorePersistedState(restored);
+    CHECK_EQ(session.persistedState().instanceId, std::string("from-state"));
+    CHECK(session.info().enabled);
+    CHECK(!session.consumeIdentifyRequest());
+}
+
+TEST_CASE(standalone_is_named_like_juce) {
+    FakePlugin plugin;
+    CHECK_EQ(jmremote::IPlug2RemoteSession::formatNameFor(plugin), std::string("Standalone"));
+}
+
+int main() { return testharness::runAll(); }
