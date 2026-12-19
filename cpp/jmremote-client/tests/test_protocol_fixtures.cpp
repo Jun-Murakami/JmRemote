@@ -160,6 +160,78 @@ std::map<std::string, HubExpectation> hubToPluginExpectations() {
         CHECK_EQ(m->command, std::string("zeroeq.resetAll"));
         CHECK_EQ(m->argsJson, std::string("{}"));
     };
+    e["command.invoke.synth80-load-patch.json"] = [](const HubToPluginMessage& msg) {
+        const auto* m = as<CommandInvokeMessage>(msg);
+        REQUIRE(m != nullptr);
+        CHECK_EQ(m->id, std::string("cmd-20"));
+        CHECK_EQ(m->instanceId, kInstanceId);
+        CHECK_EQ(m->command, std::string("synth80.loadPatch"));
+        CHECK_EQ(m->argsJson, std::string(R"({"path":"- valsound/Bass/BS_Big01.80p"})"));
+    };
+    e["command.invoke.synth80-set-favorite.json"] = [](const HubToPluginMessage& msg) {
+        const auto* m = as<CommandInvokeMessage>(msg);
+        REQUIRE(m != nullptr);
+        CHECK_EQ(m->id, std::string("cmd-23"));
+        CHECK_EQ(m->instanceId, kInstanceId);
+        CHECK_EQ(m->command, std::string("synth80.setFavorite"));
+        CHECK_EQ(m->argsJson, std::string(R"({"path":"Lead/LD Sync.80p","favorite":true})"));
+    };
+    e["command.invoke.synth80-add-recent.json"] = [](const HubToPluginMessage& msg) {
+        const auto* m = as<CommandInvokeMessage>(msg);
+        REQUIRE(m != nullptr);
+        CHECK_EQ(m->id, std::string("cmd-24"));
+        CHECK_EQ(m->instanceId, kInstanceId);
+        CHECK_EQ(m->command, std::string("synth80.addRecent"));
+        CHECK_EQ(m->argsJson, std::string(R"({"path":"Lead/LD Sync.80p"})"));
+    };
+    e["command.invoke.synth80-capture-restore.json"] = [](const HubToPluginMessage& msg) {
+        const auto* m = as<CommandInvokeMessage>(msg);
+        REQUIRE(m != nullptr);
+        CHECK_EQ(m->id, std::string("cmd-25"));
+        CHECK_EQ(m->instanceId, kInstanceId);
+        CHECK_EQ(m->command, std::string("synth80.captureRestore"));
+        CHECK_EQ(m->argsJson, std::string(R"({})"));
+    };
+    e["command.invoke.synth80-restore.json"] = [](const HubToPluginMessage& msg) {
+        const auto* m = as<CommandInvokeMessage>(msg);
+        REQUIRE(m != nullptr);
+        CHECK_EQ(m->id, std::string("cmd-26"));
+        CHECK_EQ(m->instanceId, kInstanceId);
+        CHECK_EQ(m->command, std::string("synth80.restore"));
+        CHECK_EQ(m->argsJson, std::string(R"({})"));
+    };
+    e["command.invoke.synth80-discard-restore.json"] = [](const HubToPluginMessage& msg) {
+        const auto* m = as<CommandInvokeMessage>(msg);
+        REQUIRE(m != nullptr);
+        CHECK_EQ(m->id, std::string("cmd-27"));
+        CHECK_EQ(m->instanceId, kInstanceId);
+        CHECK_EQ(m->command, std::string("synth80.discardRestore"));
+        CHECK_EQ(m->argsJson, std::string(R"({})"));
+    };
+    e["command.invoke.synth80-set-tags.json"] = [](const HubToPluginMessage& msg) {
+        const auto* m = as<CommandInvokeMessage>(msg);
+        REQUIRE(m != nullptr);
+        CHECK_EQ(m->id, std::string("cmd-30"));
+        CHECK_EQ(m->instanceId, kInstanceId);
+        CHECK_EQ(m->command, std::string("synth80.setTags"));
+        CHECK_EQ(m->argsJson, std::string(R"({"path":"User/My Bass.80p","tags":["Bass","Lead"]})"));
+    };
+    e["command.invoke.synth80-load-tone.json"] = [](const HubToPluginMessage& msg) {
+        const auto* m = as<CommandInvokeMessage>(msg);
+        REQUIRE(m != nullptr);
+        CHECK_EQ(m->id, std::string("cmd-22"));
+        CHECK_EQ(m->instanceId, kInstanceId);
+        CHECK_EQ(m->command, std::string("synth80.loadTone"));
+        CHECK_EQ(m->argsJson,
+                 std::string(R"({"path":"Pad & Strings/PD Glass.80p","source":"lower","slot":"upper"})"));
+    };
+    e["command.invoke.synth80-set-nav-scope-clear.json"] = [](const HubToPluginMessage& msg) {
+        const auto* m = as<CommandInvokeMessage>(msg);
+        REQUIRE(m != nullptr);
+        CHECK_EQ(m->id, std::string("cmd-29"));
+        CHECK_EQ(m->command, std::string("synth80.setNavScope"));
+        CHECK_EQ(m->argsJson, std::string(R"({"paths":null})"));
+    };
     e["command.invoke.select-track-tricky.json"] = [](const HubToPluginMessage& msg) {
         const auto* m = as<CommandInvokeMessage>(msg);
         REQUIRE(m != nullptr);
@@ -239,6 +311,17 @@ std::map<std::string, std::vector<std::string>> hubToPluginCallbackExpectations(
     e["command.invoke.metering-reset.json"] = { R"(command:cmd-5:mixcompare.meteringReset:{"type":"peak"})" };
     e["command.invoke.seek.json"] = { R"(command:cmd-11:mixcompare.seek:{"positionSec":32.5})" };
     e["command.invoke.zeroeq-reset-all.json"] = { "command:cmd-4:zeroeq.resetAll:{}" };
+    e["command.invoke.synth80-load-tone.json"] = {
+        R"(command:cmd-22:synth80.loadTone:{"path":"Pad & Strings/PD Glass.80p","source":"lower","slot":"upper"})"
+    };
+    e["command.invoke.synth80-set-nav-scope-clear.json"] = { R"(command:cmd-29:synth80.setNavScope:{"paths":null})" };
+    e["command.invoke.synth80-load-patch.json"] = { R"(command:cmd-20:synth80.loadPatch:{"path":"- valsound/Bass/BS_Big01.80p"})" };
+    e["command.invoke.synth80-set-favorite.json"] = { R"(command:cmd-23:synth80.setFavorite:{"path":"Lead/LD Sync.80p","favorite":true})" };
+    e["command.invoke.synth80-add-recent.json"] = { R"(command:cmd-24:synth80.addRecent:{"path":"Lead/LD Sync.80p"})" };
+    e["command.invoke.synth80-capture-restore.json"] = { R"(command:cmd-25:synth80.captureRestore:{})" };
+    e["command.invoke.synth80-restore.json"] = { R"(command:cmd-26:synth80.restore:{})" };
+    e["command.invoke.synth80-discard-restore.json"] = { R"(command:cmd-27:synth80.discardRestore:{})" };
+    e["command.invoke.synth80-set-tags.json"] = { R"(command:cmd-30:synth80.setTags:{"path":"User/My Bass.80p","tags":["Bass","Lead"]})" };
     e["command.invoke.select-track-tricky.json"] = {
         "command:cmd-2:mixcompare.selectTrack:{\"trackId\":\"trk-\\\"type\\\":\\\"param.set\\\",\\\"id\\\":\\\"x\\\"-\\\\-"
         "\xE6\x97\xA5\xE6\x9C\xAC-\xF0\x9F\x8E\xA7\"}"
@@ -485,6 +568,23 @@ jmremote::PluginRegistration synth80FxRegistration() {
     return reg;
 }
 
+jmremote::PluginRegistration synth80Registration() {
+    jmremote::PluginRegistration reg;
+    reg.instanceId = "2c7d9e4a-1b3f-4a6e-9d8c-7f5e3a1b0c2d";
+    reg.pluginType = "synth80";
+    reg.pluginName = "Synth-80";
+    reg.pluginVersion = "1.0.31";
+    reg.schemaHash = "synth80-1.0.31";
+    reg.format = "VST3";
+    reg.trackName = "Lead Synth";
+    reg.trackColor = "#D5503A";
+    reg.capabilities = { "params", "meters", "commands", "identify" };
+    reg.meterLayout.levelFields = { "outPeakL", "outPeakR" };
+    // No parameters yet (the preset browser only); the state carries the library.
+    reg.initialStateJson = R"json({"presetMeta":{"tags":["Bass","Lead"],"folderAliases":{"bass":"Bass","leads":"Lead"},"prefixAliases":{"BS":"Bass","LD":"Lead"},"prefixPattern":"^([A-Za-z]{2,3})([ _])","artistFolderPrefix":"- ","keyModeLabels":["Whole","Split-2","Split-1","Dual"],"assignModeLabels":["Solo","Unison-1","Unison-2","Poly-1","Poly-2"],"recentLimit":30},"library":{"patches":[{"name":"BS_Big01","path":"- valsound/Bass/BS_Big01.80p","keyMode":0,"assignMode":3,"isFactory":true},{"name":"My Lead","path":"My Lead.80p","keyMode":3,"assignMode":1,"tags":["Lead"]},{"name":"Init","path":"builtin:init","isBuiltin":true}]},"current":{"path":"- valsound/Bass/BS_Big01.80p","name":"BS_Big01"},"favorites":["My Lead.80p"],"recent":["- valsound/Bass/BS_Big01.80p"],"restore":null})json";
+    return reg;
+}
+
 } // namespace
 
 namespace {
@@ -565,6 +665,11 @@ std::set<std::string> checkAllPluginToHubEncoders() {
         const auto encoded = encodePluginRegister(synth80FxRegistration(), kLocalSecret);
         CHECK(encoded.has_value());
         if (encoded) expectSameJson(fixture("plugin.register.synth80fx.json"), *encoded);
+    }
+    {
+        const auto encoded = encodePluginRegister(synth80Registration(), kLocalSecret);
+        CHECK(encoded.has_value());
+        if (encoded) expectSameJson(fixture("plugin.register.synth80.json"), *encoded);
     }
     {
         const auto encoded = encodeCommandResult("cmd-3", true, R"({"selected":true})", "");

@@ -88,7 +88,20 @@ export type CommandInvokePayload =
   | MixCompareSelectTrackCommand
   | MixCompareMeteringResetCommand
   | MixCompareSeekCommand
-  | ZeroEqResetAllCommand;
+  | ZeroEqResetAllCommand
+  | Synth80LoadPatchCommand
+  | Synth80LoadToneCommand
+  | Synth80SetFavoriteCommand
+  | Synth80AddRecentCommand
+  | Synth80CaptureRestoreCommand
+  | Synth80RestoreCommand
+  | Synth80DiscardRestoreCommand
+  | Synth80SetNavScopeCommand
+  | Synth80SetTagsCommand;
+/**
+ * Synth-80 のプリセットのライブラリ相対パス（例 "- valsound/Bass/BS_Big01.80p"）。組み込み Init は "builtin:init"。プラグインがライブラリの外を指すパスを拒む。
+ */
+export type Synth80PatchPath = string;
 /**
  * /client 上でスマホが送るメッセージ。
  */
@@ -480,6 +493,100 @@ export interface ZeroEqResetAllCommand {
   args: EmptyObject;
 }
 /**
+ * Synth-80: パッチを読み込む（エディタのブラウザでの読み込みと同じ）。
+ */
+export interface Synth80LoadPatchCommand {
+  instanceId: InstanceId;
+  command: 'synth80.loadPatch';
+  args: Synth80LoadPatchArgs;
+}
+export interface Synth80LoadPatchArgs {
+  path: Synth80PatchPath;
+}
+/**
+ * Synth-80: パッチの Upper / Lower のトーン（source）を、今の音色の slot に読み込む（ブラウザの LOAD TO: UPPER / LOWER）。
+ */
+export interface Synth80LoadToneCommand {
+  instanceId: InstanceId;
+  command: 'synth80.loadTone';
+  args: Synth80LoadToneArgs;
+}
+export interface Synth80LoadToneArgs {
+  path: Synth80PatchPath;
+  source: 'upper' | 'lower';
+  slot: 'upper' | 'lower';
+}
+/**
+ * Synth-80: ★ を付ける / 外す（全インスタンス共通の設定に保存）。
+ */
+export interface Synth80SetFavoriteCommand {
+  instanceId: InstanceId;
+  command: 'synth80.setFavorite';
+  args: Synth80SetFavoriteArgs;
+}
+export interface Synth80SetFavoriteArgs {
+  path: Synth80PatchPath;
+  favorite: boolean;
+}
+/**
+ * Synth-80: 「最近」の先頭に入れる（スマホで読み込んだパッチが 15 秒そのままだったとき。エディタの recentTracker と同じ）。
+ */
+export interface Synth80AddRecentCommand {
+  instanceId: InstanceId;
+  command: 'synth80.addRecent';
+  args: Synth80AddRecentArgs;
+}
+export interface Synth80AddRecentArgs {
+  path: Synth80PatchPath;
+}
+/**
+ * Synth-80: 今の音色（未保存の編集を含む）をスマホの復帰ポイントにする。
+ */
+export interface Synth80CaptureRestoreCommand {
+  instanceId: InstanceId;
+  command: 'synth80.captureRestore';
+  args: EmptyObject;
+}
+/**
+ * Synth-80: スマホの復帰ポイントの音色に戻す（復帰ポイントは残る）。
+ */
+export interface Synth80RestoreCommand {
+  instanceId: InstanceId;
+  command: 'synth80.restore';
+  args: EmptyObject;
+}
+/**
+ * Synth-80: スマホの復帰ポイントを捨てる。
+ */
+export interface Synth80DiscardRestoreCommand {
+  instanceId: InstanceId;
+  command: 'synth80.discardRestore';
+  args: EmptyObject;
+}
+/**
+ * Synth-80: ◀▶ と MIDI CC でパッチを巡回する範囲（絞り込み結果の並び）。null で解除。
+ */
+export interface Synth80SetNavScopeCommand {
+  instanceId: InstanceId;
+  command: 'synth80.setNavScope';
+  args: Synth80SetNavScopeArgs;
+}
+export interface Synth80SetNavScopeArgs {
+  paths: Synth80PatchPath[] | null;
+}
+/**
+ * Synth-80: プリセットのタグ（ファイルの meta.tags）を書き換える。null はキーを外してフォルダ名 / 接頭辞からの導出に戻す。組み込みと読み取り専用は拒む。
+ */
+export interface Synth80SetTagsCommand {
+  instanceId: InstanceId;
+  command: 'synth80.setTags';
+  args: Synth80SetTagsArgs;
+}
+export interface Synth80SetTagsArgs {
+  path: Synth80PatchPath;
+  tags: string[] | null;
+}
+/**
  * sys.ping への応答。id は ping と同じ。
  */
 export interface SysPongMessage {
@@ -792,4 +899,104 @@ export interface Synth80FxKnob {
     enumIdx: number;
   };
   bipolarCenter?: number;
+}
+export interface Synth80PresetMeta {
+  /**
+   * タグの語彙（この順でチップを並べる）。
+   *
+   * @maxItems 64
+   */
+  tags: string[];
+  /**
+   * フォルダ名（小文字）→ タグ。meta.tags の無いプリセットはパスの深い方のフォルダから引く。
+   */
+  folderAliases: {
+    [k: string]: string;
+  };
+  /**
+   * 名前の接頭辞（大文字）→ タグ。フォルダからも決まらないときに使う。
+   */
+  prefixAliases: {
+    [k: string]: string;
+  };
+  /**
+   * 接頭辞を切り出す正規表現（グループ 1 = 接頭辞、グループ 2 = 区切り）。
+   */
+  prefixPattern: string;
+  /**
+   * ファクトリーのルート直下でこの文字列から始まるフォルダはアーティスト（出どころ）。
+   */
+  artistFolderPrefix: string;
+  /**
+   * @maxItems 16
+   */
+  keyModeLabels: string[];
+  /**
+   * @maxItems 16
+   */
+  assignModeLabels: string[];
+  recentLimit: number;
+}
+export interface Synth80PresetEntry {
+  name: string;
+  path: Synth80PatchPath;
+  /**
+   * 0 Whole / 1 Split-2 / 2 Split-1 / 3 Dual
+   */
+  keyMode?: number;
+  /**
+   * 0 Solo / 1 Unison-1 / 2 Unison-2 / 3 Poly-1 / 4 Poly-2
+   */
+  assignMode?: number;
+  /**
+   * ファイルの meta.tags（キーがあるときだけ。空配列 = 明示的にタグ無し）。
+   *
+   * @maxItems 16
+   */
+  tags?: string[];
+  isFactory?: boolean;
+  isBuiltin?: boolean;
+  isReadOnly?: boolean;
+}
+/**
+ * Synth-80（シンセ本体）の構造化状態。presetMeta はタグの語彙と導出規則（Synth-80 の webui/src/preset-browser から生成。実行中は変わらない）、library はプリセットの一覧（エディタのブラウザと同じ走査結果）、current は今読み込んでいるパッチ、favorites / recent は全インスタンス共通の ★ と最近（preferences.json）、restore はスマホ用の復帰ポイント。接続後はトップレベルのキー単位で部分更新が届く。
+ */
+export interface Synth80State {
+  presetMeta: Synth80PresetMeta;
+  library: Synth80Library;
+  current: Synth80CurrentPatch;
+  /**
+   * @maxItems 4096
+   */
+  favorites: Synth80PatchPath[];
+  /**
+   * 新しい順。
+   *
+   * @maxItems 500
+   */
+  recent: Synth80PatchPath[];
+  /**
+   * スマホの復帰ポイント（synth80.captureRestore で作る）。null = 無し。
+   */
+  restore: Synth80RestorePoint | null;
+}
+export interface Synth80Library {
+  /**
+   * @maxItems 8192
+   */
+  patches: Synth80PresetEntry[];
+  /**
+   * プリセットのフォルダが読めなかった（macOS のアクセス許可など）。
+   */
+  accessError?: boolean;
+}
+export interface Synth80CurrentPatch {
+  /**
+   * null = 未保存の音色。
+   */
+  path: Synth80PatchPath | null;
+  name: string;
+}
+export interface Synth80RestorePoint {
+  name: string;
 }

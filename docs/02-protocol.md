@@ -162,6 +162,18 @@
 
 - `patch` の中身は製品ごとの State 定義に従う（スキーマの `MixCompareState` / `TinyVuState`）。ハブは中身を解釈せず、トップレベルのキー単位で上書きマージする。
 - TinyVU（`pluginType: "tinyvu"`）の状態は `{ "numChannels": 1 | 2 }` だけで、メインバスのチャンネル数が変わったときに送る。メーターは `levelFields` の `rmsDbL` / `rmsDbR`（短い窓の RMS、dBFS、無音は -120）で、VU の弾道はスマホ側で計算する。固有コマンドはない（`ui.identify` のみ）。
+- Synth-80（シンセ本体、`pluginType: "synth80"`）の状態は `Synth80State`。今はプリセットブラウザの分だけで、公開パラメータは無い（演奏用の画面は後の段階）。
+  - `presetMeta`：タグの語彙と導出規則（`tags`・`folderAliases`・`prefixAliases`・`prefixPattern`・`artistFolderPrefix`・`keyModeLabels`・`assignModeLabels`・`recentLimit`）。Synth-80 の `webui/src/preset-browser` の定数からビルド時に生成してプラグインに埋め込む。実行中は変わらない。語彙は製品ごと（Synth81Z は別）なので JmRemote には写さず、スマホはこれでタグを導く（meta.tags → 深い方のフォルダ名 → 名前の接頭辞）。
+  - `library.patches`：エディタのブラウザと同じ走査結果（名前・パス・Key Mode・Assign・meta.tags・ファクトリー / 組み込み / 読み取り専用の印）。`accessError` はプリセットのフォルダが読めなかったとき。
+  - `current`（今のパッチの `path` と `name`）、`favorites` / `recent`（全インスタンス共通の preferences.json）、`restore`（スマホの復帰ポイントの名前。無ければ null）。
+  - 接続後はトップレベルのキー単位で `state.update` が届く（ロードで `current`、★ で `favorites` など）。532 件のファクトリーで約 70 KB。
+  - コマンド（すべて `CommandInvokePayload` に列挙。パスは 1〜1024 文字、プラグインがプリセットのフォルダの外を拒む）：
+    - `synth80.loadPatch {path}`：エディタのブラウザでの読み込みと同じ（開いているエディタも追従）。
+    - `synth80.loadTone {path, source, slot}`：そのパッチの Upper / Lower のトーンを今の音色の slot へ（LOAD TO: UPPER / LOWER）。
+    - `synth80.setFavorite {path, favorite}`・`synth80.addRecent {path}`：★ と「最近」（スマホは読み込んで 15 秒そのままなら足す）。開いているエディタにも反映。
+    - `synth80.captureRestore {}`・`synth80.restore {}`・`synth80.discardRestore {}`：スマホの画面を開いた時点の音色に戻す Restore（エディタのブラウザとは別の復帰ポイント）。
+    - `synth80.setNavScope {paths | null}`：◀▶ と MIDI CC の巡回範囲（絞り込み結果の並び。64 KB に収まらないときは送らない）。
+    - `synth80.setTags {path, tags | null}`：タグの書き換え（null でフォルダ / 名前からの導出に戻す）。
 - Synth-80 FX（`pluginType: "synth80fx"`）の状態は `{ "fxMeta": { "types": [...] } }`（`Synth80FxState`）。エフェクトの種類ごとのノブ定義で、Synth-80 の `webui/src/synth80-effects.ts`（`EFFECT_TYPE_DEFS`）からビルド時に生成してプラグインに埋め込み、登録時に送る（実行中は変わらない）。定義を JmRemote に写さないので、Synth-80 でエフェクトを足してもスマホ側の修正は要らない。パラメータは `MASTER_VOLUME` / `PATCH_VOLUME` / `FX_MASTER_BYPASS` と、スロット 1〜5 の `SLOTn_TYPE`（enum の位置 = エフェクトの id）/ `SLOTn_P0`〜`P7`（0..1、定義で実値に直す）/ `SLOTn_BYPASS`。固有コマンドはない：種類の切り替え（種類と、その種類の既定値）とスロットの並べ替え（動いたスロットの全パラメータを新しい順に）は、プラグイン画面と同じくスマホがパラメータを 1 つずつジェスチャー付きで書く。
 - TestTone（`pluginType: "testtone"`）の状態も `{ "numChannels": 1 | 2 }`（`TestToneState`。1 = モノラルで R の切り替えは意味を持たない）。メーターは送らない（`meterLayout` は `levelFields: []`・`spectrumBins: 0`。JUCE アダプタはこのとき登録の `capabilities` から `meters` を外す）。固有コマンドはない。
 

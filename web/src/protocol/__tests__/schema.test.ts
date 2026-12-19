@@ -111,7 +111,9 @@ function productStates(): { name: string; field: string; state: unknown; definit
           ? 'TestToneState'
           : file.name.includes('synth80fx')
             ? 'Synth80FxState'
-            : 'MixCompareState';
+            : file.name.includes('synth80')
+              ? 'Synth80State'
+              : 'MixCompareState';
       if (field && msg.payload)
         out.push({ name: file.name, field, state: msg.payload[field], definition });
     }
@@ -130,7 +132,13 @@ describe('product state carried by fixtures', () => {
 
   it('covers every product state definition', () => {
     expect(new Set(states.map((s) => s.definition))).toEqual(
-      new Set(['MixCompareState', 'TinyVuState', 'TestToneState', 'Synth80FxState']),
+      new Set([
+        'MixCompareState',
+        'TinyVuState',
+        'TestToneState',
+        'Synth80FxState',
+        'Synth80State',
+      ]),
     );
   });
 

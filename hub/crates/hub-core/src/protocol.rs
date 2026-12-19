@@ -880,6 +880,15 @@ pub const ALLOWED_COMMANDS: &[&str] = &[
     "mixcompare.meteringReset",
     "mixcompare.seek",
     "zeroeq.resetAll",
+    "synth80.loadPatch",
+    "synth80.loadTone",
+    "synth80.setFavorite",
+    "synth80.addRecent",
+    "synth80.captureRestore",
+    "synth80.restore",
+    "synth80.discardRestore",
+    "synth80.setNavScope",
+    "synth80.setTags",
 ];
 
 pub fn is_allowed_command(cmd: &str) -> bool {
@@ -896,6 +905,70 @@ struct SelectTrackArgs {
 #[serde(rename_all = "camelCase")]
 struct SeekArgs {
     position_sec: f64,
+}
+
+/// Synth-80 preset paths (schema `Synth80PatchPath`): 1..=1024 characters. The plugin resolves
+/// them inside its preset folder and rejects anything outside it.
+const MAX_SYNTH80_PATH_CHARS: usize = 1024;
+const MAX_SYNTH80_NAV_PATHS: usize = 4096;
+const MAX_SYNTH80_TAGS: usize = 16;
+const MAX_SYNTH80_TAG_CHARS: usize = 64;
+
+fn valid_synth80_path(path: &str) -> bool {
+    let n = path.chars().count();
+    (1..=MAX_SYNTH80_PATH_CHARS).contains(&n)
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Synth80PathArgs {
+    path: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Synth80LoadToneArgs {
+    path: String,
+    source: String,
+    slot: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Synth80SetFavoriteArgs {
+    path: String,
+    /// Must be a boolean (serde rejects anything else); its value is the plugin's business.
+    #[allow(dead_code)]
+    favorite: bool,
+}
+
+/// `paths` / `tags` are required keys whose value may be null (Option alone would also accept a
+/// missing key).
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Synth80NavScopeArgs {
+    paths: Value,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Synth80SetTagsArgs {
+    path: String,
+    tags: Value,
+}
+
+fn is_tone_slot(s: &str) -> bool {
+    matches!(s, "upper" | "lower")
+}
+
+/// A JSON array of at most `max` strings each passing `ok`.
+fn string_array(v: &Value, max: usize, ok: impl Fn(&str) -> bool) -> bool {
+    v.as_array()
+        .is_some_and(|a| a.len() <= max && a.iter().all(|x| x.as_str().is_some_and(&ok)))
+}
+
+fn args_of<T: serde::de::DeserializeOwned>(args: &Value) -> Result<T, DecodeError> {
+    serde_json::from_value(args.clone()).map_err(|_| DecodeError::Invalid)
 }
 
 /// Longest `positionSec` the schema allows (a day).
@@ -916,7 +989,11 @@ impl CommandInvokePayload {
         require(self.args.is_object())?;
         match self.command.as_str() {
             // No arguments (the schema's EmptyObject).
-            "ui.identify" | "zeroeq.resetAll" => {
+            "ui.identify"
+            | "zeroeq.resetAll"
+            | "synth80.captureRestore"
+            | "synth80.restore"
+            | "synth80.discardRestore" => {
                 require(self.args.as_object().is_some_and(serde_json::Map::is_empty))
             }
             "mixcompare.selectTrack" => {
@@ -937,6 +1014,37 @@ impl CommandInvokePayload {
                     serde_json::from_value(self.args.clone()).map_err(|_| DecodeError::Invalid)?;
                 require(
                     a.position_sec.is_finite() && (0.0..=MAX_SEEK_SEC).contains(&a.position_sec),
+                )
+            }
+            "synth80.loadPatch" | "synth80.addRecent" => {
+                let a: Synth80PathArgs = args_of(&self.args)?;
+                require(valid_synth80_path(&a.path))
+            }
+            "synth80.loadTone" => {
+                let a: Synth80LoadToneArgs = args_of(&self.args)?;
+                require(
+                    valid_synth80_path(&a.path) && is_tone_slot(&a.source) && is_tone_slot(&a.slot),
+                )
+            }
+            "synth80.setFavorite" => {
+                let a: Synth80SetFavoriteArgs = args_of(&self.args)?;
+                require(valid_synth80_path(&a.path))
+            }
+            "synth80.setNavScope" => {
+                let a: Synth80NavScopeArgs = args_of(&self.args)?;
+                require(
+                    a.paths.is_null()
+                        || string_array(&a.paths, MAX_SYNTH80_NAV_PATHS, valid_synth80_path),
+                )
+            }
+            "synth80.setTags" => {
+                let a: Synth80SetTagsArgs = args_of(&self.args)?;
+                require(
+                    valid_synth80_path(&a.path)
+                        && (a.tags.is_null()
+                            || string_array(&a.tags, MAX_SYNTH80_TAGS, |t| {
+                                (1..=MAX_SYNTH80_TAG_CHARS).contains(&t.chars().count())
+                            })),
                 )
             }
             _ => Err(DecodeError::CommandForbidden),

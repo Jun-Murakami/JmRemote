@@ -426,6 +426,238 @@
         }
       }
     },
+    "Synth80PatchPath": {
+      "title": "Synth80PatchPath",
+      "description": "Synth-80 のプリセットのライブラリ相対パス（例 \"- valsound/Bass/BS_Big01.80p\"）。組み込み Init は \"builtin:init\"。プラグインがライブラリの外を指すパスを拒む。",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1024
+    },
+    "Synth80PresetMeta": {
+      "title": "Synth80PresetMeta",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "tags",
+        "folderAliases",
+        "prefixAliases",
+        "prefixPattern",
+        "artistFolderPrefix",
+        "keyModeLabels",
+        "assignModeLabels",
+        "recentLimit"
+      ],
+      "properties": {
+        "tags": {
+          "description": "タグの語彙（この順でチップを並べる）。",
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        },
+        "folderAliases": {
+          "description": "フォルダ名（小文字）→ タグ。meta.tags の無いプリセットはパスの深い方のフォルダから引く。",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "maxLength": 64
+          }
+        },
+        "prefixAliases": {
+          "description": "名前の接頭辞（大文字）→ タグ。フォルダからも決まらないときに使う。",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "maxLength": 64
+          }
+        },
+        "prefixPattern": {
+          "description": "接頭辞を切り出す正規表現（グループ 1 = 接頭辞、グループ 2 = 区切り）。",
+          "type": "string",
+          "maxLength": 256
+        },
+        "artistFolderPrefix": {
+          "description": "ファクトリーのルート直下でこの文字列から始まるフォルダはアーティスト（出どころ）。",
+          "type": "string",
+          "maxLength": 16
+        },
+        "keyModeLabels": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "type": "string",
+            "maxLength": 32
+          }
+        },
+        "assignModeLabels": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "type": "string",
+            "maxLength": 32
+          }
+        },
+        "recentLimit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 500
+        }
+      }
+    },
+    "Synth80PresetEntry": {
+      "title": "Synth80PresetEntry",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "path"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "path": {
+          "$ref": "#/definitions/Synth80PatchPath"
+        },
+        "keyMode": {
+          "description": "0 Whole / 1 Split-2 / 2 Split-1 / 3 Dual",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 15
+        },
+        "assignMode": {
+          "description": "0 Solo / 1 Unison-1 / 2 Unison-2 / 3 Poly-1 / 4 Poly-2",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 15
+        },
+        "tags": {
+          "description": "ファイルの meta.tags（キーがあるときだけ。空配列 = 明示的にタグ無し）。",
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "type": "string",
+            "maxLength": 64
+          }
+        },
+        "isFactory": {
+          "type": "boolean"
+        },
+        "isBuiltin": {
+          "type": "boolean"
+        },
+        "isReadOnly": {
+          "type": "boolean"
+        }
+      }
+    },
+    "Synth80State": {
+      "title": "Synth80State",
+      "description": "Synth-80（シンセ本体）の構造化状態。presetMeta はタグの語彙と導出規則（Synth-80 の webui/src/preset-browser から生成。実行中は変わらない）、library はプリセットの一覧（エディタのブラウザと同じ走査結果）、current は今読み込んでいるパッチ、favorites / recent は全インスタンス共通の ★ と最近（preferences.json）、restore はスマホ用の復帰ポイント。接続後はトップレベルのキー単位で部分更新が届く。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "presetMeta",
+        "library",
+        "current",
+        "favorites",
+        "recent",
+        "restore"
+      ],
+      "properties": {
+        "presetMeta": {
+          "$ref": "#/definitions/Synth80PresetMeta"
+        },
+        "library": {
+          "title": "Synth80Library",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "patches"
+          ],
+          "properties": {
+            "patches": {
+              "type": "array",
+              "maxItems": 8192,
+              "items": {
+                "$ref": "#/definitions/Synth80PresetEntry"
+              }
+            },
+            "accessError": {
+              "description": "プリセットのフォルダが読めなかった（macOS のアクセス許可など）。",
+              "type": "boolean"
+            }
+          }
+        },
+        "current": {
+          "title": "Synth80CurrentPatch",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "path",
+            "name"
+          ],
+          "properties": {
+            "path": {
+              "description": "null = 未保存の音色。",
+              "oneOf": [
+                {
+                  "$ref": "#/definitions/Synth80PatchPath"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "name": {
+              "type": "string",
+              "maxLength": 256
+            }
+          }
+        },
+        "favorites": {
+          "type": "array",
+          "maxItems": 4096,
+          "items": {
+            "$ref": "#/definitions/Synth80PatchPath"
+          }
+        },
+        "recent": {
+          "description": "新しい順。",
+          "type": "array",
+          "maxItems": 500,
+          "items": {
+            "$ref": "#/definitions/Synth80PatchPath"
+          }
+        },
+        "restore": {
+          "description": "スマホの復帰ポイント（synth80.captureRestore で作る）。null = 無し。",
+          "oneOf": [
+            {
+              "title": "Synth80RestorePoint",
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "name"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "maxLength": 256
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
     "Synth80FxEffectType": {
       "title": "Synth80FxEffectType",
       "description": "エフェクト 1 種類。id は SLOTn_TYPE の enum の位置（0 = Off）。knobs の並び = 表示順。",
@@ -667,6 +899,321 @@
         }
       }
     },
+    "Synth80LoadPatchCommand": {
+      "title": "Synth80LoadPatchCommand",
+      "description": "Synth-80: パッチを読み込む（エディタのブラウザでの読み込みと同じ）。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "instanceId",
+        "command",
+        "args"
+      ],
+      "properties": {
+        "instanceId": {
+          "$ref": "#/definitions/InstanceId"
+        },
+        "command": {
+          "type": "string",
+          "const": "synth80.loadPatch"
+        },
+        "args": {
+          "title": "Synth80LoadPatchArgs",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "path"
+          ],
+          "properties": {
+            "path": {
+              "$ref": "#/definitions/Synth80PatchPath"
+            }
+          }
+        }
+      }
+    },
+    "Synth80LoadToneCommand": {
+      "title": "Synth80LoadToneCommand",
+      "description": "Synth-80: パッチの Upper / Lower のトーン（source）を、今の音色の slot に読み込む（ブラウザの LOAD TO: UPPER / LOWER）。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "instanceId",
+        "command",
+        "args"
+      ],
+      "properties": {
+        "instanceId": {
+          "$ref": "#/definitions/InstanceId"
+        },
+        "command": {
+          "type": "string",
+          "const": "synth80.loadTone"
+        },
+        "args": {
+          "title": "Synth80LoadToneArgs",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "path",
+            "source",
+            "slot"
+          ],
+          "properties": {
+            "path": {
+              "$ref": "#/definitions/Synth80PatchPath"
+            },
+            "source": {
+              "type": "string",
+              "enum": [
+                "upper",
+                "lower"
+              ]
+            },
+            "slot": {
+              "type": "string",
+              "enum": [
+                "upper",
+                "lower"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "Synth80SetFavoriteCommand": {
+      "title": "Synth80SetFavoriteCommand",
+      "description": "Synth-80: ★ を付ける / 外す（全インスタンス共通の設定に保存）。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "instanceId",
+        "command",
+        "args"
+      ],
+      "properties": {
+        "instanceId": {
+          "$ref": "#/definitions/InstanceId"
+        },
+        "command": {
+          "type": "string",
+          "const": "synth80.setFavorite"
+        },
+        "args": {
+          "title": "Synth80SetFavoriteArgs",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "path",
+            "favorite"
+          ],
+          "properties": {
+            "path": {
+              "$ref": "#/definitions/Synth80PatchPath"
+            },
+            "favorite": {
+              "type": "boolean"
+            }
+          }
+        }
+      }
+    },
+    "Synth80AddRecentCommand": {
+      "title": "Synth80AddRecentCommand",
+      "description": "Synth-80: 「最近」の先頭に入れる（スマホで読み込んだパッチが 15 秒そのままだったとき。エディタの recentTracker と同じ）。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "instanceId",
+        "command",
+        "args"
+      ],
+      "properties": {
+        "instanceId": {
+          "$ref": "#/definitions/InstanceId"
+        },
+        "command": {
+          "type": "string",
+          "const": "synth80.addRecent"
+        },
+        "args": {
+          "title": "Synth80AddRecentArgs",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "path"
+          ],
+          "properties": {
+            "path": {
+              "$ref": "#/definitions/Synth80PatchPath"
+            }
+          }
+        }
+      }
+    },
+    "Synth80CaptureRestoreCommand": {
+      "title": "Synth80CaptureRestoreCommand",
+      "description": "Synth-80: 今の音色（未保存の編集を含む）をスマホの復帰ポイントにする。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "instanceId",
+        "command",
+        "args"
+      ],
+      "properties": {
+        "instanceId": {
+          "$ref": "#/definitions/InstanceId"
+        },
+        "command": {
+          "type": "string",
+          "const": "synth80.captureRestore"
+        },
+        "args": {
+          "$ref": "#/definitions/EmptyObject"
+        }
+      }
+    },
+    "Synth80RestoreCommand": {
+      "title": "Synth80RestoreCommand",
+      "description": "Synth-80: スマホの復帰ポイントの音色に戻す（復帰ポイントは残る）。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "instanceId",
+        "command",
+        "args"
+      ],
+      "properties": {
+        "instanceId": {
+          "$ref": "#/definitions/InstanceId"
+        },
+        "command": {
+          "type": "string",
+          "const": "synth80.restore"
+        },
+        "args": {
+          "$ref": "#/definitions/EmptyObject"
+        }
+      }
+    },
+    "Synth80DiscardRestoreCommand": {
+      "title": "Synth80DiscardRestoreCommand",
+      "description": "Synth-80: スマホの復帰ポイントを捨てる。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "instanceId",
+        "command",
+        "args"
+      ],
+      "properties": {
+        "instanceId": {
+          "$ref": "#/definitions/InstanceId"
+        },
+        "command": {
+          "type": "string",
+          "const": "synth80.discardRestore"
+        },
+        "args": {
+          "$ref": "#/definitions/EmptyObject"
+        }
+      }
+    },
+    "Synth80SetNavScopeCommand": {
+      "title": "Synth80SetNavScopeCommand",
+      "description": "Synth-80: ◀▶ と MIDI CC でパッチを巡回する範囲（絞り込み結果の並び）。null で解除。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "instanceId",
+        "command",
+        "args"
+      ],
+      "properties": {
+        "instanceId": {
+          "$ref": "#/definitions/InstanceId"
+        },
+        "command": {
+          "type": "string",
+          "const": "synth80.setNavScope"
+        },
+        "args": {
+          "title": "Synth80SetNavScopeArgs",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "paths"
+          ],
+          "properties": {
+            "paths": {
+              "oneOf": [
+                {
+                  "type": "array",
+                  "maxItems": 4096,
+                  "items": {
+                    "$ref": "#/definitions/Synth80PatchPath"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    "Synth80SetTagsCommand": {
+      "title": "Synth80SetTagsCommand",
+      "description": "Synth-80: プリセットのタグ（ファイルの meta.tags）を書き換える。null はキーを外してフォルダ名 / 接頭辞からの導出に戻す。組み込みと読み取り専用は拒む。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "instanceId",
+        "command",
+        "args"
+      ],
+      "properties": {
+        "instanceId": {
+          "$ref": "#/definitions/InstanceId"
+        },
+        "command": {
+          "type": "string",
+          "const": "synth80.setTags"
+        },
+        "args": {
+          "title": "Synth80SetTagsArgs",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "path",
+            "tags"
+          ],
+          "properties": {
+            "path": {
+              "$ref": "#/definitions/Synth80PatchPath"
+            },
+            "tags": {
+              "oneOf": [
+                {
+                  "type": "array",
+                  "maxItems": 16,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
     "CommandInvokePayload": {
       "title": "CommandInvokePayload",
       "oneOf": [
@@ -684,6 +1231,33 @@
         },
         {
           "$ref": "#/definitions/ZeroEqResetAllCommand"
+        },
+        {
+          "$ref": "#/definitions/Synth80LoadPatchCommand"
+        },
+        {
+          "$ref": "#/definitions/Synth80LoadToneCommand"
+        },
+        {
+          "$ref": "#/definitions/Synth80SetFavoriteCommand"
+        },
+        {
+          "$ref": "#/definitions/Synth80AddRecentCommand"
+        },
+        {
+          "$ref": "#/definitions/Synth80CaptureRestoreCommand"
+        },
+        {
+          "$ref": "#/definitions/Synth80RestoreCommand"
+        },
+        {
+          "$ref": "#/definitions/Synth80DiscardRestoreCommand"
+        },
+        {
+          "$ref": "#/definitions/Synth80SetNavScopeCommand"
+        },
+        {
+          "$ref": "#/definitions/Synth80SetTagsCommand"
         }
       ]
     },

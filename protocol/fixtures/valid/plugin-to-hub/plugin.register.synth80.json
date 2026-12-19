@@ -1,0 +1,100 @@
+{
+  "v": 1,
+  "type": "plugin.register",
+  "payload": {
+    "minV": 1,
+    "maxV": 1,
+    "localSecret": "3f9a1c0e7b2d4f6a8c1e3b5d7f9a2c4e6b8d0f1a3c5e7b9d2f4a6c8e0b1d3f5a",
+    "instanceId": "2c7d9e4a-1b3f-4a6e-9d8c-7f5e3a1b0c2d",
+    "pluginType": "synth80",
+    "pluginName": "Synth-80",
+    "pluginVersion": "1.0.31",
+    "schemaHash": "synth80-1.0.31",
+    "format": "VST3",
+    "trackName": "Lead Synth",
+    "trackColor": "#d5503a",
+    "nickname": "",
+    "capabilities": [
+      "params",
+      "meters",
+      "commands",
+      "identify"
+    ],
+    "meterLayout": {
+      "levelFields": [
+        "outPeakL",
+        "outPeakR"
+      ],
+      "spectrumBins": 0
+    },
+    "params": [],
+    "initialState": {
+      "presetMeta": {
+        "tags": [
+          "Bass",
+          "Lead"
+        ],
+        "folderAliases": {
+          "bass": "Bass",
+          "leads": "Lead"
+        },
+        "prefixAliases": {
+          "BS": "Bass",
+          "LD": "Lead"
+        },
+        "prefixPattern": "^([A-Za-z]{2,3})([ _])",
+        "artistFolderPrefix": "- ",
+        "keyModeLabels": [
+          "Whole",
+          "Split-2",
+          "Split-1",
+          "Dual"
+        ],
+        "assignModeLabels": [
+          "Solo",
+          "Unison-1",
+          "Unison-2",
+          "Poly-1",
+          "Poly-2"
+        ],
+        "recentLimit": 30
+      },
+      "library": {
+        "patches": [
+          {
+            "name": "BS_Big01",
+            "path": "- valsound/Bass/BS_Big01.80p",
+            "keyMode": 0,
+            "assignMode": 3,
+            "isFactory": true
+          },
+          {
+            "name": "My Lead",
+            "path": "My Lead.80p",
+            "keyMode": 3,
+            "assignMode": 1,
+            "tags": [
+              "Lead"
+            ]
+          },
+          {
+            "name": "Init",
+            "path": "builtin:init",
+            "isBuiltin": true
+          }
+        ]
+      },
+      "current": {
+        "path": "- valsound/Bass/BS_Big01.80p",
+        "name": "BS_Big01"
+      },
+      "favorites": [
+        "My Lead.80p"
+      ],
+      "recent": [
+        "- valsound/Bass/BS_Big01.80p"
+      ],
+      "restore": null
+    }
+  }
+}
