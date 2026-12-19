@@ -27,8 +27,70 @@
       ],
       "spectrumBins": 0
     },
-    "params": [],
+    "params": [
+      {
+        "id": "MASTER_VOLUME",
+        "name": "Master",
+        "kind": "float",
+        "minReal": -30.0,
+        "maxReal": 0.0,
+        "defaultNorm": 1.0,
+        "value": 0.6,
+        "unit": "dB",
+        "displayText": "-12.0 dB"
+      },
+      {
+        "id": "KEY_MODE",
+        "name": "Key Mode",
+        "kind": "enum",
+        "defaultNorm": 0.0,
+        "value": 0.0,
+        "labels": [
+          "Whole",
+          "Split-2",
+          "Split-1",
+          "Dual"
+        ],
+        "displayText": "Whole"
+      },
+      {
+        "id": "UPPER_VCF_CUTOFF",
+        "name": "VCF Cutoff",
+        "kind": "float",
+        "minReal": 5.0,
+        "maxReal": 20000.0,
+        "defaultNorm": 1.0,
+        "value": 0.75,
+        "unit": "Hz",
+        "displayText": "4.0k Hz"
+      }
+    ],
     "initialState": {
+      "fxMeta": {
+        "types": [
+          {
+            "id": 0,
+            "name": "Off",
+            "knobs": []
+          },
+          {
+            "id": 7,
+            "name": "EQ",
+            "knobs": [
+              {
+                "paramOffset": 0,
+                "label": "Low\nGain",
+                "unit": "dB",
+                "min": -24,
+                "max": 12,
+                "bipolarCenter": 0,
+                "precision": 1,
+                "defaultValue": 0.5
+              }
+            ]
+          }
+        ]
+      },
       "presetMeta": {
         "tags": [
           "Bass",

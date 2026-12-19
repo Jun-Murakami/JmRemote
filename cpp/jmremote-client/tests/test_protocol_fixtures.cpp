@@ -580,8 +580,41 @@ jmremote::PluginRegistration synth80Registration() {
     reg.trackColor = "#D5503A";
     reg.capabilities = { "params", "meters", "commands", "identify" };
     reg.meterLayout.levelFields = { "outPeakL", "outPeakR" };
-    // No parameters yet (the preset browser only); the state carries the library.
-    reg.initialStateJson = R"json({"presetMeta":{"tags":["Bass","Lead"],"folderAliases":{"bass":"Bass","leads":"Lead"},"prefixAliases":{"BS":"Bass","LD":"Lead"},"prefixPattern":"^([A-Za-z]{2,3})([ _])","artistFolderPrefix":"- ","keyModeLabels":["Whole","Split-2","Split-1","Dual"],"assignModeLabels":["Solo","Unison-1","Unison-2","Poly-1","Poly-2"],"recentLimit":30},"library":{"patches":[{"name":"BS_Big01","path":"- valsound/Bass/BS_Big01.80p","keyMode":0,"assignMode":3,"isFactory":true},{"name":"My Lead","path":"My Lead.80p","keyMode":3,"assignMode":1,"tags":["Lead"]},{"name":"Init","path":"builtin:init","isBuiltin":true}]},"current":{"path":"- valsound/Bass/BS_Big01.80p","name":"BS_Big01"},"favorites":["My Lead.80p"],"recent":["- valsound/Bass/BS_Big01.80p"],"restore":null})json";
+    // The editor's parameters (a few of them here), with readouts formatted as the plugin's own
+    // panel shows them; the state carries the library and the effect rack's definitions.
+    jmremote::ParamDescriptor master;
+    master.id = "MASTER_VOLUME";
+    master.name = "Master";
+    master.kind = "float";
+    master.minReal = -30.0;
+    master.maxReal = 0.0;
+    master.hasRealRange = true;
+    master.defaultNorm = 1.0;
+    master.value = 0.6;
+    master.unit = "dB";
+    master.displayText = "-12.0 dB";
+    reg.params.push_back(master);
+    jmremote::ParamDescriptor keyMode;
+    keyMode.id = "KEY_MODE";
+    keyMode.name = "Key Mode";
+    keyMode.kind = "enum";
+    keyMode.labels = { "Whole", "Split-2", "Split-1", "Dual" };
+    keyMode.value = 0.0;
+    keyMode.displayText = "Whole";
+    reg.params.push_back(keyMode);
+    jmremote::ParamDescriptor cutoff;
+    cutoff.id = "UPPER_VCF_CUTOFF";
+    cutoff.name = "VCF Cutoff";
+    cutoff.kind = "float";
+    cutoff.minReal = 5.0;
+    cutoff.maxReal = 20000.0;
+    cutoff.hasRealRange = true;
+    cutoff.defaultNorm = 1.0;
+    cutoff.value = 0.75;
+    cutoff.unit = "Hz";
+    cutoff.displayText = "4.0k Hz";
+    reg.params.push_back(cutoff);
+    reg.initialStateJson = R"json({"fxMeta":{"types":[{"id":0,"name":"Off","knobs":[]},{"id":7,"name":"EQ","knobs":[{"paramOffset":0,"label":"Low\nGain","unit":"dB","min":-24,"max":12,"bipolarCenter":0,"precision":1,"defaultValue":0.5}]}]},"presetMeta":{"tags":["Bass","Lead"],"folderAliases":{"bass":"Bass","leads":"Lead"},"prefixAliases":{"BS":"Bass","LD":"Lead"},"prefixPattern":"^([A-Za-z]{2,3})([ _])","artistFolderPrefix":"- ","keyModeLabels":["Whole","Split-2","Split-1","Dual"],"assignModeLabels":["Solo","Unison-1","Unison-2","Poly-1","Poly-2"],"recentLimit":30},"library":{"patches":[{"name":"BS_Big01","path":"- valsound/Bass/BS_Big01.80p","keyMode":0,"assignMode":3,"isFactory":true},{"name":"My Lead","path":"My Lead.80p","keyMode":3,"assignMode":1,"tags":["Lead"]},{"name":"Init","path":"builtin:init","isBuiltin":true}]},"current":{"path":"- valsound/Bass/BS_Big01.80p","name":"BS_Big01"},"favorites":["My Lead.80p"],"recent":["- valsound/Bass/BS_Big01.80p"],"restore":null})json";
     return reg;
 }
 

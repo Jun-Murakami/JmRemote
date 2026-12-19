@@ -856,15 +856,13 @@ export interface TestToneState {
   numChannels: number;
 }
 /**
- * Synth-80 FX の構造化状態（plugin.register の initialState / instance.snapshot の state）。fxMeta はエフェクトの種類ごとのノブ定義で、Synth-80 の webui/src/synth80-effects.ts（EFFECT_TYPE_DEFS、並び = 種類の選択肢の並び）からビルド時に生成してプラグインに埋め込んだもの。実行中は変わらない。スマホは各スロットの SLOTn_TYPE（enum）で種類を、SLOTn_P0..P7（0..1）をこの定義で実値に直して表示する。
+ * Synth-80 のエフェクトの種類ごとのノブ定義。Synth-80 の webui/src/synth80-effects.ts（EFFECT_TYPE_DEFS、並び = 種類の選択肢の並び）からビルド時に生成してプラグインに埋め込んだもの。実行中は変わらない。Synth-80 FX とシンセ本体（エフェクトラック）で同じもの。
  */
-export interface Synth80FxState {
-  fxMeta: {
-    /**
-     * @maxItems 32
-     */
-    types: Synth80FxEffectType[];
-  };
+export interface Synth80FxMeta {
+  /**
+   * @maxItems 32
+   */
+  types: Synth80FxEffectType[];
 }
 /**
  * エフェクト 1 種類。id は SLOTn_TYPE の enum の位置（0 = Off）。knobs の並び = 表示順。
@@ -899,6 +897,12 @@ export interface Synth80FxKnob {
     enumIdx: number;
   };
   bipolarCenter?: number;
+}
+/**
+ * Synth-80 FX の構造化状態（plugin.register の initialState / instance.snapshot の state）。fxMeta はエフェクトの種類ごとのノブ定義で、Synth-80 の webui/src/synth80-effects.ts（EFFECT_TYPE_DEFS、並び = 種類の選択肢の並び）からビルド時に生成してプラグインに埋め込んだもの。実行中は変わらない。スマホは各スロットの SLOTn_TYPE（enum）で種類を、SLOTn_P0..P7（0..1）をこの定義で実値に直して表示する。
+ */
+export interface Synth80FxState {
+  fxMeta: Synth80FxMeta;
 }
 export interface Synth80PresetMeta {
   /**
@@ -959,7 +963,7 @@ export interface Synth80PresetEntry {
   isReadOnly?: boolean;
 }
 /**
- * Synth-80（シンセ本体）の構造化状態。presetMeta はタグの語彙と導出規則（Synth-80 の webui/src/preset-browser から生成。実行中は変わらない）、library はプリセットの一覧（エディタのブラウザと同じ走査結果）、current は今読み込んでいるパッチ、favorites / recent は全インスタンス共通の ★ と最近（preferences.json）、restore はスマホ用の復帰ポイント。接続後はトップレベルのキー単位で部分更新が届く。
+ * Synth-80（シンセ本体）の構造化状態。presetMeta はタグの語彙と導出規則（Synth-80 の webui/src/preset-browser から生成。実行中は変わらない）、library はプリセットの一覧（エディタのブラウザと同じ走査結果）、current は今読み込んでいるパッチ、favorites / recent は全インスタンス共通の ★ と最近（preferences.json）、restore はスマホ用の復帰ポイント、fxMeta はエフェクトラックのノブ定義（Synth80FxMeta。古いプラグインには無い）。接続後はトップレベルのキー単位で部分更新が届く。
  */
 export interface Synth80State {
   presetMeta: Synth80PresetMeta;
@@ -979,6 +983,7 @@ export interface Synth80State {
    * スマホの復帰ポイント（synth80.captureRestore で作る）。null = 無し。
    */
   restore: Synth80RestorePoint | null;
+  fxMeta?: Synth80FxMeta;
 }
 export interface Synth80Library {
   /**
