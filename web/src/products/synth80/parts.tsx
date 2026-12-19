@@ -188,6 +188,9 @@ export const Caret = styled('button')({
 });
 
 /** A preset row. `data-size="touch"` on a phone (taller, wider star). */
+/** Where a touch row's name starts; the phone's group headings line up with it. */
+export const TOUCH_NAME_INSET = 10;
+
 export const Row = styled('div')({
   display: 'flex',
   alignItems: 'center',
@@ -261,7 +264,7 @@ export const Row = styled('div')({
       fontSize: 15,
       overflow: 'hidden',
       textOverflow: 'ellipsis',
-      padding: '0 6px 0 10px',
+      padding: `0 6px 0 ${TOUCH_NAME_INSET}px`,
     },
     '& .where': { fontSize: 12 },
     '& .mode': { fontSize: 10.5, lineHeight: '15px', padding: '0 4px', marginRight: 4 },

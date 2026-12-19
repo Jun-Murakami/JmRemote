@@ -1,7 +1,7 @@
 import Box from '@mui/material/Box';
 import { useRef } from 'react';
 import { Icon } from './icons';
-import { GroupHeading, LINE, Row, TEXT_FAINT, TEXT_MUTED } from './parts';
+import { GroupHeading, LINE, Row, TEXT_FAINT, TEXT_MUTED, TOUCH_NAME_INSET } from './parts';
 import { type BrowserItem, keyModeMark } from './presetModel';
 import type { BrowserController } from './useBrowser';
 
@@ -228,20 +228,22 @@ export function PhonePresetList({
     >
       {groupsOf(b).map((group) => (
         <Box key={group.key} component="section">
-          {/* The heading's background spans the list (rows scroll under it); its rule stops a
-              little short of both edges. */}
+          {/* The heading's background spans the list (rows scroll under it). Its title and its
+              rule start where the touch rows' names do (10 px in), and the rule stops as far
+              from the right edge. */}
           <GroupHeading
             sx={{
               position: 'sticky',
               top: 0,
               zIndex: 1,
               bgcolor: '#22272a',
+              pl: `${TOUCH_NAME_INSET}px`,
               borderBottom: 0,
               '&::after': {
                 content: '""',
                 position: 'absolute',
-                left: 8,
-                right: 8,
+                left: TOUCH_NAME_INSET,
+                right: TOUCH_NAME_INSET,
                 bottom: 0,
                 height: '1px',
                 bgcolor: LINE,
