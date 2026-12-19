@@ -7,7 +7,17 @@ import { FIT_MIN_W, PANEL_MIN_W, panelScale } from '../editor/FullEditor';
 import { MOD_LANDSCAPE, MOD_PORTRAIT } from '../editor/ModPage';
 import { keyModeIndex, splitReadout, wholeModeCopies } from '../editor/model';
 import { EDITOR_MODES } from '../editor/modes';
-import { pageScale } from '../editor/PageLayout';
+import { type PageArrangement, pageScale } from '../editor/PageLayout';
+import {
+  GLOBAL_LANDSCAPE,
+  GLOBAL_PORTRAIT,
+  VCA_LANDSCAPE,
+  VCA_PORTRAIT,
+  VCF_LANDSCAPE,
+  VCF_PORTRAIT,
+  VCO_LANDSCAPE,
+  VCO_PORTRAIT,
+} from '../editor/pages';
 import { formatEditorText } from '../editorDemo';
 import { allParamIds, SECTION, slotId } from '../params';
 
@@ -114,9 +124,44 @@ describe('Full mode size', () => {
 });
 
 describe('pages', () => {
-  it('lists FULL and MOD as the editor modes (pages are added one by one)', () => {
-    expect(EDITOR_MODES.map((m) => m.label)).toEqual(['FULL', 'MOD']);
+  it('lists Full mode and the six pages', () => {
+    expect(EDITOR_MODES.map((m) => m.label)).toEqual([
+      'FULL',
+      'MOD',
+      'VCO',
+      'VCF',
+      'VCA',
+      'EFFECT',
+      'GLOBAL',
+    ]);
   });
+
+  // The editor area of a phone and of a 10.9" iPad (after the header), in CSS px.
+  const screens = {
+    phonePortrait: [358, 620],
+    phoneLandscape: [812, 262],
+    tabletLandscape: [1150, 650],
+    tabletPortrait: [790, 1000],
+  } as const;
+  const pages: Record<string, { portrait: PageArrangement; landscape: PageArrangement }> = {
+    MOD: { portrait: MOD_PORTRAIT, landscape: MOD_LANDSCAPE },
+    VCO: { portrait: VCO_PORTRAIT, landscape: VCO_LANDSCAPE },
+    VCF: { portrait: VCF_PORTRAIT, landscape: VCF_LANDSCAPE },
+    VCA: { portrait: VCA_PORTRAIT, landscape: VCA_LANDSCAPE },
+    GLOBAL: { portrait: GLOBAL_PORTRAIT, landscape: GLOBAL_LANDSCAPE },
+  };
+
+  it.each(Object.keys(pages))(
+    '%s: no smaller than 0.75x anywhere, at least 1.4x on a tablet',
+    (name) => {
+      const { portrait, landscape } = pages[name];
+      const at = ([w, h]: readonly [number, number]) =>
+        pageScale(w >= h ? landscape : portrait, w, h, 2);
+      for (const size of Object.values(screens)) expect(at(size)).toBeGreaterThanOrEqual(0.75);
+      expect(at(screens.tabletLandscape)).toBeGreaterThanOrEqual(1.4);
+      expect(at(screens.tabletPortrait)).toBeGreaterThanOrEqual(1.4);
+    },
+  );
 
   it('scales the MOD page up to fit the screen, at most 2x', () => {
     // A phone in portrait: limited by the width of LFO-1 + VCO MOD.

@@ -143,7 +143,7 @@ PoV（[07](07-pov-report.md)）を受けて本開発へ移行する。メンテ�
   - macOS で、エディタを開く前の走査が書類フォルダのアクセス許可の確認を出すか。
 - **Synth-80 のエディタ（フルモード）** — 実装済み（実機確認待ち）。エディタの全パラメータ（196 個）を公開し、読み値はプラグインの画面と同じ書き方で送る（iPlug2 アダプタの `displayText` フック）。スマホはプラグインのパネルをほぼそのまま並べてスクロールしながら操作する（[05](05-frontend-pov.md)）。パッチ名のタップでプリセットブラウザへ。残り:
   - 実機での確認（指でのスクロールとフェーダー・ノブの両立、読み値、Whole の同期、エディタとの同時操作）。
-  - ページ分け（1 つずつ）: ~~MOD（LFO-1・VCO MOD・PWM）~~ 実装済み、VCO（KEY FOLLOW・VCO-1/2・MIXER）、VCF（HPF・VCF）、VCA（VCA・DYNAMICS・ENV-1/2）、EFFECT（FX・PATCH VOLUME・MASTER VOLUME）、GLOBAL（MASTER〜MOD & AFTER TOUCH・OVERSAMPLING・POLYPHONY）。マクロモードは作らない。
+  - ~~ページ分け~~ 実装済み: MOD（LFO-1・VCO MOD・PWM）、VCO（KEY FOLLOW・VCO-1/2・MIXER・SYNC）、VCF（HPF・VCF）、VCA（VCA・DYNAMICS・ENV-1/2）、EFFECT（FX・PATCH VOLUME・MASTER VOLUME・EFFECT LOCK）、GLOBAL（MASTER〜MOD & AFTER TOUCH・OVERSAMPLING・POLYPHONY）。マクロモードは作らない。
   - 値の直接入力、トーンの読み込み（PresetBar のトーンの ◀▶）、トーンの LINK はまだ無い。
 - Performance View（主要ノブ・プリセット切替・簡易鍵盤 / XY パッド）。`synth.noteOn` / `noteOff` は切断・タイムアウト時の自動 Note-Off を必須にする。
 - `scan-native-licenses.ts` を通ることを確認する。

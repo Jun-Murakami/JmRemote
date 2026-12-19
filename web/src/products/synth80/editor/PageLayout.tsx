@@ -10,7 +10,7 @@ import { useActiveInstance, useParam } from '../../../core';
 import { metalFaceplateSx, prepareBrushedNoise } from '../../synth80fx/lcd';
 import { GLOBAL, type ToneSlot } from '../params';
 import { KEY_MODE_WHOLE, keyModeIndex, ToneSlotContext } from './model';
-import { LOWER_STRIP, PanelStyleContext, UPPER_STRIP } from './panel';
+import { LOWER_STRIP, PATCH_STRIP, PanelStyleContext, UPPER_STRIP } from './panel';
 
 export interface PageItem {
   key: string;
@@ -45,8 +45,10 @@ export function pageScale(
       ),
     ) +
     PAD * 2;
+  // Rows share the height by `grow`: a row of grow 1 must still get minRowH.
   const rows = arrangement.rows.length;
-  const designH = rows * arrangement.minRowH + GAP * (rows - 1) + PAD * 2;
+  const grow = arrangement.rows.reduce((n, r) => n + (r.grow ?? 1), 0);
+  const designH = grow * arrangement.minRowH + GAP * (rows - 1) + PAD * 2;
   return Math.min(maxScale, w / designW, h / designH);
 }
 
@@ -89,6 +91,21 @@ export function ToneScope({ slot, children }: { slot: ToneSlot; children: ReactN
         >
           {children}
         </Box>
+      </PanelStyleContext.Provider>
+    </ToneSlotContext.Provider>
+  );
+}
+
+/**
+ * The GLOBAL page's scope: the patch row's colours (the plugin's cyan) and the tone being edited
+ * for the per-section parameters; it never dims (as Full mode's patch row).
+ */
+export function PatchScope({ slot, children }: { slot: ToneSlot; children: ReactNode }) {
+  const { missing } = useActiveInstance();
+  return (
+    <ToneSlotContext.Provider value={slot}>
+      <PanelStyleContext.Provider value={{ accent: PATCH_STRIP, locked: missing }}>
+        <Box sx={{ flex: 1, minHeight: 0, display: 'flex' }}>{children}</Box>
       </PanelStyleContext.Provider>
     </ToneSlotContext.Provider>
   );

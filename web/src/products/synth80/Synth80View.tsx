@@ -7,6 +7,7 @@ import { EditorHeader } from './editor/EditorHeader';
 import { FullEditor } from './editor/FullEditor';
 import { ModPage } from './editor/ModPage';
 import type { EditorMode } from './editor/modes';
+import { EffectPage, GlobalPage, VcaPage, VcfPage, VcoPage } from './editor/pages';
 import { LoadToSegment, ModeChips, SearchField, SourceList, TagChips } from './FilterSections';
 import { ItemSheet } from './ItemSheet';
 import { Icon } from './icons';
@@ -439,6 +440,25 @@ function BrowserScreen({ onBack }: { onBack: () => void }) {
   );
 }
 
+function EditorPage({ mode, slot }: { mode: EditorMode; slot: ToneSlot }) {
+  switch (mode) {
+    case 'mod':
+      return <ModPage slot={slot} />;
+    case 'vco':
+      return <VcoPage slot={slot} />;
+    case 'vcf':
+      return <VcfPage slot={slot} />;
+    case 'vca':
+      return <VcaPage slot={slot} />;
+    case 'effect':
+      return <EffectPage />;
+    case 'global':
+      return <GlobalPage slot={slot} />;
+    default:
+      return <FullEditor slot={slot} />;
+  }
+}
+
 /**
  * The editor: the patch name (it opens the browser), the tone tabs and the mode tabs over the
  * panel in Full mode or one of the pages.
@@ -467,7 +487,7 @@ function EditorScreen({
         mode={mode}
         onMode={onMode}
       />
-      {mode === 'mod' ? <ModPage slot={slot} /> : <FullEditor slot={slot} />}
+      <EditorPage mode={mode} slot={slot} />
     </Box>
   );
 }

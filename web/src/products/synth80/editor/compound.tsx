@@ -345,7 +345,7 @@ function AdsrGraph({ names }: { names: EnvNames }) {
 }
 
 /** ENV-1 / ENV-2: DYNAMICS switch, the graph over A / D / S / R knobs, KEY FOLLOW. */
-export function EnvelopePanel({ env }: { env: 1 | 2 }) {
+export function EnvelopePanel({ env, page = false }: { env: 1 | 2; page?: boolean }) {
   const n = env === 1 ? 'ENV1' : 'ENV2';
   const names: EnvNames = {
     a: `${n}_ATTACK`,
@@ -361,7 +361,7 @@ export function EnvelopePanel({ env }: { env: 1 | 2 }) {
         p={{ tone: `${n}_DYNAMICS_ON` }}
         label={'DYNA-\nMICS'}
         options={ON_OFF_LABELS}
-        rows={EDITOR_SELECTOR_ROWS}
+        rows={page ? 5 : EDITOR_SELECTOR_ROWS}
       />
       <Box sx={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
         <Box sx={{ flex: 1, minHeight: 0, display: 'flex' }}>

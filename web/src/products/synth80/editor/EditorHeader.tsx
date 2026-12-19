@@ -86,7 +86,7 @@ function ToneTab({
 }
 
 /** Wide enough to put the mode tabs on the PATCH bar's row (else they get a row of their own). */
-const INLINE_MODES = '@media (min-width: 700px)';
+const INLINE_MODES = '@media (min-width: 800px)';
 
 /** FULL / MOD / ...: which view of the panel the editor shows. */
 function ModeTabs({
@@ -120,9 +120,9 @@ function ModeTabs({
             aria-selected={on}
             onClick={() => onMode(m.mode)}
             sx={{
-              minWidth: 54,
+              minWidth: 44,
               height: 30,
-              px: 1,
+              px: 0.75,
               fontSize: 11,
               fontWeight: 700,
               letterSpacing: '0.08em',

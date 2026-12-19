@@ -3,18 +3,10 @@
 // patch row), at the window's full size; a phone shows part of it and scrolls both ways, a tablet
 // in landscape shows the whole width.
 import Box from '@mui/material/Box';
-import ButtonBase from '@mui/material/ButtonBase';
 import { type ReactNode, useEffect, useState } from 'react';
 import { useActiveInstance, useParam } from '../../../core';
 import { EffectChain } from '../../synth80fx/EffectChain';
-import {
-  LCD_FILL,
-  LCD_INK,
-  LCD_INK_LIGHT,
-  lcdPanelSx,
-  metalFaceplateSx,
-  prepareBrushedNoise,
-} from '../../synth80fx/lcd';
+import { lcdPanelSx, metalFaceplateSx, prepareBrushedNoise } from '../../synth80fx/lcd';
 import { findType } from '../../synth80fx/meta';
 import {
   ChainBypass,
@@ -26,48 +18,33 @@ import {
 } from '../../synth80fx/rack';
 import { SlotEditor } from '../../synth80fx/SlotEditor';
 import { GLOBAL, type ToneSlot } from '../params';
-import { EnvelopePanel, Lfo2RateKnob, Muted, VcoRange, VcoSyncOverlay } from './compound';
+import { VcoSyncOverlay } from './compound';
+import { OVERSAMPLING_LABELS, POLYPHONY_LABELS } from './labels';
+import { EffectLock, LcdSegments } from './lcdParts';
+import { KEY_MODE_WHOLE, keyModeIndex, ToneSlotContext, useToneSlot } from './model';
+import { LOWER_STRIP, PATCH_STRIP, PanelStyleContext, UPPER_STRIP } from './panel';
 import {
-  ASSIGN_MODE_LABELS,
-  BEND_MODE_LABELS,
-  EDITOR_SELECTOR_ROWS,
-  HOLD_MODE_LABELS,
-  KEY_MODE_DISPLAY_LABELS,
-  KEY_MODE_VALUE_ORDER,
-  LFO2_MODE_LABELS,
-  MOD_MODE_LABELS,
-  OCTAVE_SHIFT_LABELS,
-  ON_OFF_LABELS,
-  OVERSAMPLING_LABELS,
-  POLARITY_LABELS,
-  POLYPHONY_LABELS,
-  STEREO_MODE_LABELS,
-  VCF_ENV_LABELS,
-  VCO_KEY_FOLLOW_LABELS,
-  VCO1_WAVES,
-  VCO2_WAVES,
-} from './labels';
-import {
-  KEY_MODE_WHOLE,
-  keyModeIndex,
-  ToneSlotContext,
-  useKeyModeParam,
-  useSectionParam,
-  useToneSlot,
-} from './model';
-import {
-  Fader,
-  Knob,
-  LOWER_STRIP,
-  PATCH_STRIP,
-  PanelStyleContext,
-  polarityOption,
-  Section,
-  Selector,
-  UPPER_STRIP,
-  waveOption,
-} from './panel';
-import { Lfo1Section, PwmSection, VcoModSection } from './sections';
+  AssignModeSection,
+  BalanceSection,
+  DynamicsSection,
+  EnvSection,
+  GlideSection,
+  HpfSection,
+  KeyFollowSection,
+  KeyModeSection,
+  Lfo1Section,
+  MasterSection,
+  MixerSection,
+  ModAfterTouchSection,
+  OctShiftSection,
+  PitchBendSection,
+  PwmSection,
+  VcaSection,
+  VcfSection,
+  Vco1Section,
+  Vco2Section,
+  VcoModSection,
+} from './sections';
 
 /**
  * The panel's design width: the plugin window at full size (its controls are drawn at that size,
@@ -107,62 +84,10 @@ function ToneRows() {
             minHeight: 0,
           }}
         >
-          <Section title="KEY FOLLOW">
-            <Fader p={{ tone: 'VCO_KEY_FOLLOW' }} label="KYBD" scale="both" />
-            <Selector
-              p={{ tone: 'VCO_KEY_FOLLOW_SEL' }}
-              label={'VCO\nSEL'}
-              options={VCO_KEY_FOLLOW_LABELS}
-              rows={EDITOR_SELECTOR_ROWS}
-            />
-          </Section>
-          <Section title="VCO-1" joinLeft sx={{ pr: '35px' }}>
-            <Fader p={{ tone: 'XMOD_MANUAL' }} label={'XMOD\nMAN'} scale="left" />
-            <Fader p={{ tone: 'XMOD_ENV1_AMOUNT' }} label={'XMOD\nENV'} scale="right" />
-            <Selector
-              p={{ tone: 'XMOD_POLARITY' }}
-              label={'XMOD\nPOL'}
-              options={POLARITY_LABELS}
-              rows={EDITOR_SELECTOR_ROWS}
-              render={polarityOption}
-            />
-            <Selector
-              p={{ tone: 'VCO1_MOD_MODE' }}
-              label="MOD"
-              options={MOD_MODE_LABELS}
-              rows={EDITOR_SELECTOR_ROWS}
-              render={polarityOption}
-            />
-            <VcoRange vco2={false} />
-            <Selector
-              p={{ tone: 'VCO1_WAVE' }}
-              label={'WAVE\nFORM'}
-              options={VCO1_WAVES}
-              rows={EDITOR_SELECTOR_ROWS}
-              render={waveOption}
-            />
-          </Section>
-          <Section title="VCO-2" joinLeft sx={{ pl: '35px' }}>
-            <Selector
-              p={{ tone: 'VCO2_MOD_MODE' }}
-              label="MOD"
-              options={MOD_MODE_LABELS}
-              rows={EDITOR_SELECTOR_ROWS}
-              render={polarityOption}
-            />
-            <VcoRange vco2 />
-            <Knob p={{ tone: 'VCO2_FINE_TUNE' }} label="TUNE" size={49} bipolar />
-            <Selector
-              p={{ tone: 'VCO2_WAVE' }}
-              label={'WAVE\nFORM'}
-              options={VCO2_WAVES}
-              rows={EDITOR_SELECTOR_ROWS}
-              render={waveOption}
-            />
-          </Section>
-          <Section title="MIXER" joinLeft>
-            <Knob p={{ tone: 'VCO_MIX' }} label="MIX 1/2" size={49} bipolar />
-          </Section>
+          <KeyFollowSection />
+          <Vco1Section />
+          <Vco2Section />
+          <MixerSection />
           <VcoSyncOverlay stripColor={strip} />
         </Box>
       </Box>
@@ -174,33 +99,9 @@ function ToneRows() {
           height: TONE_ROW_H,
         }}
       >
-        <Section title="HPF">
-          <Fader p={{ tone: 'HPF_CUTOFF' }} label="FREQ" scale="both" />
-        </Section>
-        <Section title="VCF">
-          <Fader p={{ tone: 'VCF_CUTOFF' }} label="FREQ" scale="left" />
-          <Fader p={{ tone: 'VCF_RESONANCE' }} label="RES" scale="right" />
-          <Selector
-            p={{ tone: 'VCF_ENV_SELECT' }}
-            label="ENV"
-            options={VCF_ENV_LABELS}
-            rows={EDITOR_SELECTOR_ROWS}
-          />
-          <Selector
-            p={{ tone: 'VCF_ENV_POLARITY' }}
-            label="POL"
-            options={POLARITY_LABELS}
-            rows={EDITOR_SELECTOR_ROWS}
-            render={polarityOption}
-          />
-          <Fader p={{ tone: 'VCF_ENV_AMOUNT' }} label="ENV" scale="left" />
-          <Fader p={{ tone: 'VCF_LFO_AMOUNT' }} label="LFO-1" scale="none" />
-          <Fader p={{ tone: 'VCF_KEY_FOLLOW' }} label={'KEY\nFOLLOW'} scale="right" />
-        </Section>
-        <Section title="VCA">
-          <Fader p={{ tone: 'VCA_LEVEL' }} label={'ENV-2\nLEVEL'} scale="left" />
-          <Fader p={{ tone: 'VCA_LFO_AMOUNT' }} label="LFO-1" scale="right" />
-        </Section>
+        <HpfSection />
+        <VcfSection />
+        <VcaSection />
         <Box
           sx={{
             display: 'grid',
@@ -209,22 +110,9 @@ function ToneRows() {
             minHeight: 0,
           }}
         >
-          <Section title="DYNAMICS">
-            <Fader p={{ tone: 'DYNAMICS_TIME' }} label="TIME" scale="left" />
-            <Fader p={{ tone: 'DYNAMICS_LEVEL' }} label="LEVEL" scale="right" />
-            <Selector
-              p={{ tone: 'EG_RESET' }}
-              label={'ENV\nRESET'}
-              options={ON_OFF_LABELS}
-              rows={EDITOR_SELECTOR_ROWS}
-            />
-          </Section>
-          <Section title="ENV-1" joinLeft>
-            <EnvelopePanel env={1} />
-          </Section>
-          <Section title="ENV-2" joinLeft>
-            <EnvelopePanel env={2} />
-          </Section>
+          <DynamicsSection />
+          <EnvSection env={1} />
+          <EnvSection env={2} />
         </Box>
       </Box>
     </>
@@ -232,83 +120,6 @@ function ToneRows() {
 }
 
 // ---- patch row ----------------------------------------------------------------------------------
-
-/** MASTER / KEY MODE / BALANCE: shared by both tones. */
-function GlobalPatchSections() {
-  const keyMode = useKeyModeParam();
-  const mode = keyModeIndex(keyMode.param?.value);
-  return (
-    <>
-      <Section title="MASTER">
-        <Knob p={{ id: GLOBAL.MASTER_TUNE }} label="TUNE" bipolar />
-        <Knob p={{ id: GLOBAL.MASTER_DYN_SENS }} label={'DYN\nSENS'} />
-        <Selector p={{ id: GLOBAL.STEREO_MODE }} label="STEREO" options={STEREO_MODE_LABELS} />
-      </Section>
-      <Section title="KEY MODE">
-        <Selector
-          control={keyMode}
-          label="MODE"
-          options={KEY_MODE_DISPLAY_LABELS}
-          valueOrder={KEY_MODE_VALUE_ORDER}
-        />
-        <Muted off={mode !== 2}>
-          <Knob p={{ id: GLOBAL.SPLIT_POINT }} label={'SPLIT\nPOINT'} />
-        </Muted>
-      </Section>
-      <Section title="BALANCE">
-        <Muted off={mode === KEY_MODE_WHOLE}>
-          <Knob p={{ id: GLOBAL.BALANCE }} label="UPPER / LOWER" bipolar invert />
-        </Muted>
-      </Section>
-    </>
-  );
-}
-
-/** OCT SHIFT .. MOD & AFTER TOUCH: one set per tone (the tone being edited). */
-function PerSectionPatchSections() {
-  const assign = useSectionParam('ASSIGN_MODE');
-  const assignIdx = Math.round((assign.param?.value ?? 0) * 4);
-  const lfo2Mode = useSectionParam('LFO2_MODE');
-  return (
-    <>
-      <Section title="OCT SHIFT">
-        <Selector
-          p={{ section: 'OCTAVE_SHIFT' }}
-          label="SHIFT"
-          options={OCTAVE_SHIFT_LABELS}
-          itemHeight={14}
-        />
-      </Section>
-      <Section title="ASSIGN MODE">
-        <Selector control={assign} label="ASSIGN" options={ASSIGN_MODE_LABELS} itemHeight={14} />
-        <Muted off={assignIdx === 0 || assignIdx === 3}>
-          <Knob p={{ section: 'UNISON_DETUNE' }} label={'UNISON\nDETUNE'} />
-        </Muted>
-        <Selector
-          p={{ section: 'HOLD_MODE' }}
-          label="HOLD"
-          options={HOLD_MODE_LABELS}
-          centerVertically
-        />
-      </Section>
-      <Section title="GLIDE">
-        <Knob p={{ section: 'PORTAMENTO_TIME' }} label="TIME" />
-      </Section>
-      <Section title="PITCH BEND">
-        <Knob p={{ section: 'BEND_RANGE' }} label="SENS" />
-        <Selector p={{ section: 'VCO1_BEND_MODE' }} label="VCO-1" options={BEND_MODE_LABELS} />
-        <Selector p={{ section: 'VCO2_BEND_MODE' }} label="VCO-2" options={BEND_MODE_LABELS} />
-      </Section>
-      <Section title="MOD & AFTER TOUCH">
-        <Knob p={{ section: 'AFTERTOUCH_SENS' }} label="SENS" />
-        <Selector control={lfo2Mode} label="SELECT" options={LFO2_MODE_LABELS} />
-        <Muted off={(lfo2Mode.param?.value ?? 0) >= 0.5}>
-          <Lfo2RateKnob />
-        </Muted>
-      </Section>
-    </>
-  );
-}
 
 function PatchRow() {
   return (
@@ -323,110 +134,20 @@ function PatchRow() {
           height: PATCH_ROW_H,
         }}
       >
-        <GlobalPatchSections />
-        <PerSectionPatchSections />
+        <MasterSection />
+        <KeyModeSection />
+        <BalanceSection />
+        <OctShiftSection />
+        <AssignModeSection />
+        <GlideSection />
+        <PitchBendSection />
+        <ModAfterTouchSection />
       </Box>
     </PanelStyleContext.Provider>
   );
 }
 
 // ---- LCD row ------------------------------------------------------------------------------------
-
-/** A row of LCD buttons for one enum parameter (OVERSAMPLING / POLYPHONY). */
-function LcdSegments({
-  id,
-  title,
-  options,
-}: {
-  id: string;
-  title: string;
-  options: readonly string[];
-}) {
-  const { missing } = useActiveInstance();
-  const control = useParam(id);
-  const n = options.length;
-  const current = Math.round((control.param?.value ?? 0) * (n - 1));
-  return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 0.5 }}>
-      <Box sx={{ fontSize: 10, fontWeight: 700, letterSpacing: '0.08em', color: LCD_INK }}>
-        {title}
-      </Box>
-      <Box sx={{ display: 'flex' }} role="radiogroup" aria-label={title}>
-        {options.map((opt, i) => {
-          const on = i === current;
-          return (
-            <ButtonBase
-              disableRipple
-              key={opt}
-              role="radio"
-              aria-checked={on}
-              disabled={missing || control.param === undefined}
-              onClick={() => control.commit(n > 1 ? i / (n - 1) : 0)}
-              sx={{
-                minWidth: 34,
-                height: 26,
-                px: 0.5,
-                fontSize: 11,
-                fontWeight: on ? 700 : 500,
-                color: on ? LCD_INK_LIGHT : LCD_INK,
-                bgcolor: on ? LCD_FILL : 'transparent',
-                border: `1px solid ${LCD_INK}`,
-                ml: i === 0 ? 0 : '-1px',
-                borderRadius: i === 0 ? '4px 0 0 4px' : i === n - 1 ? '0 4px 4px 0' : 0,
-              }}
-            >
-              {opt}
-            </ButtonBase>
-          );
-        })}
-      </Box>
-    </Box>
-  );
-}
-
-function LockIcon({ open }: { open: boolean }) {
-  return (
-    <svg width={12} height={12} viewBox="0 0 24 24" aria-hidden="true" style={{ display: 'block' }}>
-      <path
-        fill="currentColor"
-        d={
-          open
-            ? 'M12 17c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2m6-9h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6h1.9c0-1.71 1.39-3.1 3.1-3.1s3.1 1.39 3.1 3.1v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2m0 12H6V10h12z'
-            : 'M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2m-6 9c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2m3.1-9H8.9V6c0-1.71 1.39-3.1 3.1-3.1s3.1 1.39 3.1 3.1z'
-        }
-      />
-    </svg>
-  );
-}
-
-/** EFFECT LOCK: keeps the effect chain when another patch is loaded. */
-function EffectLock({ disabled }: { disabled: boolean }) {
-  const lock = useParam(GLOBAL.EFFECT_LOCK);
-  const on = isOn(lock);
-  return (
-    <ButtonBase
-      disableRipple
-      aria-pressed={on}
-      disabled={disabled || lock.param === undefined}
-      onClick={() => lock.commit(on ? 0 : 1)}
-      sx={{
-        height: 26,
-        px: 1,
-        gap: 0.5,
-        borderRadius: '4px',
-        border: `1px solid ${LCD_INK}`,
-        fontSize: 10,
-        fontWeight: 700,
-        letterSpacing: '0.06em',
-        color: on ? LCD_INK_LIGHT : LCD_INK,
-        bgcolor: on ? LCD_FILL : 'transparent',
-      }}
-    >
-      <LockIcon open={!on} />
-      EFFECT LOCK
-    </ButtonBase>
-  );
-}
 
 function useWidth(): [(el: HTMLElement | null) => void, number] {
   const [el, setEl] = useState<HTMLElement | null>(null);
