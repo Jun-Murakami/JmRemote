@@ -1,5 +1,5 @@
 // About / licence dialog of the hub window, opened from the credit (as in the Zero series and
-// Synth-80): the hub itself (AGPL-3.0-or-later), then the Rust crates linked into the app and the
+// Synth-80): the hub itself (MIT), then the Rust crates linked into the app and the
 // npm packages of the two web bundles it carries. Clicking a licence name shows its text (one at
 // a time); the texts come from third-party-licenses.json (scripts/generate-licenses.ts), loaded
 // only when the dialog first opens.
@@ -28,7 +28,7 @@ import type { PackageNotice, Platform, ThirdPartyLicenses } from './licenseTypes
 const HUB_VERSION = typeof __HUB_VERSION__ === 'string' ? __HUB_VERSION__ : '0.0.0';
 const AUTHOR_URL = 'https://jun-murakami.web.app/';
 const SOURCE_URL = 'https://github.com/Jun-Murakami/JmRemote';
-const AGPL_URL = 'https://www.gnu.org/licenses/agpl-3.0.html';
+const LICENSE_URL = 'https://github.com/Jun-Murakami/JmRemote/blob/main/LICENSE';
 
 let licensesPromise: Promise<ThirdPartyLicenses> | null = null;
 /** The notices, loaded once (a separate chunk, so the window starts without them). */
@@ -320,7 +320,7 @@ export function LicenseDialog({ open, onClose }: { open: boolean; onClose: () =>
             color="text.secondary"
             sx={{ display: 'block', mt: 0.75, fontSize: '0.70rem' }}
           >
-            Licensed under <ExternalLink href={AGPL_URL}>GNU AGPLv3 or later</ExternalLink>
+            Licensed under the <ExternalLink href={LICENSE_URL}>MIT License</ExternalLink>
             {' — '}
             <ExternalLink href={SOURCE_URL}>Source on GitHub</ExternalLink>
           </Typography>
@@ -337,8 +337,7 @@ export function LicenseDialog({ open, onClose }: { open: boolean; onClose: () =>
               mx: 'auto',
             }}
           >
-            This program is distributed WITHOUT ANY WARRANTY; without even the implied warranty of
-            MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+            The software is provided "as is", without warranty of any kind, express or implied.
           </Typography>
         </Box>
         <Divider sx={{ my: 0.5 }} />

@@ -59,4 +59,4 @@ PoV 時点のスナップショットはタグ `pov-0.1` に残してある。
 
 ## ライセンス
 
-GNU Affero General Public License v3.0 以降（[LICENSE](LICENSE)）。ハブが同梱する第三者のライセンス表記は、ハブの画面右上のクレジットから開くダイアログで読める（ADR-14）。
+MIT License（[LICENSE](LICENSE)）。ハブが同梱する第三者のライセンス表記は、ハブの画面右上のクレジットから開くダイアログで読める（ADR-14）。

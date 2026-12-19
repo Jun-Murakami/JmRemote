@@ -134,7 +134,7 @@ PoV（[07](07-pov-report.md)）を受けて本開発へ移行する。メンテ�
 - `cpp/adapters/iplug2/` を実装（`OnIdle` でのキュー受け渡し、`mIdleReady` 門番の遵守、`SendParameterValueFromDelegate` による PC WebView 同期。[04](04-plugin-integration.md) §4）。— **実装済み**
 - **Synth-80 FX** — 実装済み（実機確認待ち）。Synth80 の `jmremote` ブランチ。スマホは LCD 風の FX ビュー（[05](05-frontend-pov.md)）、エフェクト定義はプラグインから送る（`Synth80FxState`）。残り:
   - JmRemote に iPlug2 アダプタを含むタグを打ち、Synth80 の `SYNTH80_JMREMOTE_GIT_TAG` をそれに上げる（今の既定 v0.1.0 にはアダプタが無く、configure が止まる）。
-  - Synth-80 のライセンス一覧（OQ-10）。
+  - ~~Synth-80 のライセンス一覧（OQ-10）~~ → JmRemote を MIT にし、Synth-80 の台帳に「JmRemote client — MIT」を足した（Synth80 `jmremote`）。
   - 実機（ハブ・スマホ・各 DAW）での確認、VST3 / CLAP / AAX / AU と macOS のビルド。
   - Identify で閉じたエディタを開く依頼（JUCE 版の `JuceHostEditorRequest` にあたるもの）は未実装。
 - Performance View（主要ノブ・プリセット切替・簡易鍵盤 / XY パッド）。`synth.noteOn` / `noteOff` は切断・タイムアウト時の自動 Note-Off を必須にする。
@@ -197,5 +197,5 @@ PoV（[07](07-pov-report.md)）を受けて本開発へ移行する。メンテ�
 ## 未決事項（v1.2 で新たに出たもの）
 
 - **OQ-08（ハブの配布方法）**: 各プラグインのインストーラに同梱するか、単体で配布するか。同梱すると製品ごとにハブのバージョンが混在しうる（互換性ルール [02](02-protocol.md) §7 で吸収する前提）。Phase 2-E までに決める。
-- **OQ-10（Synth-80 に入る JmRemote のライセンス表記）**: Synth-80 の `scan-native-licenses.ts` は、JmRemote のクライアントとアダプタ（`_deps/jmremote-src` / `jmremote-build`）を未登録として止める。`third-party-licenses.json` に足すと、クローズドソースの Synth-80 の About に「JmRemote client — AGPL-3.0-or-later」と出る。作者が両方の著作権を持つので配布はできるが（ADR-14）、表記をどうするか（`cpp/` だけ別ライセンスにする、例外条項を書く、自作コードとして一覧に載せる、など）を配布前に決める。
+- ~~**OQ-10（Synth-80 に入る JmRemote のライセンス表記）**~~ → **【決定】JmRemote 全体を MIT にする**（ADR-14 改訂）。Synth-80 の About には、ほかの MIT のライブラリと同じく「JmRemote client — MIT」と出る。台帳の項目は `@build/_deps/jmremote-src` と `@build/_deps/jmremote-build`（配布ビルドはタグを FetchContent で取るのでこの場所に入る。手元の JmRemote を `FETCHCONTENT_SOURCE_DIR_JMREMOTE` で指したビルドでは、ソースがリポジトリの外なので本文が見つからず、ライセンス一覧の確認は通らない）。
 - ~~**OQ-09（Tauri 版の管理画面の実装）**~~ → **【決定】`web/` の別エントリ（`admin.html`）として作り、`web/dist-admin` に別ビルドする**（ADR-10）。
