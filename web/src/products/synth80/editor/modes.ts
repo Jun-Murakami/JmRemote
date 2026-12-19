@@ -8,6 +8,6 @@ export const EDITOR_MODES: readonly { mode: EditorMode; label: string }[] = [
   { mode: 'vco', label: 'VCO' },
   { mode: 'vcf', label: 'VCF' },
   { mode: 'vca', label: 'VCA' },
-  { mode: 'effect', label: 'EFFECT' },
   { mode: 'global', label: 'GLOBAL' },
+  { mode: 'effect', label: 'EFFECT' },
 ];

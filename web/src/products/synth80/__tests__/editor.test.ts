@@ -131,8 +131,8 @@ describe('pages', () => {
       'VCO',
       'VCF',
       'VCA',
-      'EFFECT',
       'GLOBAL',
+      'EFFECT',
     ]);
   });
 
