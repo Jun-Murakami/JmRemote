@@ -228,7 +228,26 @@ export function PhonePresetList({
     >
       {groupsOf(b).map((group) => (
         <Box key={group.key} component="section">
-          <GroupHeading sx={{ position: 'sticky', top: 0, zIndex: 1, bgcolor: '#22272a' }}>
+          {/* The heading's background spans the list (rows scroll under it); its rule stops a
+              little short of both edges. */}
+          <GroupHeading
+            sx={{
+              position: 'sticky',
+              top: 0,
+              zIndex: 1,
+              bgcolor: '#22272a',
+              borderBottom: 0,
+              '&::after': {
+                content: '""',
+                position: 'absolute',
+                left: 8,
+                right: 8,
+                bottom: 0,
+                height: '1px',
+                bgcolor: LINE,
+              },
+            }}
+          >
             <span className="title">{group.title}</span>
             <span className="count">{group.items.length}</span>
           </GroupHeading>
