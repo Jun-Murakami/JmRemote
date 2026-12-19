@@ -35,6 +35,9 @@ struct IPlug2BridgeOptions {
     /// Stable instance id, saved in the plugin state so a phone recognises the same plugin
     /// across reloads. Empty = a random id for this bridge's lifetime (see instanceId()).
     std::string instanceId;
+    /// The text the phone shows for an exposed parameter (its readout), when the product formats
+    /// values its own way (e.g. as its editor does). Empty = IParam::GetDisplay(). UI thread.
+    std::function<std::string(int paramIdx, const iplug::IParam& param)> displayText;
 };
 
 class IPlug2RemoteBridge;
@@ -87,6 +90,7 @@ public:
           pluginVersion_(std::move(pluginVersion)),
           formatName_(std::move(formatName)) {
         instanceId_ = options.instanceId.empty() ? newInstanceId() : std::move(options.instanceId);
+        displayTextFn_ = std::move(options.displayText);
         const int numParams = plugin_.NParams();
         for (auto& exposed : options.exposedParams) {
             if (exposed.id.empty() || exposed.paramIdx < 0 || exposed.paramIdx >= numParams) continue;
@@ -209,7 +213,7 @@ public:
         desc.name = p->GetName();
         desc.defaultNorm = p->GetDefault(true);
         desc.value = p->GetNormalized();
-        desc.displayText = displayText(*p);
+        desc.displayText = textFor(entry.paramIdx, *p);
         switch (p->Type()) {
             case iplug::IParam::kTypeBool:
                 desc.kind = "bool";
@@ -265,6 +269,11 @@ public:
 
 private:
     friend struct IPlug2RemoteBridgeTestAccess;
+
+    /// The product's text when it formats values itself, else IParam::GetDisplay().
+    std::string textFor(int paramIdx, const iplug::IParam& p) const {
+        return displayTextFn_ ? displayTextFn_(paramIdx, p) : displayText(p);
+    }
 
     struct Entry {
         std::string id;
@@ -452,7 +461,7 @@ private:
             ParamChange change;
             change.id = entry.id;
             change.value = norm;
-            change.displayText = displayText(*p);
+            change.displayText = textFor(entry.paramIdx, *p);
             auto it = std::find_if(batches.begin(), batches.end(),
                                    [&origin](const auto& batch) { return batch.first == origin; });
             if (it == batches.end()) {
@@ -490,6 +499,7 @@ private:
     std::vector<Event> pending_; // UI thread: the batch being applied
 
     CommandHandler commandHandler_;
+    std::function<std::string(int, const iplug::IParam&)> displayTextFn_;
     MeterCallback meterCb_;
     ConnectionCallback connectionCb_;
     Client client_; // last: stopped (thread joined) before the members above go away

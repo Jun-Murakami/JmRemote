@@ -132,6 +132,22 @@ TEST_CASE(descriptors_follow_the_iparams) {
     CHECK_EQ(type.displayText, std::string("Off"));
 }
 
+TEST_CASE(product_display_text_replaces_getdisplay) {
+    FakePlugin plugin;
+    IPlug2BridgeOptions opts = options();
+    // As a product that formats readouts like its own editor (e.g. Synth-80's "4.0k Hz").
+    opts.displayText = [](int paramIdx, const iplug::IParam& p) {
+        return std::to_string(paramIdx) + ":" + std::to_string(static_cast<int>(p.Value())) + " dB";
+    };
+    IPlug2RemoteBridge bridge(plugin, "synth80", "Synth-80", "1.0.0", "VST3", opts);
+    CHECK_EQ(bridge.describe(0).displayText, std::string("0:-12 dB"));
+    T::prime(bridge);
+    plugin.GetParam(0)->value_ = -6.0;
+    const auto batches = T::changes(bridge);
+    REQUIRE(batches.size() == 1);
+    CHECK_EQ(batches[0].second[0].displayText, std::string("0:-6 dB"));
+}
+
 TEST_CASE(phone_gesture_drives_host_and_editor_in_order) {
     FakePlugin plugin;
     IPlug2RemoteBridge bridge(plugin, "synth80fx", "Synth-80 FX", "1.0.0", "VST3", options());

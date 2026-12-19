@@ -45,6 +45,7 @@ public:
     }
 
     double GetNormalized() const { return ToNormalized(value_); }
+    double Value() const { return value_; }
     void SetNormalized(double norm) { value_ = FromNormalized(norm); }
     double ToNormalized(double v) const { return max_ > min_ ? (v - min_) / (max_ - min_) : 0.0; }
     double FromNormalized(double n) const {
