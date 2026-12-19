@@ -3,6 +3,7 @@
 // parameter changes are read before they would go to the client.
 
 #include "IPlug2RemoteSession.h"
+#include "IPlug2TrackInfo.h"
 #include "TestHarness.h"
 
 #include <cctype>
@@ -291,6 +292,25 @@ TEST_CASE(identify_flashes_and_lets_the_plugin_open_its_editor) {
     CHECK(!jmremote::IPlug2RemoteSessionTestAccess::command(session, "zeroeq.resetAll", data, err));
     CHECK_EQ(err, std::string("COMMAND_FORBIDDEN"));
     CHECK_EQ(opened, 1);
+}
+
+struct TrackPlugin {
+    std::string trackName;
+    void GetTrackName(WDL_String& s) { s.Set(trackName.c_str()); }
+};
+
+TEST_CASE(track_info_reads_the_name_and_formats_colours_like_juce) {
+    CHECK_EQ(jmremote::trackColourToHex(0xFF3A7BD5u), std::string("#3a7bd5"));
+    CHECK_EQ(jmremote::trackColourToHex(0x00FF0000u), std::string("#ff0000")); // alpha dropped
+    CHECK(jmremote::trackColourToHex(0).empty());                               // no colour
+
+    TrackPlugin plugin;
+    plugin.trackName = "Lead Synth";
+    const auto info = jmremote::readHostTrackInfo(plugin);
+    CHECK_EQ(info.name, std::string("Lead Synth"));
+    CHECK(info.color.empty()); // not a VST3 build
+    TrackPlugin unnamed;
+    CHECK(jmremote::readHostTrackInfo(unnamed).name.empty());
 }
 
 TEST_CASE(standalone_is_named_like_juce) {

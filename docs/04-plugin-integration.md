@@ -164,6 +164,7 @@ JmRemote/cpp/
   - `Product` は JUCE 版と同じ項目（pluginType / Name / Version、meterLayout、readMeters、readSpectrum、buildStateJson、pollState、pollStatePatch、onMeterSubscription、commandHandler）で、`exposedParams` だけ `{id, paramIdx}` の並び。
   - UI スレッドから: `onIdle()`、`setUserEnabled()`、`info()`（enabled / running / connected / status）、`consumeIdentifyRequest()`（5 秒以内の Identify だけ）、`markStateDirty()`。
   - どのスレッドからでも: `persistedState()` / `restorePersistedState()`（次の `onIdle` で反映）、`setTrackInfo()`。
+  - DAW のトラック名・色: iPlug2 はホストから届いた値を持っているだけで変化を知らせないので、製品が `OnIdle` から `IPlug2TrackInfo.h` で読み（Synth-80 FX は約 0.5〜1 秒ごと）、変わったときだけ `setTrackInfo()` に渡す。VST3 はチャンネルコンテキスト（`GetTrackName()` と `mChannelColor` の ARGB）、AU・AAX は名前だけ（`GetTrackName()`）。CLAP は iPlug2 がホストの track-info を読まないので、`readClapTrackInfo(_host)` でホストに直接聞く。色の扱いは JUCE 版と同じ（`#rrggbb`、`0` は色なし）。Standalone には無い。
   - `isHubRunning()`、`formatNameFor(plugin)`（"APP" は "Standalone" と名乗る）。
   - Identify は `{"identified":true}` と返し、エディタの点滅の合図を立て、`Product::onIdentify`（UI スレッド）を呼ぶ。閉じたエディタを開く依頼は `IPlug2HostEditorRequest.h`：VST3 は `requestVst3OpenEditor(plugin)`（`IComponentHandler2::requestOpenEditor`）、CLAP は `requestClapGuiShow(_host)`（`gui.request_show`。ホストが gui 拡張を持つときだけ。iPlug2 は `GetClapHost()` を private にしているので、プラグインのクラスから clap-helpers の `_host`（protected）を渡す）。AU・AAX・Standalone には頼む手段が無い。プラグインのラッパーの型はプラグイン自身の .cpp でしか見えないので、製品がそこから呼ぶ（JUCE 版の `JuceHostEditorRequest` にあたる）。
 - **`OnIdle` 門番ルール**: 製品側のメンバは `Synth80.h` の `mIdleReady` / `mInIdle` より後に置き、セッションはコンストラクタの最後（`mIdleReady = true` の直前）で作り、デストラクタの最初で壊す。

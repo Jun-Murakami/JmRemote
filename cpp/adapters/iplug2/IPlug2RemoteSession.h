@@ -37,8 +37,9 @@ struct IPlug2RemoteSessionTestAccess; // unit tests only (cpp/adapters/iplug2/te
  *   Product::onIdentify lets the plugin ask the host to open a closed editor (VST3 / CLAP, with
  *   requestVst3OpenEditor() / requestClapGuiShow() from IPlug2HostEditorRequest.h). Other commands go to
  *   Product::commandHandler.
- * - Track name / colour: iPlug2 has no common API for them; a product that learns them calls
- *   setTrackInfo().
+ * - Track name / colour: iPlug2 keeps what the host sends but gives no notification; the product
+ *   polls them with IPlug2TrackInfo.h (readHostTrackInfo / readClapTrackInfo) from OnIdle and calls
+ *   setTrackInfo() when they change.
  *
  * Threads: construct, destroy, onIdle() and the editor calls on the UI thread (the OnIdle thread).
  * persistedState() / restorePersistedState() / setTrackInfo() / markStateDirty() may be called
