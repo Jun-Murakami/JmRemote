@@ -1,0 +1,169 @@
+{
+  "v": 1,
+  "type": "plugin.register",
+  "payload": {
+    "minV": 1,
+    "maxV": 1,
+    "localSecret": "3f9a1c0e7b2d4f6a8c1e3b5d7f9a2c4e6b8d0f1a3c5e7b9d2f4a6c8e0b1d3f5a",
+    "instanceId": "7d2e8f5b-2c4a-4b7f-8e9d-6a5b4c3d2e1f",
+    "pluginType": "synth81z",
+    "pluginName": "Synth81Z",
+    "pluginVersion": "1.0.0",
+    "schemaHash": "synth81z-1.0.0",
+    "format": "VST3",
+    "trackName": "FM Bass",
+    "trackColor": "#3a7bd5",
+    "nickname": "",
+    "capabilities": [
+      "params",
+      "meters",
+      "commands",
+      "identify"
+    ],
+    "meterLayout": {
+      "levelFields": [
+        "outPeakL",
+        "outPeakR"
+      ],
+      "spectrumBins": 0
+    },
+    "params": [
+      {
+        "id": "ALGORITHM",
+        "name": "Algorithm",
+        "kind": "enum",
+        "defaultNorm": 0.0,
+        "value": 0.0,
+        "labels": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8"
+        ],
+        "displayText": "1"
+      },
+      {
+        "id": "OP1_OUTPUT_LEVEL",
+        "name": "OP1 Output",
+        "kind": "float",
+        "minReal": 0.0,
+        "maxReal": 99.0,
+        "defaultNorm": 1.0,
+        "value": 0.8081,
+        "displayText": "80"
+      }
+    ],
+    "initialState": {
+      "fxMeta": {
+        "types": [
+          {
+            "id": 0,
+            "name": "Off",
+            "knobs": []
+          },
+          {
+            "id": 7,
+            "name": "EQ",
+            "knobs": [
+              {
+                "paramOffset": 0,
+                "label": "Low\nGain",
+                "unit": "dB",
+                "min": -24,
+                "max": 12,
+                "bipolarCenter": 0,
+                "precision": 1,
+                "defaultValue": 0.5
+              }
+            ]
+          }
+        ]
+      },
+      "presetMeta": {
+        "tags": [
+          "Bass",
+          "Lead",
+          "Seq & Arp"
+        ],
+        "folderAliases": {
+          "bass": "Bass",
+          "leads": "Lead"
+        },
+        "prefixAliases": {
+          "BS": "Bass",
+          "LD": "Lead"
+        },
+        "prefixPattern": "^([A-Za-z]{2,3})([ _])",
+        "artistFolderPrefix": "- ",
+        "recentLimit": 30
+      },
+      "mode": "single",
+      "voices": {
+        "presets": [
+          {
+            "name": "Grudger",
+            "path": "- Saif Sameer/Bass/Grudger.81v",
+            "isFactory": true
+          },
+          {
+            "name": "LD Sync",
+            "path": "Lead/LD Sync.81v",
+            "tags": [
+              "Lead"
+            ]
+          },
+          {
+            "name": "Init",
+            "path": "builtin:init",
+            "isBuiltin": true
+          }
+        ]
+      },
+      "performances": {
+        "presets": [
+          {
+            "name": "Init SINGLE",
+            "path": "- Initialize/Init SINGLE.81p",
+            "isBuiltin": true
+          },
+          {
+            "name": "Fanfare",
+            "path": "Brass & Poly/Fanfare.81p",
+            "isFactory": true
+          }
+        ],
+        "accessError": false
+      },
+      "current": {
+        "voice": {
+          "path": "- Saif Sameer/Bass/Grudger.81v",
+          "name": "Grudger"
+        },
+        "performance": {
+          "path": "- Initialize/Init SINGLE.81p",
+          "name": "Init SINGLE"
+        }
+      },
+      "favorites": {
+        "voice": [
+          "Lead/LD Sync.81v"
+        ],
+        "performance": []
+      },
+      "recent": {
+        "voice": [
+          "- Saif Sameer/Bass/Grudger.81v"
+        ],
+        "performance": []
+      },
+      "restore": {
+        "kind": "voice",
+        "name": "Grudger"
+      }
+    }
+  }
+}

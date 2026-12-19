@@ -216,6 +216,102 @@ std::map<std::string, HubExpectation> hubToPluginExpectations() {
         CHECK_EQ(m->command, std::string("synth80.setTags"));
         CHECK_EQ(m->argsJson, std::string(R"({"path":"User/My Bass.80p","tags":["Bass","Lead"]})"));
     };
+    e["command.invoke.synth81z-add-recent.json"] = [](const HubToPluginMessage& msg) {
+        const auto* m = as<CommandInvokeMessage>(msg);
+        REQUIRE(m != nullptr);
+        CHECK_EQ(m->id, std::string("cmd-64"));
+        CHECK_EQ(m->instanceId, kInstanceId);
+        CHECK_EQ(m->command, std::string("synth81z.addRecent"));
+        CHECK_EQ(m->argsJson, std::string(R"({"kind":"voice","path":"Lead/LD Sync.81v"})"));
+    };
+    e["command.invoke.synth81z-capture-restore.json"] = [](const HubToPluginMessage& msg) {
+        const auto* m = as<CommandInvokeMessage>(msg);
+        REQUIRE(m != nullptr);
+        CHECK_EQ(m->id, std::string("cmd-65"));
+        CHECK_EQ(m->instanceId, kInstanceId);
+        CHECK_EQ(m->command, std::string("synth81z.captureRestore"));
+        CHECK_EQ(m->argsJson, std::string(R"({})"));
+    };
+    e["command.invoke.synth81z-discard-restore.json"] = [](const HubToPluginMessage& msg) {
+        const auto* m = as<CommandInvokeMessage>(msg);
+        REQUIRE(m != nullptr);
+        CHECK_EQ(m->id, std::string("cmd-67"));
+        CHECK_EQ(m->instanceId, kInstanceId);
+        CHECK_EQ(m->command, std::string("synth81z.discardRestore"));
+        CHECK_EQ(m->argsJson, std::string(R"({})"));
+    };
+    e["command.invoke.synth81z-load-preset-performance-init.json"] = [](const HubToPluginMessage& msg) {
+        const auto* m = as<CommandInvokeMessage>(msg);
+        REQUIRE(m != nullptr);
+        CHECK_EQ(m->id, std::string("cmd-62"));
+        CHECK_EQ(m->instanceId, kInstanceId);
+        CHECK_EQ(m->command, std::string("synth81z.loadPreset"));
+        CHECK_EQ(m->argsJson, std::string(R"({"kind":"performance","path":"- Initialize/Init SINGLE.81p"})"));
+    };
+    e["command.invoke.synth81z-load-preset.json"] = [](const HubToPluginMessage& msg) {
+        const auto* m = as<CommandInvokeMessage>(msg);
+        REQUIRE(m != nullptr);
+        CHECK_EQ(m->id, std::string("cmd-61"));
+        CHECK_EQ(m->instanceId, kInstanceId);
+        CHECK_EQ(m->command, std::string("synth81z.loadPreset"));
+        CHECK_EQ(m->argsJson, std::string(R"({"kind":"voice","path":"- Saif Sameer/Bass/Grudger.81v"})"));
+    };
+    e["command.invoke.synth81z-restore.json"] = [](const HubToPluginMessage& msg) {
+        const auto* m = as<CommandInvokeMessage>(msg);
+        REQUIRE(m != nullptr);
+        CHECK_EQ(m->id, std::string("cmd-66"));
+        CHECK_EQ(m->instanceId, kInstanceId);
+        CHECK_EQ(m->command, std::string("synth81z.restore"));
+        CHECK_EQ(m->argsJson, std::string(R"({})"));
+    };
+    e["command.invoke.synth81z-select-mode.json"] = [](const HubToPluginMessage& msg) {
+        const auto* m = as<CommandInvokeMessage>(msg);
+        REQUIRE(m != nullptr);
+        CHECK_EQ(m->id, std::string("cmd-60"));
+        CHECK_EQ(m->instanceId, kInstanceId);
+        CHECK_EQ(m->command, std::string("synth81z.selectMode"));
+        CHECK_EQ(m->argsJson, std::string(R"({"mode":"performance"})"));
+    };
+    e["command.invoke.synth81z-set-favorite.json"] = [](const HubToPluginMessage& msg) {
+        const auto* m = as<CommandInvokeMessage>(msg);
+        REQUIRE(m != nullptr);
+        CHECK_EQ(m->id, std::string("cmd-63"));
+        CHECK_EQ(m->instanceId, kInstanceId);
+        CHECK_EQ(m->command, std::string("synth81z.setFavorite"));
+        CHECK_EQ(m->argsJson, std::string(R"({"kind":"performance","path":"Brass & Poly/Fanfare.81p","favorite":true})"));
+    };
+    e["command.invoke.synth81z-set-nav-scope-clear.json"] = [](const HubToPluginMessage& msg) {
+        const auto* m = as<CommandInvokeMessage>(msg);
+        REQUIRE(m != nullptr);
+        CHECK_EQ(m->id, std::string("cmd-69"));
+        CHECK_EQ(m->instanceId, kInstanceId);
+        CHECK_EQ(m->command, std::string("synth81z.setNavScope"));
+        CHECK_EQ(m->argsJson, std::string(R"({"kind":"performance","paths":null})"));
+    };
+    e["command.invoke.synth81z-set-nav-scope.json"] = [](const HubToPluginMessage& msg) {
+        const auto* m = as<CommandInvokeMessage>(msg);
+        REQUIRE(m != nullptr);
+        CHECK_EQ(m->id, std::string("cmd-68"));
+        CHECK_EQ(m->instanceId, kInstanceId);
+        CHECK_EQ(m->command, std::string("synth81z.setNavScope"));
+        CHECK_EQ(m->argsJson, std::string(R"({"kind":"voice","paths":["Bass/BS One.81v","Bass/BS Two.81v"]})"));
+    };
+    e["command.invoke.synth81z-set-tags-derive.json"] = [](const HubToPluginMessage& msg) {
+        const auto* m = as<CommandInvokeMessage>(msg);
+        REQUIRE(m != nullptr);
+        CHECK_EQ(m->id, std::string("cmd-71"));
+        CHECK_EQ(m->instanceId, kInstanceId);
+        CHECK_EQ(m->command, std::string("synth81z.setTags"));
+        CHECK_EQ(m->argsJson, std::string(R"({"kind":"performance","path":"Keyboard/EP Stack.81p","tags":null})"));
+    };
+    e["command.invoke.synth81z-set-tags.json"] = [](const HubToPluginMessage& msg) {
+        const auto* m = as<CommandInvokeMessage>(msg);
+        REQUIRE(m != nullptr);
+        CHECK_EQ(m->id, std::string("cmd-70"));
+        CHECK_EQ(m->instanceId, kInstanceId);
+        CHECK_EQ(m->command, std::string("synth81z.setTags"));
+        CHECK_EQ(m->argsJson, std::string(R"({"kind":"voice","path":"Lead/LD Sync.81v","tags":["Lead","Seq & Arp"]})"));
+    };
     e["command.invoke.synth80-load-tone.json"] = [](const HubToPluginMessage& msg) {
         const auto* m = as<CommandInvokeMessage>(msg);
         REQUIRE(m != nullptr);
@@ -322,6 +418,18 @@ std::map<std::string, std::vector<std::string>> hubToPluginCallbackExpectations(
     e["command.invoke.synth80-restore.json"] = { R"(command:cmd-26:synth80.restore:{})" };
     e["command.invoke.synth80-discard-restore.json"] = { R"(command:cmd-27:synth80.discardRestore:{})" };
     e["command.invoke.synth80-set-tags.json"] = { R"(command:cmd-30:synth80.setTags:{"path":"User/My Bass.80p","tags":["Bass","Lead"]})" };
+    e["command.invoke.synth81z-add-recent.json"] = { R"(command:cmd-64:synth81z.addRecent:{"kind":"voice","path":"Lead/LD Sync.81v"})" };
+    e["command.invoke.synth81z-capture-restore.json"] = { R"(command:cmd-65:synth81z.captureRestore:{})" };
+    e["command.invoke.synth81z-discard-restore.json"] = { R"(command:cmd-67:synth81z.discardRestore:{})" };
+    e["command.invoke.synth81z-load-preset-performance-init.json"] = { R"(command:cmd-62:synth81z.loadPreset:{"kind":"performance","path":"- Initialize/Init SINGLE.81p"})" };
+    e["command.invoke.synth81z-load-preset.json"] = { R"(command:cmd-61:synth81z.loadPreset:{"kind":"voice","path":"- Saif Sameer/Bass/Grudger.81v"})" };
+    e["command.invoke.synth81z-restore.json"] = { R"(command:cmd-66:synth81z.restore:{})" };
+    e["command.invoke.synth81z-select-mode.json"] = { R"(command:cmd-60:synth81z.selectMode:{"mode":"performance"})" };
+    e["command.invoke.synth81z-set-favorite.json"] = { R"(command:cmd-63:synth81z.setFavorite:{"kind":"performance","path":"Brass & Poly/Fanfare.81p","favorite":true})" };
+    e["command.invoke.synth81z-set-nav-scope-clear.json"] = { R"(command:cmd-69:synth81z.setNavScope:{"kind":"performance","paths":null})" };
+    e["command.invoke.synth81z-set-nav-scope.json"] = { R"(command:cmd-68:synth81z.setNavScope:{"kind":"voice","paths":["Bass/BS One.81v","Bass/BS Two.81v"]})" };
+    e["command.invoke.synth81z-set-tags-derive.json"] = { R"(command:cmd-71:synth81z.setTags:{"kind":"performance","path":"Keyboard/EP Stack.81p","tags":null})" };
+    e["command.invoke.synth81z-set-tags.json"] = { R"(command:cmd-70:synth81z.setTags:{"kind":"voice","path":"Lead/LD Sync.81v","tags":["Lead","Seq & Arp"]})" };
     e["command.invoke.select-track-tricky.json"] = {
         "command:cmd-2:mixcompare.selectTrack:{\"trackId\":\"trk-\\\"type\\\":\\\"param.set\\\",\\\"id\\\":\\\"x\\\"-\\\\-"
         "\xE6\x97\xA5\xE6\x9C\xAC-\xF0\x9F\x8E\xA7\"}"
@@ -618,6 +726,43 @@ jmremote::PluginRegistration synth80Registration() {
     return reg;
 }
 
+jmremote::PluginRegistration synth81zRegistration() {
+    jmremote::PluginRegistration reg;
+    reg.instanceId = "7d2e8f5b-2c4a-4b7f-8e9d-6a5b4c3d2e1f";
+    reg.pluginType = "synth81z";
+    reg.pluginName = "Synth81Z";
+    reg.pluginVersion = "1.0.0";
+    reg.schemaHash = "synth81z-1.0.0";
+    reg.format = "VST3";
+    reg.trackName = "FM Bass";
+    reg.trackColor = "#3A7BD5";
+    reg.capabilities = { "params", "meters", "commands", "identify" };
+    reg.meterLayout.levelFields = { "outPeakL", "outPeakR" };
+    // Two of the voice parameters; the state carries both preset libraries (Voice / Performance),
+    // the mode and the effect rack's definitions.
+    jmremote::ParamDescriptor algorithm;
+    algorithm.id = "ALGORITHM";
+    algorithm.name = "Algorithm";
+    algorithm.kind = "enum";
+    algorithm.labels = { "1", "2", "3", "4", "5", "6", "7", "8" };
+    algorithm.value = 0.0;
+    algorithm.displayText = "1";
+    reg.params.push_back(algorithm);
+    jmremote::ParamDescriptor output;
+    output.id = "OP1_OUTPUT_LEVEL";
+    output.name = "OP1 Output";
+    output.kind = "float";
+    output.minReal = 0.0;
+    output.maxReal = 99.0;
+    output.hasRealRange = true;
+    output.defaultNorm = 1.0;
+    output.value = 0.8081;
+    output.displayText = "80";
+    reg.params.push_back(output);
+    reg.initialStateJson = R"json({"fxMeta":{"types":[{"id":0,"name":"Off","knobs":[]},{"id":7,"name":"EQ","knobs":[{"paramOffset":0,"label":"Low\nGain","unit":"dB","min":-24,"max":12,"bipolarCenter":0,"precision":1,"defaultValue":0.5}]}]},"presetMeta":{"tags":["Bass","Lead","Seq & Arp"],"folderAliases":{"bass":"Bass","leads":"Lead"},"prefixAliases":{"BS":"Bass","LD":"Lead"},"prefixPattern":"^([A-Za-z]{2,3})([ _])","artistFolderPrefix":"- ","recentLimit":30},"mode":"single","voices":{"presets":[{"name":"Grudger","path":"- Saif Sameer/Bass/Grudger.81v","isFactory":true},{"name":"LD Sync","path":"Lead/LD Sync.81v","tags":["Lead"]},{"name":"Init","path":"builtin:init","isBuiltin":true}]},"performances":{"presets":[{"name":"Init SINGLE","path":"- Initialize/Init SINGLE.81p","isBuiltin":true},{"name":"Fanfare","path":"Brass & Poly/Fanfare.81p","isFactory":true}],"accessError":false},"current":{"voice":{"path":"- Saif Sameer/Bass/Grudger.81v","name":"Grudger"},"performance":{"path":"- Initialize/Init SINGLE.81p","name":"Init SINGLE"}},"favorites":{"voice":["Lead/LD Sync.81v"],"performance":[]},"recent":{"voice":["- Saif Sameer/Bass/Grudger.81v"],"performance":[]},"restore":{"kind":"voice","name":"Grudger"}})json";
+    return reg;
+}
+
 } // namespace
 
 namespace {
@@ -703,6 +848,11 @@ std::set<std::string> checkAllPluginToHubEncoders() {
         const auto encoded = encodePluginRegister(synth80Registration(), kLocalSecret);
         CHECK(encoded.has_value());
         if (encoded) expectSameJson(fixture("plugin.register.synth80.json"), *encoded);
+    }
+    {
+        const auto encoded = encodePluginRegister(synth81zRegistration(), kLocalSecret);
+        CHECK(encoded.has_value());
+        if (encoded) expectSameJson(fixture("plugin.register.synth81z.json"), *encoded);
     }
     {
         const auto encoded = encodeCommandResult("cmd-3", true, R"({"selected":true})", "");

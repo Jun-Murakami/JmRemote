@@ -889,6 +889,15 @@ pub const ALLOWED_COMMANDS: &[&str] = &[
     "synth80.discardRestore",
     "synth80.setNavScope",
     "synth80.setTags",
+    "synth81z.selectMode",
+    "synth81z.loadPreset",
+    "synth81z.setFavorite",
+    "synth81z.addRecent",
+    "synth81z.captureRestore",
+    "synth81z.restore",
+    "synth81z.discardRestore",
+    "synth81z.setNavScope",
+    "synth81z.setTags",
 ];
 
 pub fn is_allowed_command(cmd: &str) -> bool {
@@ -957,6 +966,49 @@ struct Synth80SetTagsArgs {
     tags: Value,
 }
 
+/// Synth81Z commands name the preset kind (schema `Synth81zPresetKind`) next to the path (schema
+/// `Synth81zPresetPath`, the same limits as Synth-80's).
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Synth81zSelectModeArgs {
+    mode: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Synth81zPathArgs {
+    kind: String,
+    path: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Synth81zSetFavoriteArgs {
+    kind: String,
+    path: String,
+    #[allow(dead_code)]
+    favorite: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Synth81zNavScopeArgs {
+    kind: String,
+    paths: Value,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Synth81zSetTagsArgs {
+    kind: String,
+    path: String,
+    tags: Value,
+}
+
+fn is_synth81z_kind(s: &str) -> bool {
+    matches!(s, "voice" | "performance")
+}
+
 fn is_tone_slot(s: &str) -> bool {
     matches!(s, "upper" | "lower")
 }
@@ -993,7 +1045,10 @@ impl CommandInvokePayload {
             | "zeroeq.resetAll"
             | "synth80.captureRestore"
             | "synth80.restore"
-            | "synth80.discardRestore" => {
+            | "synth80.discardRestore"
+            | "synth81z.captureRestore"
+            | "synth81z.restore"
+            | "synth81z.discardRestore" => {
                 require(self.args.as_object().is_some_and(serde_json::Map::is_empty))
             }
             "mixcompare.selectTrack" => {
@@ -1041,6 +1096,37 @@ impl CommandInvokePayload {
                 let a: Synth80SetTagsArgs = args_of(&self.args)?;
                 require(
                     valid_synth80_path(&a.path)
+                        && (a.tags.is_null()
+                            || string_array(&a.tags, MAX_SYNTH80_TAGS, |t| {
+                                (1..=MAX_SYNTH80_TAG_CHARS).contains(&t.chars().count())
+                            })),
+                )
+            }
+            "synth81z.selectMode" => {
+                let a: Synth81zSelectModeArgs = args_of(&self.args)?;
+                require(matches!(a.mode.as_str(), "single" | "performance"))
+            }
+            "synth81z.loadPreset" | "synth81z.addRecent" => {
+                let a: Synth81zPathArgs = args_of(&self.args)?;
+                require(is_synth81z_kind(&a.kind) && valid_synth80_path(&a.path))
+            }
+            "synth81z.setFavorite" => {
+                let a: Synth81zSetFavoriteArgs = args_of(&self.args)?;
+                require(is_synth81z_kind(&a.kind) && valid_synth80_path(&a.path))
+            }
+            "synth81z.setNavScope" => {
+                let a: Synth81zNavScopeArgs = args_of(&self.args)?;
+                require(
+                    is_synth81z_kind(&a.kind)
+                        && (a.paths.is_null()
+                            || string_array(&a.paths, MAX_SYNTH80_NAV_PATHS, valid_synth80_path)),
+                )
+            }
+            "synth81z.setTags" => {
+                let a: Synth81zSetTagsArgs = args_of(&self.args)?;
+                require(
+                    is_synth81z_kind(&a.kind)
+                        && valid_synth80_path(&a.path)
                         && (a.tags.is_null()
                             || string_array(&a.tags, MAX_SYNTH80_TAGS, |t| {
                                 (1..=MAX_SYNTH80_TAG_CHARS).contains(&t.chars().count())

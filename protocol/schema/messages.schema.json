@@ -777,6 +777,272 @@
         }
       }
     },
+    "Synth81zPresetKind": {
+      "title": "Synth81zPresetKind",
+      "description": "Synth81Z のプリセットの種類。voice = .81v（SINGLE の音色）、performance = .81p。",
+      "type": "string",
+      "enum": [
+        "voice",
+        "performance"
+      ]
+    },
+    "Synth81zPresetPath": {
+      "title": "Synth81zPresetPath",
+      "description": "Synth81Z のプリセットのライブラリ相対パス（Voices / Performances の下。例 \"- Saif Sameer/Bass/Grudger.81v\"）。組み込みは Voice の Init が \"builtin:init\"、Performance の Init が \"- Initialize/Init SINGLE.81p\"。プラグインがライブラリの外を指すパスを拒む。",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1024
+    },
+    "Synth81zPresetMeta": {
+      "title": "Synth81zPresetMeta",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "tags",
+        "folderAliases",
+        "prefixAliases",
+        "prefixPattern",
+        "artistFolderPrefix",
+        "recentLimit"
+      ],
+      "properties": {
+        "tags": {
+          "description": "タグの語彙（この順でチップを並べる）。Voice と Performance で共通。",
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        },
+        "folderAliases": {
+          "description": "フォルダ名（小文字）→ タグ。meta.tags の無いプリセットはパスの深い方のフォルダから引く。",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "maxLength": 64
+          }
+        },
+        "prefixAliases": {
+          "description": "名前の接頭辞（大文字）→ タグ。フォルダからも決まらないときに使う。",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "maxLength": 64
+          }
+        },
+        "prefixPattern": {
+          "description": "接頭辞を切り出す正規表現（グループ 1 = 接頭辞、グループ 2 = 区切り）。",
+          "type": "string",
+          "maxLength": 256
+        },
+        "artistFolderPrefix": {
+          "description": "ライブラリのルート直下でこの文字列から始まるフォルダはアーティスト（出どころ）。",
+          "type": "string",
+          "maxLength": 16
+        },
+        "recentLimit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 500
+        }
+      }
+    },
+    "Synth81zPresetEntry": {
+      "title": "Synth81zPresetEntry",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "path"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "path": {
+          "$ref": "#/definitions/Synth81zPresetPath"
+        },
+        "tags": {
+          "description": "ファイルの meta.tags（キーがあるときだけ。空配列 = 明示的にタグ無し）。",
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "type": "string",
+            "maxLength": 64
+          }
+        },
+        "isFactory": {
+          "type": "boolean"
+        },
+        "isBuiltin": {
+          "type": "boolean"
+        },
+        "isReadOnly": {
+          "type": "boolean"
+        }
+      }
+    },
+    "Synth81zLibrary": {
+      "title": "Synth81zLibrary",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "presets"
+      ],
+      "properties": {
+        "presets": {
+          "type": "array",
+          "maxItems": 8192,
+          "items": {
+            "$ref": "#/definitions/Synth81zPresetEntry"
+          }
+        },
+        "accessError": {
+          "description": "プリセットのフォルダが読めなかった（macOS のアクセス許可など）。",
+          "type": "boolean"
+        }
+      }
+    },
+    "Synth81zCurrentPreset": {
+      "title": "Synth81zCurrentPreset",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "path",
+        "name"
+      ],
+      "properties": {
+        "path": {
+          "description": "null = 未保存の音色。",
+          "oneOf": [
+            {
+              "$ref": "#/definitions/Synth81zPresetPath"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 256
+        }
+      }
+    },
+    "Synth81zPathsByKind": {
+      "title": "Synth81zPathsByKind",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "voice",
+        "performance"
+      ],
+      "properties": {
+        "voice": {
+          "type": "array",
+          "maxItems": 4096,
+          "items": {
+            "$ref": "#/definitions/Synth81zPresetPath"
+          }
+        },
+        "performance": {
+          "type": "array",
+          "maxItems": 4096,
+          "items": {
+            "$ref": "#/definitions/Synth81zPresetPath"
+          }
+        }
+      }
+    },
+    "Synth81zState": {
+      "title": "Synth81zState",
+      "description": "Synth81Z の構造化状態。presetMeta はタグの語彙と導出規則（Synth81Z の webui/src/preset-browser から生成。実行中は変わらない）、mode は PresetBar の SINGLE / PERFORMANCE、voices / performances はプリセットの一覧（エディタのブラウザと同じ走査結果）、current は Voice と Performance それぞれの今の音色（Single 中の performance は保持中 = dormant のもの）、favorites / recent は全インスタンス共通の ★ と最近（種類ごと、recent は新しい順）、restore はスマホ用の復帰ポイント（作ったときのモードの種類）、fxMeta はエフェクトラックのノブ定義（Synth-80 と同じ形）。接続後はトップレベルのキー単位で部分更新が届く。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "presetMeta",
+        "mode",
+        "voices",
+        "performances",
+        "current",
+        "favorites",
+        "recent",
+        "restore"
+      ],
+      "properties": {
+        "presetMeta": {
+          "$ref": "#/definitions/Synth81zPresetMeta"
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "single",
+            "performance"
+          ]
+        },
+        "voices": {
+          "$ref": "#/definitions/Synth81zLibrary"
+        },
+        "performances": {
+          "$ref": "#/definitions/Synth81zLibrary"
+        },
+        "current": {
+          "title": "Synth81zCurrent",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "voice",
+            "performance"
+          ],
+          "properties": {
+            "voice": {
+              "$ref": "#/definitions/Synth81zCurrentPreset"
+            },
+            "performance": {
+              "$ref": "#/definitions/Synth81zCurrentPreset"
+            }
+          }
+        },
+        "favorites": {
+          "$ref": "#/definitions/Synth81zPathsByKind"
+        },
+        "recent": {
+          "$ref": "#/definitions/Synth81zPathsByKind"
+        },
+        "restore": {
+          "description": "スマホの復帰ポイント（synth81z.captureRestore で作る）。null = 無し。kind は作ったときのモード（モードが変わると戻せない）。",
+          "oneOf": [
+            {
+              "title": "Synth81zRestorePoint",
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "kind",
+                "name"
+              ],
+              "properties": {
+                "kind": {
+                  "$ref": "#/definitions/Synth81zPresetKind"
+                },
+                "name": {
+                  "type": "string",
+                  "maxLength": 256
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "fxMeta": {
+          "$ref": "#/definitions/Synth80FxMeta"
+        }
+      }
+    },
     "MixCompareSelectTrackCommand": {
       "title": "MixCompareSelectTrackCommand",
       "description": "MixCompare: プレイリストのトラックを選択する。",
@@ -1222,6 +1488,329 @@
         }
       }
     },
+    "Synth81zSelectModeCommand": {
+      "title": "Synth81zSelectModeCommand",
+      "description": "Synth81Z: PresetBar の SINGLE / PERFORMANCE タブ（エディタのタブと同じ。保持中の Performance を戻す / Single に戻す）。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "instanceId",
+        "command",
+        "args"
+      ],
+      "properties": {
+        "instanceId": {
+          "$ref": "#/definitions/InstanceId"
+        },
+        "command": {
+          "type": "string",
+          "const": "synth81z.selectMode"
+        },
+        "args": {
+          "title": "Synth81zSelectModeArgs",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "mode"
+          ],
+          "properties": {
+            "mode": {
+              "type": "string",
+              "enum": [
+                "single",
+                "performance"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "Synth81zLoadPresetCommand": {
+      "title": "Synth81zLoadPresetCommand",
+      "description": "Synth81Z: プリセットを読み込む（エディタのブラウザでの読み込みと同じ。performance を読むと PERFORMANCE になる）。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "instanceId",
+        "command",
+        "args"
+      ],
+      "properties": {
+        "instanceId": {
+          "$ref": "#/definitions/InstanceId"
+        },
+        "command": {
+          "type": "string",
+          "const": "synth81z.loadPreset"
+        },
+        "args": {
+          "title": "Synth81zLoadPresetArgs",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "path"
+          ],
+          "properties": {
+            "kind": {
+              "$ref": "#/definitions/Synth81zPresetKind"
+            },
+            "path": {
+              "$ref": "#/definitions/Synth81zPresetPath"
+            }
+          }
+        }
+      }
+    },
+    "Synth81zSetFavoriteCommand": {
+      "title": "Synth81zSetFavoriteCommand",
+      "description": "Synth81Z: ★ を付ける / 外す（全インスタンス共通の設定に保存）。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "instanceId",
+        "command",
+        "args"
+      ],
+      "properties": {
+        "instanceId": {
+          "$ref": "#/definitions/InstanceId"
+        },
+        "command": {
+          "type": "string",
+          "const": "synth81z.setFavorite"
+        },
+        "args": {
+          "title": "Synth81zSetFavoriteArgs",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "path",
+            "favorite"
+          ],
+          "properties": {
+            "kind": {
+              "$ref": "#/definitions/Synth81zPresetKind"
+            },
+            "path": {
+              "$ref": "#/definitions/Synth81zPresetPath"
+            },
+            "favorite": {
+              "type": "boolean"
+            }
+          }
+        }
+      }
+    },
+    "Synth81zAddRecentCommand": {
+      "title": "Synth81zAddRecentCommand",
+      "description": "Synth81Z: 「最近」の先頭に入れる（スマホで読み込んだプリセットが 15 秒そのままだったとき。エディタの recentTracker と同じ）。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "instanceId",
+        "command",
+        "args"
+      ],
+      "properties": {
+        "instanceId": {
+          "$ref": "#/definitions/InstanceId"
+        },
+        "command": {
+          "type": "string",
+          "const": "synth81z.addRecent"
+        },
+        "args": {
+          "title": "Synth81zAddRecentArgs",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "path"
+          ],
+          "properties": {
+            "kind": {
+              "$ref": "#/definitions/Synth81zPresetKind"
+            },
+            "path": {
+              "$ref": "#/definitions/Synth81zPresetPath"
+            }
+          }
+        }
+      }
+    },
+    "Synth81zCaptureRestoreCommand": {
+      "title": "Synth81zCaptureRestoreCommand",
+      "description": "Synth81Z: 今の音色（今のモードの Voice または Performance 全体、未保存の編集を含む）をスマホの復帰ポイントにする。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "instanceId",
+        "command",
+        "args"
+      ],
+      "properties": {
+        "instanceId": {
+          "$ref": "#/definitions/InstanceId"
+        },
+        "command": {
+          "type": "string",
+          "const": "synth81z.captureRestore"
+        },
+        "args": {
+          "$ref": "#/definitions/EmptyObject"
+        }
+      }
+    },
+    "Synth81zRestoreCommand": {
+      "title": "Synth81zRestoreCommand",
+      "description": "Synth81Z: スマホの復帰ポイントに戻す（作ったときとモードが違えば拒む）。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "instanceId",
+        "command",
+        "args"
+      ],
+      "properties": {
+        "instanceId": {
+          "$ref": "#/definitions/InstanceId"
+        },
+        "command": {
+          "type": "string",
+          "const": "synth81z.restore"
+        },
+        "args": {
+          "$ref": "#/definitions/EmptyObject"
+        }
+      }
+    },
+    "Synth81zDiscardRestoreCommand": {
+      "title": "Synth81zDiscardRestoreCommand",
+      "description": "Synth81Z: スマホの復帰ポイントを捨てる。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "instanceId",
+        "command",
+        "args"
+      ],
+      "properties": {
+        "instanceId": {
+          "$ref": "#/definitions/InstanceId"
+        },
+        "command": {
+          "type": "string",
+          "const": "synth81z.discardRestore"
+        },
+        "args": {
+          "$ref": "#/definitions/EmptyObject"
+        }
+      }
+    },
+    "Synth81zSetNavScopeCommand": {
+      "title": "Synth81zSetNavScopeCommand",
+      "description": "Synth81Z: ◀▶ と MIDI CC でプリセットを巡回する範囲（種類ごと、絞り込み結果の並び）。null で解除。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "instanceId",
+        "command",
+        "args"
+      ],
+      "properties": {
+        "instanceId": {
+          "$ref": "#/definitions/InstanceId"
+        },
+        "command": {
+          "type": "string",
+          "const": "synth81z.setNavScope"
+        },
+        "args": {
+          "title": "Synth81zSetNavScopeArgs",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "paths"
+          ],
+          "properties": {
+            "kind": {
+              "$ref": "#/definitions/Synth81zPresetKind"
+            },
+            "paths": {
+              "oneOf": [
+                {
+                  "type": "array",
+                  "maxItems": 4096,
+                  "items": {
+                    "$ref": "#/definitions/Synth81zPresetPath"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    "Synth81zSetTagsCommand": {
+      "title": "Synth81zSetTagsCommand",
+      "description": "Synth81Z: プリセットのタグ（ファイルの meta.tags）を書き換える。null はキーを外してフォルダ名 / 接頭辞からの導出に戻す。組み込みと読み取り専用は拒む。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "instanceId",
+        "command",
+        "args"
+      ],
+      "properties": {
+        "instanceId": {
+          "$ref": "#/definitions/InstanceId"
+        },
+        "command": {
+          "type": "string",
+          "const": "synth81z.setTags"
+        },
+        "args": {
+          "title": "Synth81zSetTagsArgs",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "path",
+            "tags"
+          ],
+          "properties": {
+            "kind": {
+              "$ref": "#/definitions/Synth81zPresetKind"
+            },
+            "path": {
+              "$ref": "#/definitions/Synth81zPresetPath"
+            },
+            "tags": {
+              "oneOf": [
+                {
+                  "type": "array",
+                  "maxItems": 16,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
     "CommandInvokePayload": {
       "title": "CommandInvokePayload",
       "oneOf": [
@@ -1266,6 +1855,33 @@
         },
         {
           "$ref": "#/definitions/Synth80SetTagsCommand"
+        },
+        {
+          "$ref": "#/definitions/Synth81zSelectModeCommand"
+        },
+        {
+          "$ref": "#/definitions/Synth81zLoadPresetCommand"
+        },
+        {
+          "$ref": "#/definitions/Synth81zSetFavoriteCommand"
+        },
+        {
+          "$ref": "#/definitions/Synth81zAddRecentCommand"
+        },
+        {
+          "$ref": "#/definitions/Synth81zCaptureRestoreCommand"
+        },
+        {
+          "$ref": "#/definitions/Synth81zRestoreCommand"
+        },
+        {
+          "$ref": "#/definitions/Synth81zDiscardRestoreCommand"
+        },
+        {
+          "$ref": "#/definitions/Synth81zSetNavScopeCommand"
+        },
+        {
+          "$ref": "#/definitions/Synth81zSetTagsCommand"
         }
       ]
     },

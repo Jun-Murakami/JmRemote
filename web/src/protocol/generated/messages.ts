@@ -97,11 +97,28 @@ export type CommandInvokePayload =
   | Synth80RestoreCommand
   | Synth80DiscardRestoreCommand
   | Synth80SetNavScopeCommand
-  | Synth80SetTagsCommand;
+  | Synth80SetTagsCommand
+  | Synth81ZSelectModeCommand
+  | Synth81ZLoadPresetCommand
+  | Synth81ZSetFavoriteCommand
+  | Synth81ZAddRecentCommand
+  | Synth81ZCaptureRestoreCommand
+  | Synth81ZRestoreCommand
+  | Synth81ZDiscardRestoreCommand
+  | Synth81ZSetNavScopeCommand
+  | Synth81ZSetTagsCommand;
 /**
  * Synth-80 のプリセットのライブラリ相対パス（例 "- valsound/Bass/BS_Big01.80p"）。組み込み Init は "builtin:init"。プラグインがライブラリの外を指すパスを拒む。
  */
 export type Synth80PatchPath = string;
+/**
+ * Synth81Z のプリセットの種類。voice = .81v（SINGLE の音色）、performance = .81p。
+ */
+export type Synth81ZPresetKind = 'voice' | 'performance';
+/**
+ * Synth81Z のプリセットのライブラリ相対パス（Voices / Performances の下。例 "- Saif Sameer/Bass/Grudger.81v"）。組み込みは Voice の Init が "builtin:init"、Performance の Init が "- Initialize/Init SINGLE.81p"。プラグインがライブラリの外を指すパスを拒む。
+ */
+export type Synth81ZPresetPath = string;
 /**
  * /client 上でスマホが送るメッセージ。
  */
@@ -587,6 +604,103 @@ export interface Synth80SetTagsArgs {
   tags: string[] | null;
 }
 /**
+ * Synth81Z: PresetBar の SINGLE / PERFORMANCE タブ（エディタのタブと同じ。保持中の Performance を戻す / Single に戻す）。
+ */
+export interface Synth81ZSelectModeCommand {
+  instanceId: InstanceId;
+  command: 'synth81z.selectMode';
+  args: Synth81ZSelectModeArgs;
+}
+export interface Synth81ZSelectModeArgs {
+  mode: 'single' | 'performance';
+}
+/**
+ * Synth81Z: プリセットを読み込む（エディタのブラウザでの読み込みと同じ。performance を読むと PERFORMANCE になる）。
+ */
+export interface Synth81ZLoadPresetCommand {
+  instanceId: InstanceId;
+  command: 'synth81z.loadPreset';
+  args: Synth81ZLoadPresetArgs;
+}
+export interface Synth81ZLoadPresetArgs {
+  kind: Synth81ZPresetKind;
+  path: Synth81ZPresetPath;
+}
+/**
+ * Synth81Z: ★ を付ける / 外す（全インスタンス共通の設定に保存）。
+ */
+export interface Synth81ZSetFavoriteCommand {
+  instanceId: InstanceId;
+  command: 'synth81z.setFavorite';
+  args: Synth81ZSetFavoriteArgs;
+}
+export interface Synth81ZSetFavoriteArgs {
+  kind: Synth81ZPresetKind;
+  path: Synth81ZPresetPath;
+  favorite: boolean;
+}
+/**
+ * Synth81Z: 「最近」の先頭に入れる（スマホで読み込んだプリセットが 15 秒そのままだったとき。エディタの recentTracker と同じ）。
+ */
+export interface Synth81ZAddRecentCommand {
+  instanceId: InstanceId;
+  command: 'synth81z.addRecent';
+  args: Synth81ZAddRecentArgs;
+}
+export interface Synth81ZAddRecentArgs {
+  kind: Synth81ZPresetKind;
+  path: Synth81ZPresetPath;
+}
+/**
+ * Synth81Z: 今の音色（今のモードの Voice または Performance 全体、未保存の編集を含む）をスマホの復帰ポイントにする。
+ */
+export interface Synth81ZCaptureRestoreCommand {
+  instanceId: InstanceId;
+  command: 'synth81z.captureRestore';
+  args: EmptyObject;
+}
+/**
+ * Synth81Z: スマホの復帰ポイントに戻す（作ったときとモードが違えば拒む）。
+ */
+export interface Synth81ZRestoreCommand {
+  instanceId: InstanceId;
+  command: 'synth81z.restore';
+  args: EmptyObject;
+}
+/**
+ * Synth81Z: スマホの復帰ポイントを捨てる。
+ */
+export interface Synth81ZDiscardRestoreCommand {
+  instanceId: InstanceId;
+  command: 'synth81z.discardRestore';
+  args: EmptyObject;
+}
+/**
+ * Synth81Z: ◀▶ と MIDI CC でプリセットを巡回する範囲（種類ごと、絞り込み結果の並び）。null で解除。
+ */
+export interface Synth81ZSetNavScopeCommand {
+  instanceId: InstanceId;
+  command: 'synth81z.setNavScope';
+  args: Synth81ZSetNavScopeArgs;
+}
+export interface Synth81ZSetNavScopeArgs {
+  kind: Synth81ZPresetKind;
+  paths: Synth81ZPresetPath[] | null;
+}
+/**
+ * Synth81Z: プリセットのタグ（ファイルの meta.tags）を書き換える。null はキーを外してフォルダ名 / 接頭辞からの導出に戻す。組み込みと読み取り専用は拒む。
+ */
+export interface Synth81ZSetTagsCommand {
+  instanceId: InstanceId;
+  command: 'synth81z.setTags';
+  args: Synth81ZSetTagsArgs;
+}
+export interface Synth81ZSetTagsArgs {
+  kind: Synth81ZPresetKind;
+  path: Synth81ZPresetPath;
+  tags: string[] | null;
+}
+/**
  * sys.ping への応答。id は ping と同じ。
  */
 export interface SysPongMessage {
@@ -1003,5 +1117,99 @@ export interface Synth80CurrentPatch {
   name: string;
 }
 export interface Synth80RestorePoint {
+  name: string;
+}
+export interface Synth81ZPresetMeta {
+  /**
+   * タグの語彙（この順でチップを並べる）。Voice と Performance で共通。
+   *
+   * @maxItems 64
+   */
+  tags: string[];
+  /**
+   * フォルダ名（小文字）→ タグ。meta.tags の無いプリセットはパスの深い方のフォルダから引く。
+   */
+  folderAliases: {
+    [k: string]: string;
+  };
+  /**
+   * 名前の接頭辞（大文字）→ タグ。フォルダからも決まらないときに使う。
+   */
+  prefixAliases: {
+    [k: string]: string;
+  };
+  /**
+   * 接頭辞を切り出す正規表現（グループ 1 = 接頭辞、グループ 2 = 区切り）。
+   */
+  prefixPattern: string;
+  /**
+   * ライブラリのルート直下でこの文字列から始まるフォルダはアーティスト（出どころ）。
+   */
+  artistFolderPrefix: string;
+  recentLimit: number;
+}
+export interface Synth81ZPresetEntry {
+  name: string;
+  path: Synth81ZPresetPath;
+  /**
+   * ファイルの meta.tags（キーがあるときだけ。空配列 = 明示的にタグ無し）。
+   *
+   * @maxItems 16
+   */
+  tags?: string[];
+  isFactory?: boolean;
+  isBuiltin?: boolean;
+  isReadOnly?: boolean;
+}
+export interface Synth81ZLibrary {
+  /**
+   * @maxItems 8192
+   */
+  presets: Synth81ZPresetEntry[];
+  /**
+   * プリセットのフォルダが読めなかった（macOS のアクセス許可など）。
+   */
+  accessError?: boolean;
+}
+export interface Synth81ZCurrentPreset {
+  /**
+   * null = 未保存の音色。
+   */
+  path: Synth81ZPresetPath | null;
+  name: string;
+}
+export interface Synth81ZPathsByKind {
+  /**
+   * @maxItems 4096
+   */
+  voice: Synth81ZPresetPath[];
+  /**
+   * @maxItems 4096
+   */
+  performance: Synth81ZPresetPath[];
+}
+/**
+ * Synth81Z の構造化状態。presetMeta はタグの語彙と導出規則（Synth81Z の webui/src/preset-browser から生成。実行中は変わらない）、mode は PresetBar の SINGLE / PERFORMANCE、voices / performances はプリセットの一覧（エディタのブラウザと同じ走査結果）、current は Voice と Performance それぞれの今の音色（Single 中の performance は保持中 = dormant のもの）、favorites / recent は全インスタンス共通の ★ と最近（種類ごと、recent は新しい順）、restore はスマホ用の復帰ポイント（作ったときのモードの種類）、fxMeta はエフェクトラックのノブ定義（Synth-80 と同じ形）。接続後はトップレベルのキー単位で部分更新が届く。
+ */
+export interface Synth81ZState {
+  presetMeta: Synth81ZPresetMeta;
+  mode: 'single' | 'performance';
+  voices: Synth81ZLibrary;
+  performances: Synth81ZLibrary;
+  current: Synth81ZCurrent;
+  favorites: Synth81ZPathsByKind;
+  recent: Synth81ZPathsByKind;
+  /**
+   * スマホの復帰ポイント（synth81z.captureRestore で作る）。null = 無し。kind は作ったときのモード（モードが変わると戻せない）。
+   */
+  restore: Synth81ZRestorePoint | null;
+  fxMeta?: Synth80FxMeta;
+}
+export interface Synth81ZCurrent {
+  voice: Synth81ZCurrentPreset;
+  performance: Synth81ZCurrentPreset;
+}
+export interface Synth81ZRestorePoint {
+  kind: Synth81ZPresetKind;
   name: string;
 }

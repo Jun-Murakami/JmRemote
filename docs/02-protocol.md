@@ -177,6 +177,20 @@
     - `synth80.captureRestore {}`・`synth80.restore {}`・`synth80.discardRestore {}`：スマホの画面を開いた時点の音色に戻す Restore（エディタのブラウザとは別の復帰ポイント）。
     - `synth80.setNavScope {paths | null}`：◀▶ と MIDI CC の巡回範囲（絞り込み結果の並び。64 KB に収まらないときは送らない）。
     - `synth80.setTags {path, tags | null}`：タグの書き換え（null でフォルダ / 名前からの導出に戻す）。
+- Synth81Z（`pluginType: "synth81z"`）の状態は `Synth81zState`。Synth-80 と同じ仕組みのプリセットブラウザを、Voice（`.81v`）と Performance（`.81p`）の 2 系統で持つ。
+  - `presetMeta`：Synth-80 と同じ形（Key Mode / Assign の表は無い）。Synth81Z の `webui/src/preset-browser` の定数からビルド時に生成する。語彙は Voice と Performance で共通。
+  - `mode`：PresetBar の `single` / `performance`。スマホの一覧はプラグインと同じく、Single なら Voice、Performance なら Performance。
+  - `voices` / `performances`：`{presets: [...], accessError?}`。エディタのブラウザと同じ走査結果（組み込みは Voice の `builtin:init` と Performance の `- Initialize/Init SINGLE.81p`）。
+  - `current`：`{voice, performance}`。それぞれ `{path | null, name}`（Single 中の performance は保持中 = dormant のもの）。
+  - `favorites` / `recent`：`{voice: [...], performance: [...]}`（全インスタンス共通の設定。recent は新しい順）。
+  - `restore`：スマホの復帰ポイント `{kind, name}` または null。kind は作ったときのモードで、モードが違うと戻せない（プラグインのブラウザと同じ）。
+  - `fxMeta`：エフェクトラックのノブ定義（`Synth80FxMeta`。Synth81Z の `synth81z-effects.ts` は Synth-80 と同じ定義）。
+  - パラメータは 161 個すべて（`web/src/products/synth81z/params.ts` の `allParamIds()`）。TX81Z の音色は `OP1_<名前>`〜`OP4_<名前>`（例 `OP1_OUTPUT_LEVEL`・`OP3_OPERATOR_ENABLE`）とボイス単位の `ALGORITHM`・`FEEDBACK`・`LFO_SPEED` など（名前は `Tx81zParamTable.h` のキーを大文字にしたもの）、共通とエフェクトラックは Synth-80 と同じ名前（`MASTER_VOLUME`・`MASTER_TUNE`・`PATCH_VOLUME`・`EFFECT_LOCK`・`POLYPHONY`・`FX_MASTER_BYPASS`・`SLOTn_*`）と `OUTPUT_STAGE`。
+  - コマンド（どれもエディタで同じ操作をしたときと同じ処理を通る）:
+    - `synth81z.selectMode {mode}`：PresetBar の SINGLE / PERFORMANCE タブ。
+    - `synth81z.loadPreset {kind, path}`：Voice / Performance の読み込み（Performance を読むと PERFORMANCE、Voice を読むと SINGLE になる）。
+    - `synth81z.setFavorite {kind, path, favorite}`・`synth81z.addRecent {kind, path}`・`synth81z.setNavScope {kind, paths | null}`・`synth81z.setTags {kind, path, tags | null}`：Synth-80 の同名のコマンドを種類ごとにしたもの。
+    - `synth81z.captureRestore {}`・`synth81z.restore {}`・`synth81z.discardRestore {}`：スマホの Restore（今のモードの音色。Performance は part の音色・ミキサー・ラックを含む全体）。
 - Synth-80 FX（`pluginType: "synth80fx"`）の状態は `{ "fxMeta": { "types": [...] } }`（`Synth80FxState`）。エフェクトの種類ごとのノブ定義で、Synth-80 の `webui/src/synth80-effects.ts`（`EFFECT_TYPE_DEFS`）からビルド時に生成してプラグインに埋め込み、登録時に送る（実行中は変わらない）。定義を JmRemote に写さないので、Synth-80 でエフェクトを足してもスマホ側の修正は要らない。パラメータは `MASTER_VOLUME` / `PATCH_VOLUME` / `FX_MASTER_BYPASS` と、スロット 1〜5 の `SLOTn_TYPE`（enum の位置 = エフェクトの id）/ `SLOTn_P0`〜`P7`（0..1、定義で実値に直す）/ `SLOTn_BYPASS`。固有コマンドはない：種類の切り替え（種類と、その種類の既定値）とスロットの並べ替え（動いたスロットの全パラメータを新しい順に）は、プラグイン画面と同じくスマホがパラメータを 1 つずつジェスチャー付きで書く。
 - TestTone（`pluginType: "testtone"`）の状態も `{ "numChannels": 1 | 2 }`（`TestToneState`。1 = モノラルで R の切り替えは意味を持たない）。メーターは送らない（`meterLayout` は `levelFields: []`・`spectrumBins: 0`。JUCE アダプタはこのとき登録の `capabilities` から `meters` を外す）。固有コマンドはない。
 

@@ -113,7 +113,9 @@ function productStates(): { name: string; field: string; state: unknown; definit
             ? 'Synth80FxState'
             : file.name.includes('synth80')
               ? 'Synth80State'
-              : 'MixCompareState';
+              : file.name.includes('synth81z')
+                ? 'Synth81zState'
+                : 'MixCompareState';
       if (field && msg.payload)
         out.push({ name: file.name, field, state: msg.payload[field], definition });
     }
@@ -138,6 +140,7 @@ describe('product state carried by fixtures', () => {
         'TestToneState',
         'Synth80FxState',
         'Synth80State',
+        'Synth81zState',
       ]),
     );
   });
