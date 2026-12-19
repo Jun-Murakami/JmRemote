@@ -183,8 +183,11 @@ export function LcdKnob({
           mb: `${Math.max(3, Math.round(size * 0.09)) + 5}px`,
         }}
       >
-        {lines.map((l) => (
-          <span key={l}>{l}</span>
+        {lines.map((l, i) => (
+          // The label's lines by position: a fixed list that never reorders (a blank
+          // placeholder's lines are all the same text).
+          // biome-ignore lint/suspicious/noArrayIndexKey: positional lines of one label
+          <span key={i}>{l}</span>
         ))}
       </Box>
       <Box
