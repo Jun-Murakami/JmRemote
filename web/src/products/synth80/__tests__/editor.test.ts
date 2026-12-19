@@ -3,6 +3,7 @@ import { validate } from '../../../protocol/__tests__/protocolFixtures';
 import type { ParamDescriptor } from '../../../protocol/types';
 import { createDemoSnapshot } from '../demo';
 import { semiNormForKnobOn } from '../editor/compound';
+import { FIT_MIN_W, PANEL_MIN_W, panelScale } from '../editor/FullEditor';
 import { keyModeIndex, splitReadout, wholeModeCopies } from '../editor/model';
 import { formatEditorText } from '../editorDemo';
 import { allParamIds, SECTION, slotId } from '../params';
@@ -93,5 +94,18 @@ describe('VCO RANGE knob (the plugin vcoRange.ts)', () => {
     expect(semiNormForKnobOn(true, 1, 0.3)).toBe(0.3);
     // VCO-2 32' (index 1 of 7) → 32'C
     expect(semiNormForKnobOn(true, 1 / 6, 0.5)).toBe(0);
+  });
+});
+
+describe('Full mode size', () => {
+  it('shrinks the panel to a tablet width, keeps phones and portrait tablets at full size', () => {
+    expect(PANEL_MIN_W).toBe(1240);
+    expect(panelScale(1148)).toBeCloseTo(1148 / 1240); // 10.9" iPad, landscape
+    expect(panelScale(1048)).toBeCloseTo(1048 / 1240); // 10.2" iPad, landscape
+    expect(panelScale(FIT_MIN_W)).toBeCloseTo(0.8);
+    expect(panelScale(900)).toBe(1); // a phone in landscape scrolls
+    expect(panelScale(796)).toBe(1); // a tablet in portrait scrolls
+    expect(panelScale(1300)).toBe(1); // wide enough: the panel stretches
+    expect(panelScale(0)).toBe(1); // not measured yet
   });
 });

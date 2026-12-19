@@ -3,6 +3,7 @@ import {
   DndContext,
   type DragEndEvent,
   KeyboardSensor,
+  type Modifier,
   MouseSensor,
   TouchSensor,
   useSensor,
@@ -71,7 +72,7 @@ const DIVIDER = '1px solid rgba(0,0,0,0.35)';
 
 const slotKey = (slot: number) => `slot-${slot}`;
 
-function useWidth(): [(el: HTMLElement | null) => void, number] {
+function useWidth(): [(el: HTMLElement | null) => void, number, HTMLElement | null] {
   const [el, setEl] = useState<HTMLElement | null>(null);
   const [width, setWidth] = useState(0);
   // One justified effect: observes the element's width (external system).
@@ -83,7 +84,19 @@ function useWidth(): [(el: HTMLElement | null) => void, number] {
     ro.observe(el);
     return () => ro.disconnect();
   }, [el]);
-  return [setEl, width];
+  return [setEl, width, el];
+}
+
+/**
+ * dnd-kit moves the dragged tab by the pointer's travel in screen pixels. When the chain sits in a
+ * scaled box (the Synth-80 editor shrunk to fit a tablet), the tab's own pixels are smaller or
+ * larger by that scale, so the travel is converted back.
+ */
+function unscaled(box: HTMLElement | null): Modifier {
+  return ({ transform }) => {
+    const k = box && box.offsetWidth > 0 ? box.getBoundingClientRect().width / box.offsetWidth : 1;
+    return k > 0 && k !== 1 ? { ...transform, x: transform.x / k, y: transform.y / k } : transform;
+  };
 }
 
 /** Slots per row: all five when they fit, otherwise as many as fit (at least two). */
@@ -288,7 +301,7 @@ export function EffectChain({
   onMove,
   maxPerRow = SLOT_COUNT,
 }: EffectChainProps) {
-  const [measure, width] = useWidth();
+  const [measure, width, box] = useWidth();
   const [dragging, setDragging] = useState(false);
   const [menu, setMenu] = useState<{ slot: number; anchor: HTMLElement } | null>(null);
   const sensors = useSensors(
@@ -314,7 +327,7 @@ export function EffectChain({
       <DndContext
         sensors={sensors}
         collisionDetection={closestCenter}
-        modifiers={[restrictToParentElement]}
+        modifiers={[restrictToParentElement, unscaled(box)]}
         onDragStart={() => setDragging(true)}
         onDragCancel={() => setDragging(false)}
         onDragEnd={handleDragEnd}

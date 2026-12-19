@@ -348,7 +348,13 @@ export function Fader({
     if (!rail || disabled) return;
     e.stopPropagation();
     e.currentTarget.setPointerCapture(e.pointerId);
-    drag.current = { y0: e.clientY, v0, h: Math.max(1, rail.clientHeight), moved: false };
+    // On-screen height: the pointer moves in screen px, also when the panel is scaled to fit.
+    drag.current = {
+      y0: e.clientY,
+      v0,
+      h: Math.max(1, rail.getBoundingClientRect().height),
+      moved: false,
+    };
     control.begin();
   };
   const move = (e: React.PointerEvent<HTMLElement>) => {

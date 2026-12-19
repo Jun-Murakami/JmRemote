@@ -61,7 +61,15 @@ export function WhiteFader({
   onEnd,
 }: WhiteFaderProps) {
   const pointerRef = useRef<number | null>(null);
-  const dragRef = useRef({ startY: 0, startX: 0, startPos: 0, moved: false, begun: false });
+  const dragRef = useRef({
+    startY: 0,
+    startX: 0,
+    startPos: 0,
+    moved: false,
+    begun: false,
+    /** Screen px per layout px (a scaled panel, e.g. the Synth-80 editor shrunk to fit). */
+    scale: 1,
+  });
   const lastTapRef = useRef<{ time: number; x: number; y: number } | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
   const pos = clamp01(position);
@@ -147,12 +155,14 @@ export function WhiteFader({
           if (disabled || pointerRef.current !== null) return;
           pointerRef.current = e.pointerId;
           e.currentTarget.setPointerCapture(e.pointerId);
+          const el = e.currentTarget;
           dragRef.current = {
             startY: e.clientY,
             startX: e.clientX,
             startPos: pos,
             moved: false,
             begun: false,
+            scale: el.offsetHeight > 0 ? el.getBoundingClientRect().height / el.offsetHeight : 1,
           };
         }}
         onPointerMove={(e) => {
@@ -165,7 +175,7 @@ export function WhiteFader({
             d.begun = true;
             onBegin();
           }
-          onChange(clamp01(d.startPos + (d.startY - e.clientY) / height));
+          onChange(clamp01(d.startPos + (d.startY - e.clientY) / (height * (d.scale || 1))));
         }}
         onPointerUp={finish}
         onPointerCancel={finish}

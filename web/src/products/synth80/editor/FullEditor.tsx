@@ -79,7 +79,8 @@ import {
 
 /**
  * The panel's design width: the plugin window at full size (its controls are drawn at that size,
- * and no section is narrower than what it holds). Wider screens stretch it; narrower ones scroll.
+ * and no section is narrower than what it holds). Wider screens stretch it; a tablet shrinks it to
+ * fit (FIT_MIN_W); phones scroll.
  */
 export const PANEL_MIN_W = 1240;
 const TONE_ROW_H = 236;
@@ -599,9 +600,43 @@ function TonePanel({ slot, children }: { slot: ToneSlot; children: ReactNode }) 
   );
 }
 
+/**
+ * A screen at least this wide (wider than any phone in landscape) shrinks the panel to its width
+ * instead of scrolling sideways: a 10-inch-class tablet sees the whole panel at about 85 to 95 %.
+ * Narrower screens (phones, tablets in portrait) keep the full size and scroll.
+ */
+export const FIT_MIN_W = Math.round(PANEL_MIN_W * 0.8);
+
+/** The panel's scale for a scroll box `width` px wide (1 = full size). */
+export function panelScale(width: number): number {
+  return width >= FIT_MIN_W && width < PANEL_MIN_W ? width / PANEL_MIN_W : 1;
+}
+
+/** The element's layout height (the border box, which a CSS transform does not change). */
+function useLayoutHeight(): [(el: HTMLElement | null) => void, number] {
+  const [el, setEl] = useState<HTMLElement | null>(null);
+  const [height, setHeight] = useState(0);
+  // One justified effect: observes the element's size (external system).
+  useEffect(() => {
+    if (!el) return;
+    const ro = new ResizeObserver((entries) => {
+      const box = entries[0]?.borderBoxSize?.[0];
+      setHeight(Math.ceil(box ? box.blockSize : el.offsetHeight));
+    });
+    ro.observe(el, { box: 'border-box' });
+    return () => ro.disconnect();
+  }, [el]);
+  return [setEl, height];
+}
+
 export function FullEditor({ slot }: { slot: ToneSlot }) {
+  const [measureBox, boxWidth] = useWidth();
+  const [measurePanel, panelHeight] = useLayoutHeight();
+  const scale = panelScale(boxWidth);
+  const scaled = scale < 1;
   return (
     <Box
+      ref={measureBox}
       sx={{
         // Scrolls both ways on a phone; pinch-zoom stays with the page.
         flex: 1,
@@ -612,25 +647,40 @@ export function FullEditor({ slot }: { slot: ToneSlot }) {
         ...metalFaceplateSx,
       }}
     >
+      {/* Scaled: this box takes the panel's on-screen size, so the scroll area matches it. */}
       <Box
-        sx={{
-          minWidth: PANEL_MIN_W,
-          p: 2,
-          display: 'flex',
-          flexDirection: 'column',
-          gap: GAP,
-          color: '#e0e0e0',
-        }}
+        sx={
+          scaled
+            ? { width: PANEL_MIN_W * scale, height: panelHeight * scale, overflow: 'hidden' }
+            : undefined
+        }
       >
-        <TonePanel slot={slot}>
-          <ToneRows />
-        </TonePanel>
-        {/* The patch row does not dim with Lower in Whole mode (its values stay in step). */}
-        <ToneSlotContext.Provider value={slot}>
-          <PatchRow />
-        </ToneSlotContext.Provider>
-        <Box sx={{ mt: 1 }}>
-          <LcdRow />
+        <Box
+          ref={measurePanel}
+          sx={{
+            minWidth: PANEL_MIN_W,
+            ...(scaled && {
+              width: PANEL_MIN_W,
+              transform: `scale(${scale})`,
+              transformOrigin: '0 0',
+            }),
+            p: 2,
+            display: 'flex',
+            flexDirection: 'column',
+            gap: GAP,
+            color: '#e0e0e0',
+          }}
+        >
+          <TonePanel slot={slot}>
+            <ToneRows />
+          </TonePanel>
+          {/* The patch row does not dim with Lower in Whole mode (its values stay in step). */}
+          <ToneSlotContext.Provider value={slot}>
+            <PatchRow />
+          </ToneSlotContext.Provider>
+          <Box sx={{ mt: 1 }}>
+            <LcdRow />
+          </Box>
         </Box>
       </Box>
     </Box>

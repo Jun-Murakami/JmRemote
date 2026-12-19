@@ -213,6 +213,9 @@ function AdsrGraph({
     e.stopPropagation();
     const target = e.currentTarget;
     target.setPointerCapture(e.pointerId);
+    // Screen px per graph px (the panel may be scaled to fit a tablet).
+    const svg = target.ownerSVGElement;
+    const k = svg && W > 0 ? svg.getBoundingClientRect().width / W || 1 : 1;
     const x0 = e.clientX;
     const y0 = e.clientY;
     const xv0 = xc?.param?.value ?? 0;
@@ -220,8 +223,8 @@ function AdsrGraph({
     xc?.begin();
     yc?.begin();
     const onMove = (ev: PointerEvent) => {
-      if (xc && xSpan > 0) xc.set(clamp01(xv0 + (ev.clientX - x0) / xSpan));
-      if (yc && height > 0) yc.set(clamp01(yv0 - (ev.clientY - y0) / height));
+      if (xc && xSpan > 0) xc.set(clamp01(xv0 + (ev.clientX - x0) / (xSpan * k)));
+      if (yc && height > 0) yc.set(clamp01(yv0 - (ev.clientY - y0) / (height * k)));
     };
     const onUp = (ev: PointerEvent) => {
       target.releasePointerCapture(ev.pointerId);
