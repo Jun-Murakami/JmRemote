@@ -4,6 +4,7 @@ import Box from '@mui/material/Box';
 import { darken, lighten } from '@mui/material/styles';
 import { useContext, useId, useRef, useState } from 'react';
 import type { ParamControl } from '../../../core';
+import type { ToneParam } from '../params';
 import {
   EDITOR_SELECTOR_ROWS,
   ON_OFF_LABELS,
@@ -143,28 +144,35 @@ export function VcoRange({ vco2 }: { vco2: boolean }) {
 // ---- Envelope -----------------------------------------------------------------------------------
 
 const HANDLE_R = 4;
-/** The handles' touch radius (they are drawn small, as the plugin). */
-const HANDLE_HIT_R = 16;
+/** The handles' touch size (they are drawn small, as the plugin). */
+const HANDLE_HIT = 34;
 const PAD = HANDLE_R + 1;
 const SUM = 7;
 
-/** The plugin's ADSR graph: drag A (time), D/S (time and level) and R (time) on the curve. */
-function AdsrGraph({
-  a,
-  d,
-  s,
-  r,
-}: {
-  a: ParamControl;
-  d: ParamControl;
-  s: ParamControl;
-  r: ParamControl;
-}) {
+type EnvNames = {
+  a: ToneParam;
+  d: ToneParam;
+  s: ToneParam;
+  r: ToneParam;
+};
+
+/**
+ * The plugin's ADSR graph: drag A (time), D/S (time and level) and R (time) on the curve.
+ * The handles' touch areas are HTML boxes with touch-action none (iOS Safari does not honour it
+ * on SVG shapes), so dragging a point never scrolls the panel.
+ */
+function AdsrGraph({ names }: { names: EnvNames }) {
   const { accent, locked } = useContext(PanelStyleContext);
+  const a = useToneParam(names.a);
+  const d = useToneParam(names.d);
+  const s = useToneParam(names.s);
+  const r = useToneParam(names.r);
   const fillId = useId();
   const [size, setSize] = useState({ w: 200, h: 80 });
+  const boxRef = useRef<HTMLDivElement | null>(null);
   const roRef = useRef<ResizeObserver | null>(null);
   const measure = (el: HTMLDivElement | null) => {
+    boxRef.current = el;
     roRef.current?.disconnect();
     roRef.current = null;
     if (!el) return;
@@ -204,18 +212,23 @@ function AdsrGraph({
 
   /** A handle drag: x moves `xc` across `xSpan` px, y moves `yc` across the graph's height. */
   const startDrag = (
-    e: React.PointerEvent<SVGCircleElement>,
+    e: React.PointerEvent<HTMLDivElement>,
     xc: ParamControl | null,
     xSpan: number,
     yc: ParamControl | null,
   ) => {
     if (locked) return;
     e.stopPropagation();
+    e.preventDefault();
     const target = e.currentTarget;
-    target.setPointerCapture(e.pointerId);
+    try {
+      target.setPointerCapture(e.pointerId);
+    } catch {
+      // The drag still follows the pointer while it stays over the handle.
+    }
     // Screen px per graph px (the panel may be scaled to fit a tablet).
-    const svg = target.ownerSVGElement;
-    const k = svg && W > 0 ? svg.getBoundingClientRect().width / W || 1 : 1;
+    const box = boxRef.current;
+    const k = box && W > 0 ? box.getBoundingClientRect().width / W || 1 : 1;
     const x0 = e.clientX;
     const y0 = e.clientY;
     const xv0 = xc?.param?.value ?? 0;
@@ -227,7 +240,11 @@ function AdsrGraph({
       if (yc && height > 0) yc.set(clamp01(yv0 - (ev.clientY - y0) / (height * k)));
     };
     const onUp = (ev: PointerEvent) => {
-      target.releasePointerCapture(ev.pointerId);
+      try {
+        target.releasePointerCapture(ev.pointerId);
+      } catch {
+        // already released
+      }
       target.removeEventListener('pointermove', onMove);
       target.removeEventListener('pointerup', onUp);
       target.removeEventListener('pointercancel', onUp);
@@ -239,31 +256,31 @@ function AdsrGraph({
     target.addEventListener('pointercancel', onUp);
   };
 
-  const handle = (
+  const hit = (
     key: string,
+    label: string,
     cx: number,
     cy: number,
-    onDown: (e: React.PointerEvent<SVGCircleElement>) => void,
+    onDown: (e: React.PointerEvent<HTMLDivElement>) => void,
   ) => (
-    <g key={key}>
-      <circle
-        cx={cx}
-        cy={cy}
-        r={HANDLE_R}
-        fill={lighten(accent, 0.4)}
-        stroke={accent}
-        strokeWidth={1.2}
-        pointerEvents="none"
-      />
-      <circle
-        cx={cx}
-        cy={cy}
-        r={HANDLE_HIT_R}
-        fill="transparent"
-        style={{ touchAction: 'none', cursor: 'move' }}
-        onPointerDown={onDown}
-      />
-    </g>
+    <Box
+      key={key}
+      role="slider"
+      aria-label={label}
+      onPointerDown={onDown}
+      sx={{
+        position: 'absolute',
+        width: HANDLE_HIT,
+        height: HANDLE_HIT,
+        borderRadius: '50%',
+        transform: 'translate(-50%, -50%)',
+        touchAction: 'none',
+        cursor: 'move',
+        zIndex: 1,
+      }}
+      // Inline: the position changes on every frame of a drag.
+      style={{ left: cx, top: cy }}
+    />
   );
 
   return (
@@ -273,7 +290,7 @@ function AdsrGraph({
         height={H}
         viewBox={`0 0 ${W} ${H}`}
         style={{ position: 'absolute', inset: 0, display: 'block', overflow: 'visible' }}
-        aria-label="ADSR envelope"
+        aria-hidden="true"
       >
         <defs>
           <linearGradient
@@ -288,9 +305,9 @@ function AdsrGraph({
             <stop offset="100%" stopColor={accent} stopOpacity={0.09} />
           </linearGradient>
         </defs>
-        {[aZone, aZone + dZone, aZone + dZone + sHold].map((x) => (
+        {[aZone, aZone + dZone, aZone + dZone + sHold].map((x, i) => (
           <line
-            key={x}
+            key={['a', 'd', 's'][i]}
             x1={left + x}
             y1={top}
             x2={left + x}
@@ -301,35 +318,51 @@ function AdsrGraph({
         ))}
         <path d={`${path} L ${left} ${bottom} Z`} fill={`url(#${fillId})`} />
         <path d={path} fill="none" stroke={accent} strokeWidth={1.5} strokeLinejoin="round" />
-        {handle('a', aX, top, (e) => startDrag(e, a, aZone, null))}
-        {handle('ds', dX, sY, (e) => startDrag(e, d, dZone, s))}
-        {handle('r', rX, bottom, (e) => startDrag(e, r, rZone, null))}
+        {[
+          [aX, top],
+          [dX, sY],
+          [rX, bottom],
+        ].map(([x, y], i) => (
+          <circle
+            key={['a', 'ds', 'r'][i]}
+            cx={x}
+            cy={y}
+            r={HANDLE_R}
+            fill={lighten(accent, 0.4)}
+            stroke={accent}
+            strokeWidth={1.2}
+          />
+        ))}
       </svg>
+      {hit('a', 'Attack', aX, top, (e) => startDrag(e, a, aZone, null))}
+      {hit('ds', 'Decay and sustain', dX, sY, (e) => startDrag(e, d, dZone, s))}
+      {hit('r', 'Release', rX, bottom, (e) => startDrag(e, r, rZone, null))}
     </Box>
   );
 }
 
 /** ENV-1 / ENV-2: DYNAMICS switch, the graph over A / D / S / R knobs, KEY FOLLOW. */
 export function EnvelopePanel({ env }: { env: 1 | 2 }) {
-  const a = useToneParam(env === 1 ? 'ENV1_ATTACK' : 'ENV2_ATTACK');
-  const d = useToneParam(env === 1 ? 'ENV1_DECAY' : 'ENV2_DECAY');
-  const s = useToneParam(env === 1 ? 'ENV1_SUSTAIN' : 'ENV2_SUSTAIN');
-  const r = useToneParam(env === 1 ? 'ENV1_RELEASE' : 'ENV2_RELEASE');
-  const kf = useToneParam(env === 1 ? 'ENV1_KEY_FOLLOW' : 'ENV2_KEY_FOLLOW');
-  const dyn = useToneParam(env === 1 ? 'ENV1_DYNAMICS_ON' : 'ENV2_DYNAMICS_ON');
+  const n = env === 1 ? 'ENV1' : 'ENV2';
+  const names: EnvNames = {
+    a: `${n}_ATTACK`,
+    d: `${n}_DECAY`,
+    s: `${n}_SUSTAIN`,
+    r: `${n}_RELEASE`,
+  };
   return (
     <Box
       sx={{ width: '100%', alignSelf: 'stretch', display: 'flex', alignItems: 'stretch', gap: 0.5 }}
     >
       <Selector
-        control={dyn}
+        p={{ tone: `${n}_DYNAMICS_ON` }}
         label={'DYNA-\nMICS'}
         options={ON_OFF_LABELS}
         rows={EDITOR_SELECTOR_ROWS}
       />
       <Box sx={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
         <Box sx={{ flex: 1, minHeight: 0, display: 'flex' }}>
-          <AdsrGraph a={a} d={d} s={s} r={r} />
+          <AdsrGraph names={names} />
         </Box>
         <Box
           sx={{
@@ -339,13 +372,13 @@ export function EnvelopePanel({ env }: { env: 1 | 2 }) {
             mt: 0.5,
           }}
         >
-          <Knob control={a} label="A" size={26} labelHeight={16} />
-          <Knob control={d} label="D" size={26} labelHeight={16} />
-          <Knob control={s} label="S" size={26} labelHeight={16} />
-          <Knob control={r} label="R" size={26} labelHeight={16} />
+          <Knob p={{ tone: names.a }} label="A" size={26} labelHeight={16} />
+          <Knob p={{ tone: names.d }} label="D" size={26} labelHeight={16} />
+          <Knob p={{ tone: names.s }} label="S" size={26} labelHeight={16} />
+          <Knob p={{ tone: names.r }} label="R" size={26} labelHeight={16} />
         </Box>
       </Box>
-      <Fader control={kf} label={'KEY\nFOLLOW'} scale="both" width={34} />
+      <Fader p={{ tone: `${n}_KEY_FOLLOW` }} label={'KEY\nFOLLOW'} scale="both" width={34} />
     </Box>
   );
 }

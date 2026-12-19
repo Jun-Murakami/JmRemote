@@ -48,13 +48,52 @@ const BRUSHED_NOISE_SVG = encodeURIComponent(
   </svg>`,
 );
 
+const NOISE_TILE = 700;
+const NOISE_VAR = '--s80-brushed-noise';
+
+let noiseStarted = false;
+
+/**
+ * Draws the brushed noise once into a bitmap and puts it in `--s80-brushed-noise`, which the
+ * faceplate uses in place of the SVG. The SVG's turbulence filter is expensive to rasterize, and
+ * some browsers (iPadOS WebKit) redo it when the faceplate repaints - under a scaled panel or
+ * while scrolling - which makes dragging a control slow. The bitmap looks the same (the browser
+ * renders the same SVG into it, at the screen's pixel density). Until it is ready, or where a
+ * canvas cannot be read back, the SVG stays.
+ */
+export function prepareBrushedNoise(): void {
+  if (noiseStarted || typeof document === 'undefined' || typeof Image === 'undefined') return;
+  noiseStarted = true;
+  const dpr = Math.min(2, Math.max(1, window.devicePixelRatio || 1));
+  const px = Math.round(NOISE_TILE * dpr);
+  const img = new Image(px, px);
+  img.onload = () => {
+    try {
+      const canvas = document.createElement('canvas');
+      canvas.width = px;
+      canvas.height = px;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+      ctx.drawImage(img, 0, 0, px, px);
+      canvas.toBlob((blob) => {
+        if (!blob) return;
+        const url = URL.createObjectURL(blob);
+        document.documentElement.style.setProperty(NOISE_VAR, `url("${url}")`);
+      }, 'image/png');
+    } catch {
+      // A canvas that cannot be read back (an older WebKit): keep the SVG.
+    }
+  };
+  img.src = `data:image/svg+xml,${BRUSHED_NOISE_SVG}`;
+}
+
 /** The brushed metal faceplate around the LCD. */
 export const metalFaceplateSx = {
   backgroundColor: '#0b0b0b',
   backgroundImage: [
     'radial-gradient(135% 78% at 50% -8%, rgba(255,255,255,0.14) 0%, rgba(255,255,255,0.045) 34%, rgba(255,255,255,0) 64%)',
     'linear-gradient(120deg, rgba(255,255,255,0.07) 0%, rgba(255,255,255,0) 32%, rgba(255,255,255,0) 68%, rgba(255,255,255,0.05) 100%)',
-    `url("data:image/svg+xml,${BRUSHED_NOISE_SVG}")`,
+    `var(${NOISE_VAR}, url("data:image/svg+xml,${BRUSHED_NOISE_SVG}"))`,
   ].join(', '),
   backgroundSize: 'auto, auto, 700px 700px',
   backgroundRepeat: 'no-repeat, no-repeat, repeat',

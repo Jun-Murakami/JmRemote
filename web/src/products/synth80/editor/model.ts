@@ -102,6 +102,37 @@ export function useKeyModeParam(): ParamControl {
   );
 }
 
+/**
+ * Which parameter a panel control drives. The control subscribes to it itself, so moving one
+ * fader re-renders that fader only (not the row around it).
+ *  - `tone`: the edited tone's tone parameter;
+ *  - `section`: the edited tone's per-section patch parameter (both tones in Whole);
+ *  - `id`: a shared parameter.
+ */
+export type ParamRef = { tone: ToneParam } | { section: SectionParam } | { id: string };
+
+/** The control for a ParamRef (no ref: an empty control whose param is undefined). */
+export function useParamRef(ref: ParamRef | undefined): ParamControl {
+  const slot = useToneSlot();
+  const other: ToneSlot = slot === 'upper' ? 'lower' : 'upper';
+  let id = '';
+  let otherId = '';
+  if (ref && 'tone' in ref) id = slotId(slot, ref.tone);
+  else if (ref && 'section' in ref) {
+    id = slotId(slot, ref.section);
+    otherId = slotId(other, ref.section);
+  } else if (ref) id = ref.id;
+  const primary = useParam(id);
+  const second = useParam(otherId);
+  // Only a per-section control looks at KEY MODE (others subscribe to nothing more).
+  const keyMode = useParam(otherId ? GLOBAL.KEY_MODE : '');
+  const whole = otherId !== '' && keyModeIndex(keyMode.param?.value) === KEY_MODE_WHOLE;
+  return useMemo(
+    () => (whole && second.param ? linkedControl(primary, second) : primary),
+    [whole, primary, second],
+  );
+}
+
 /** Splits the plugin's readout ("4.0k Hz", "-12.0 dB", "0.70", "Whole") into value and unit. */
 export function splitReadout(text: string | undefined): { value: string; unit?: string } {
   const t = (text ?? '').trim();

@@ -5,7 +5,7 @@
 import Box from '@mui/material/Box';
 import ButtonBase from '@mui/material/ButtonBase';
 import { type ReactNode, useEffect, useState } from 'react';
-import { type ParamControl, useActiveInstance, useParam } from '../../../core';
+import { useActiveInstance, useParam } from '../../../core';
 import { EffectChain } from '../../synth80fx/EffectChain';
 import {
   LCD_FILL,
@@ -13,6 +13,7 @@ import {
   LCD_INK_LIGHT,
   lcdPanelSx,
   metalFaceplateSx,
+  prepareBrushedNoise,
 } from '../../synth80fx/lcd';
 import { findType } from '../../synth80fx/meta';
 import {
@@ -61,7 +62,6 @@ import {
   ToneSlotContext,
   useKeyModeParam,
   useSectionParam,
-  useToneParam,
   useToneSlot,
 } from './model';
 import {
@@ -105,9 +105,9 @@ function ToneRows() {
       >
         <Section title="LFO-1">
           <Lfo1RateFader />
-          <Fader control={useToneParam('LFO1_DELAY')} label="DELAY" scale="right" />
+          <Fader p={{ tone: 'LFO1_DELAY' }} label="DELAY" scale="right" />
           <Selector
-            control={useToneParam('LFO1_WAVE')}
+            p={{ tone: 'LFO1_WAVE' }}
             label={'WAVE\nFORM'}
             options={LFO_WAVES}
             rows={EDITOR_SELECTOR_ROWS}
@@ -115,20 +115,20 @@ function ToneRows() {
           />
         </Section>
         <Section title="VCO MOD">
-          <Fader control={useToneParam('VCO_MOD_LFO_AMOUNT')} label="LFO-1" scale="left" />
-          <Fader control={useToneParam('VCO_MOD_ENV1_AMOUNT')} label="ENV-1" scale="right" />
+          <Fader p={{ tone: 'VCO_MOD_LFO_AMOUNT' }} label="LFO-1" scale="left" />
+          <Fader p={{ tone: 'VCO_MOD_ENV1_AMOUNT' }} label="ENV-1" scale="right" />
         </Section>
         <Section title="PWM">
-          <Fader control={useToneParam('PULSE_WIDTH')} label="PW" scale="left" />
-          <Fader control={useToneParam('PWM_AMOUNT')} label="PWM" scale="right" />
+          <Fader p={{ tone: 'PULSE_WIDTH' }} label="PW" scale="left" />
+          <Fader p={{ tone: 'PWM_AMOUNT' }} label="PWM" scale="right" />
           <Selector
-            control={useToneParam('PWM_SOURCE')}
+            p={{ tone: 'PWM_SOURCE' }}
             label="SOURCE"
             options={PWM_SOURCE_LABELS}
             rows={EDITOR_SELECTOR_ROWS}
           />
           <Selector
-            control={useToneParam('PWM_POLARITY')}
+            p={{ tone: 'PWM_POLARITY' }}
             label="POL"
             options={POLARITY_LABELS}
             rows={EDITOR_SELECTOR_ROWS}
@@ -145,26 +145,26 @@ function ToneRows() {
           }}
         >
           <Section title="KEY FOLLOW">
-            <Fader control={useToneParam('VCO_KEY_FOLLOW')} label="KYBD" scale="both" />
+            <Fader p={{ tone: 'VCO_KEY_FOLLOW' }} label="KYBD" scale="both" />
             <Selector
-              control={useToneParam('VCO_KEY_FOLLOW_SEL')}
+              p={{ tone: 'VCO_KEY_FOLLOW_SEL' }}
               label={'VCO\nSEL'}
               options={VCO_KEY_FOLLOW_LABELS}
               rows={EDITOR_SELECTOR_ROWS}
             />
           </Section>
           <Section title="VCO-1" joinLeft sx={{ pr: '35px' }}>
-            <Fader control={useToneParam('XMOD_MANUAL')} label={'XMOD\nMAN'} scale="left" />
-            <Fader control={useToneParam('XMOD_ENV1_AMOUNT')} label={'XMOD\nENV'} scale="right" />
+            <Fader p={{ tone: 'XMOD_MANUAL' }} label={'XMOD\nMAN'} scale="left" />
+            <Fader p={{ tone: 'XMOD_ENV1_AMOUNT' }} label={'XMOD\nENV'} scale="right" />
             <Selector
-              control={useToneParam('XMOD_POLARITY')}
+              p={{ tone: 'XMOD_POLARITY' }}
               label={'XMOD\nPOL'}
               options={POLARITY_LABELS}
               rows={EDITOR_SELECTOR_ROWS}
               render={polarityOption}
             />
             <Selector
-              control={useToneParam('VCO1_MOD_MODE')}
+              p={{ tone: 'VCO1_MOD_MODE' }}
               label="MOD"
               options={MOD_MODE_LABELS}
               rows={EDITOR_SELECTOR_ROWS}
@@ -172,7 +172,7 @@ function ToneRows() {
             />
             <VcoRange vco2={false} />
             <Selector
-              control={useToneParam('VCO1_WAVE')}
+              p={{ tone: 'VCO1_WAVE' }}
               label={'WAVE\nFORM'}
               options={VCO1_WAVES}
               rows={EDITOR_SELECTOR_ROWS}
@@ -181,16 +181,16 @@ function ToneRows() {
           </Section>
           <Section title="VCO-2" joinLeft sx={{ pl: '35px' }}>
             <Selector
-              control={useToneParam('VCO2_MOD_MODE')}
+              p={{ tone: 'VCO2_MOD_MODE' }}
               label="MOD"
               options={MOD_MODE_LABELS}
               rows={EDITOR_SELECTOR_ROWS}
               render={polarityOption}
             />
             <VcoRange vco2 />
-            <Knob control={useToneParam('VCO2_FINE_TUNE')} label="TUNE" size={49} bipolar />
+            <Knob p={{ tone: 'VCO2_FINE_TUNE' }} label="TUNE" size={49} bipolar />
             <Selector
-              control={useToneParam('VCO2_WAVE')}
+              p={{ tone: 'VCO2_WAVE' }}
               label={'WAVE\nFORM'}
               options={VCO2_WAVES}
               rows={EDITOR_SELECTOR_ROWS}
@@ -198,7 +198,7 @@ function ToneRows() {
             />
           </Section>
           <Section title="MIXER" joinLeft>
-            <Knob control={useToneParam('VCO_MIX')} label="MIX 1/2" size={49} bipolar />
+            <Knob p={{ tone: 'VCO_MIX' }} label="MIX 1/2" size={49} bipolar />
           </Section>
           <VcoSyncOverlay stripColor={strip} />
         </Box>
@@ -212,31 +212,31 @@ function ToneRows() {
         }}
       >
         <Section title="HPF">
-          <Fader control={useToneParam('HPF_CUTOFF')} label="FREQ" scale="both" />
+          <Fader p={{ tone: 'HPF_CUTOFF' }} label="FREQ" scale="both" />
         </Section>
         <Section title="VCF">
-          <Fader control={useToneParam('VCF_CUTOFF')} label="FREQ" scale="left" />
-          <Fader control={useToneParam('VCF_RESONANCE')} label="RES" scale="right" />
+          <Fader p={{ tone: 'VCF_CUTOFF' }} label="FREQ" scale="left" />
+          <Fader p={{ tone: 'VCF_RESONANCE' }} label="RES" scale="right" />
           <Selector
-            control={useToneParam('VCF_ENV_SELECT')}
+            p={{ tone: 'VCF_ENV_SELECT' }}
             label="ENV"
             options={VCF_ENV_LABELS}
             rows={EDITOR_SELECTOR_ROWS}
           />
           <Selector
-            control={useToneParam('VCF_ENV_POLARITY')}
+            p={{ tone: 'VCF_ENV_POLARITY' }}
             label="POL"
             options={POLARITY_LABELS}
             rows={EDITOR_SELECTOR_ROWS}
             render={polarityOption}
           />
-          <Fader control={useToneParam('VCF_ENV_AMOUNT')} label="ENV" scale="left" />
-          <Fader control={useToneParam('VCF_LFO_AMOUNT')} label="LFO-1" scale="none" />
-          <Fader control={useToneParam('VCF_KEY_FOLLOW')} label={'KEY\nFOLLOW'} scale="right" />
+          <Fader p={{ tone: 'VCF_ENV_AMOUNT' }} label="ENV" scale="left" />
+          <Fader p={{ tone: 'VCF_LFO_AMOUNT' }} label="LFO-1" scale="none" />
+          <Fader p={{ tone: 'VCF_KEY_FOLLOW' }} label={'KEY\nFOLLOW'} scale="right" />
         </Section>
         <Section title="VCA">
-          <Fader control={useToneParam('VCA_LEVEL')} label={'ENV-2\nLEVEL'} scale="left" />
-          <Fader control={useToneParam('VCA_LFO_AMOUNT')} label="LFO-1" scale="right" />
+          <Fader p={{ tone: 'VCA_LEVEL' }} label={'ENV-2\nLEVEL'} scale="left" />
+          <Fader p={{ tone: 'VCA_LFO_AMOUNT' }} label="LFO-1" scale="right" />
         </Section>
         <Box
           sx={{
@@ -247,10 +247,10 @@ function ToneRows() {
           }}
         >
           <Section title="DYNAMICS">
-            <Fader control={useToneParam('DYNAMICS_TIME')} label="TIME" scale="left" />
-            <Fader control={useToneParam('DYNAMICS_LEVEL')} label="LEVEL" scale="right" />
+            <Fader p={{ tone: 'DYNAMICS_TIME' }} label="TIME" scale="left" />
+            <Fader p={{ tone: 'DYNAMICS_LEVEL' }} label="LEVEL" scale="right" />
             <Selector
-              control={useToneParam('EG_RESET')}
+              p={{ tone: 'EG_RESET' }}
               label={'ENV\nRESET'}
               options={ON_OFF_LABELS}
               rows={EDITOR_SELECTOR_ROWS}
@@ -277,13 +277,9 @@ function GlobalPatchSections() {
   return (
     <>
       <Section title="MASTER">
-        <Knob control={useParam(GLOBAL.MASTER_TUNE)} label="TUNE" bipolar />
-        <Knob control={useParam(GLOBAL.MASTER_DYN_SENS)} label={'DYN\nSENS'} />
-        <Selector
-          control={useParam(GLOBAL.STEREO_MODE)}
-          label="STEREO"
-          options={STEREO_MODE_LABELS}
-        />
+        <Knob p={{ id: GLOBAL.MASTER_TUNE }} label="TUNE" bipolar />
+        <Knob p={{ id: GLOBAL.MASTER_DYN_SENS }} label={'DYN\nSENS'} />
+        <Selector p={{ id: GLOBAL.STEREO_MODE }} label="STEREO" options={STEREO_MODE_LABELS} />
       </Section>
       <Section title="KEY MODE">
         <Selector
@@ -293,12 +289,12 @@ function GlobalPatchSections() {
           valueOrder={KEY_MODE_VALUE_ORDER}
         />
         <Muted off={mode !== 2}>
-          <Knob control={useParam(GLOBAL.SPLIT_POINT)} label={'SPLIT\nPOINT'} />
+          <Knob p={{ id: GLOBAL.SPLIT_POINT }} label={'SPLIT\nPOINT'} />
         </Muted>
       </Section>
       <Section title="BALANCE">
         <Muted off={mode === KEY_MODE_WHOLE}>
-          <Knob control={useParam(GLOBAL.BALANCE)} label="UPPER / LOWER" bipolar invert />
+          <Knob p={{ id: GLOBAL.BALANCE }} label="UPPER / LOWER" bipolar invert />
         </Muted>
       </Section>
     </>
@@ -314,7 +310,7 @@ function PerSectionPatchSections() {
     <>
       <Section title="OCT SHIFT">
         <Selector
-          control={useSectionParam('OCTAVE_SHIFT')}
+          p={{ section: 'OCTAVE_SHIFT' }}
           label="SHIFT"
           options={OCTAVE_SHIFT_LABELS}
           itemHeight={14}
@@ -323,33 +319,25 @@ function PerSectionPatchSections() {
       <Section title="ASSIGN MODE">
         <Selector control={assign} label="ASSIGN" options={ASSIGN_MODE_LABELS} itemHeight={14} />
         <Muted off={assignIdx === 0 || assignIdx === 3}>
-          <Knob control={useSectionParam('UNISON_DETUNE')} label={'UNISON\nDETUNE'} />
+          <Knob p={{ section: 'UNISON_DETUNE' }} label={'UNISON\nDETUNE'} />
         </Muted>
         <Selector
-          control={useSectionParam('HOLD_MODE')}
+          p={{ section: 'HOLD_MODE' }}
           label="HOLD"
           options={HOLD_MODE_LABELS}
           centerVertically
         />
       </Section>
       <Section title="GLIDE">
-        <Knob control={useSectionParam('PORTAMENTO_TIME')} label="TIME" />
+        <Knob p={{ section: 'PORTAMENTO_TIME' }} label="TIME" />
       </Section>
       <Section title="PITCH BEND">
-        <Knob control={useSectionParam('BEND_RANGE')} label="SENS" />
-        <Selector
-          control={useSectionParam('VCO1_BEND_MODE')}
-          label="VCO-1"
-          options={BEND_MODE_LABELS}
-        />
-        <Selector
-          control={useSectionParam('VCO2_BEND_MODE')}
-          label="VCO-2"
-          options={BEND_MODE_LABELS}
-        />
+        <Knob p={{ section: 'BEND_RANGE' }} label="SENS" />
+        <Selector p={{ section: 'VCO1_BEND_MODE' }} label="VCO-1" options={BEND_MODE_LABELS} />
+        <Selector p={{ section: 'VCO2_BEND_MODE' }} label="VCO-2" options={BEND_MODE_LABELS} />
       </Section>
       <Section title="MOD & AFTER TOUCH">
-        <Knob control={useSectionParam('AFTERTOUCH_SENS')} label="SENS" />
+        <Knob p={{ section: 'AFTERTOUCH_SENS' }} label="SENS" />
         <Selector control={lfo2Mode} label="SELECT" options={LFO2_MODE_LABELS} />
         <Muted off={(lfo2Mode.param?.value ?? 0) >= 0.5}>
           <Lfo2RateKnob />
@@ -383,15 +371,16 @@ function PatchRow() {
 
 /** A row of LCD buttons for one enum parameter (OVERSAMPLING / POLYPHONY). */
 function LcdSegments({
-  control,
+  id,
   title,
   options,
 }: {
-  control: ParamControl;
+  id: string;
   title: string;
   options: readonly string[];
 }) {
   const { missing } = useActiveInstance();
+  const control = useParam(id);
   const n = options.length;
   const current = Math.round((control.param?.value ?? 0) * (n - 1));
   return (
@@ -555,15 +544,11 @@ function LcdRow() {
           }}
         >
           <LcdSegments
-            control={useParam(GLOBAL.OVERSAMPLING)}
+            id={GLOBAL.OVERSAMPLING}
             title="OVERSAMPLING"
             options={OVERSAMPLING_LABELS}
           />
-          <LcdSegments
-            control={useParam(GLOBAL.POLYPHONY)}
-            title="POLYPHONY"
-            options={POLYPHONY_LABELS}
-          />
+          <LcdSegments id={GLOBAL.POLYPHONY} title="POLYPHONY" options={POLYPHONY_LABELS} />
         </Box>
       </Box>
       <Box sx={{ flexShrink: 0 }}>
@@ -630,6 +615,8 @@ function useLayoutHeight(): [(el: HTMLElement | null) => void, number] {
 }
 
 export function FullEditor({ slot }: { slot: ToneSlot }) {
+  // One justified effect: the faceplate's noise bitmap is drawn once (a canvas, outside React).
+  useEffect(prepareBrushedNoise, []);
   const [measureBox, boxWidth] = useWidth();
   const [measurePanel, panelHeight] = useLayoutHeight();
   const scale = panelScale(boxWidth);
@@ -644,7 +631,9 @@ export function FullEditor({ slot }: { slot: ToneSlot }) {
         overflow: 'auto',
         overscrollBehavior: 'contain',
         borderRadius: 1,
-        ...metalFaceplateSx,
+        // The faceplate is painted on the panel itself, so it scrolls with the controls (the
+        // browser moves the panel as one layer instead of repainting a fixed background).
+        bgcolor: '#0b0b0b',
       }}
     >
       {/* Scaled: this box takes the panel's on-screen size, so the scroll area matches it. */}
@@ -664,11 +653,13 @@ export function FullEditor({ slot }: { slot: ToneSlot }) {
               transform: `scale(${scale})`,
               transformOrigin: '0 0',
             }),
+            ...(!scaled && { minHeight: '100%' }),
             p: 2,
             display: 'flex',
             flexDirection: 'column',
             gap: GAP,
             color: '#e0e0e0',
+            ...metalFaceplateSx,
           }}
         >
           <TonePanel slot={slot}>

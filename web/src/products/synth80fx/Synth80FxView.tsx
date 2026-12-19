@@ -4,7 +4,7 @@ import Typography from '@mui/material/Typography';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { ControlScreen, useActiveInstance } from '../../core';
 import { EffectChain } from './EffectChain';
-import { LCD_INK, lcdPanelSx, metalFaceplateSx } from './lcd';
+import { LCD_INK, lcdPanelSx, metalFaceplateSx, prepareBrushedNoise } from './lcd';
 import { findType } from './meta';
 import { ChainBypass, isOn, LCD_DIVIDER, MasterVolume, PatchVolume, useFxRack } from './rack';
 import { SlotEditor } from './SlotEditor';
@@ -116,6 +116,8 @@ function NotchRim({ w, h }: { w: number; h: number }) {
 }
 
 export function Synth80FxView() {
+  // One justified effect: the faceplate's noise bitmap is drawn once (a canvas, outside React).
+  useEffect(prepareBrushedNoise, []);
   const { missing } = useActiveInstance();
   const { types, slots, chain, selected, setSelected, toggleBypass, selectType, move } =
     useFxRack();

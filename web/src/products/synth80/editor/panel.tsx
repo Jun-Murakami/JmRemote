@@ -10,10 +10,10 @@
 import Box from '@mui/material/Box';
 import ButtonBase from '@mui/material/ButtonBase';
 import { alpha, darken, lighten } from '@mui/material/styles';
-import { createContext, type ReactNode, useContext, useRef } from 'react';
+import { createContext, memo, type ReactNode, useContext, useRef } from 'react';
 import type { ParamControl } from '../../../core';
 import { monoFontFamily } from '../../../design';
-import { splitReadout } from './model';
+import { type ParamRef, splitReadout, useParamRef } from './model';
 
 // ---- colours and context ----------------------------------------------------------------------
 
@@ -54,6 +54,15 @@ function useDoubleTap(onDouble: () => void): () => void {
       last.current = now;
     }
   };
+}
+
+/** Keeps the pointer on the control while dragging (refused when the pointer is already gone). */
+function capture(e: React.PointerEvent<Element>) {
+  try {
+    e.currentTarget.setPointerCapture(e.pointerId);
+  } catch {
+    // The drag still follows the pointer while it stays over the control.
+  }
 }
 
 /** Back to the plugin's default (one gesture). */
@@ -143,7 +152,7 @@ export function Section({
 }
 
 /** A control's label: two lines' room, upper case, centred (the plugin's ParamHintLabel). */
-export function ControlLabel({
+export const ControlLabel = memo(function ControlLabel({
   children,
   height = LABEL_H,
 }: {
@@ -167,7 +176,7 @@ export function ControlLabel({
       {children}
     </Box>
   );
-}
+});
 
 function Readout({ text, minHeight = 23 }: { text: string | undefined; minHeight?: number }) {
   const { value, unit } = splitReadout(text);
@@ -258,7 +267,8 @@ const THUMB_W = 15;
 const THUMB_H = 26;
 const THUMB_GRAD = 'linear-gradient(180deg, #5e5e5e 0%, #494949 45%, #3a3a3a 70%, #2e2e2e 100%)';
 
-function FaderScale({ side }: { side: ScaleSide }) {
+/** The ticks and numerals beside a rail (memoized: they never change while the fader moves). */
+const FaderScale = memo(function FaderScale({ side }: { side: ScaleSide }) {
   const showLeft = side === 'both' || side === 'left';
   const showRight = side === 'both' || side === 'right';
   return (
@@ -310,10 +320,11 @@ function FaderScale({ side }: { side: ScaleSide }) {
       })}
     </Box>
   );
-}
+});
 
 export function Fader({
-  control,
+  control: controlProp,
+  p: ref,
   label,
   scale = 'both',
   bipolar = false,
@@ -321,7 +332,10 @@ export function Fader({
   readout,
   width = 31,
 }: {
-  control: ParamControl;
+  /** The parameter, resolved here (the usual way: only this control re-renders). */
+  p?: ParamRef;
+  /** A ready control instead (compound controls that combine parameters). */
+  control?: ParamControl;
   label: string;
   scale?: ScaleSide;
   /** Fills from the centre (the plugin's bipolar parameters). */
@@ -332,6 +346,8 @@ export function Fader({
   readout?: string;
   width?: number;
 }) {
+  const own = useParamRef(controlProp ? undefined : ref);
+  const control = controlProp ?? own;
   const { accent, locked } = usePanelStyle();
   const railRef = useRef<HTMLDivElement | null>(null);
   const drag = useRef<{ y0: number; v0: number; h: number; moved: boolean } | null>(null);
@@ -347,7 +363,7 @@ export function Fader({
     const rail = railRef.current;
     if (!rail || disabled) return;
     e.stopPropagation();
-    e.currentTarget.setPointerCapture(e.pointerId);
+    capture(e);
     // On-screen height: the pointer moves in screen px, also when the panel is scaled to fit.
     drag.current = {
       y0: e.clientY,
@@ -432,12 +448,12 @@ export function Fader({
               left: '50%',
               width: 6,
               transform: 'translateX(-50%)',
-              top: `${fillTop * 100}%`,
-              height: `${fillH * 100}%`,
               borderRadius: '2px',
               background: fillGrad,
               pointerEvents: 'none',
             }}
+            // Inline: a changing sx value would add a CSS rule on every frame of a drag.
+            style={{ top: `${fillTop * 100}%`, height: `${fillH * 100}%` }}
           />
         )}
         {bipolar && (
@@ -468,10 +484,10 @@ export function Fader({
           onPointerMove={move}
           onPointerUp={end}
           onPointerCancel={end}
+          style={{ top: `${(1 - value) * 100}%` }}
           sx={{
             position: 'absolute',
             left: '50%',
-            top: `${(1 - value) * 100}%`,
             width: 40,
             height: 44,
             transform: 'translate(-50%, -50%)',
@@ -596,7 +612,8 @@ export function KnobArc({
 }
 
 export function Knob({
-  control,
+  control: controlProp,
+  p: ref,
   label,
   size = 36,
   bipolar = false,
@@ -605,7 +622,10 @@ export function Knob({
   labelHeight = LABEL_H,
   invert = false,
 }: {
-  control: ParamControl;
+  /** The parameter, resolved here (the usual way: only this control re-renders). */
+  p?: ParamRef;
+  /** A ready control instead (compound controls that combine parameters). */
+  control?: ParamControl;
   label: string;
   size?: number;
   bipolar?: boolean;
@@ -615,6 +635,8 @@ export function Knob({
   /** Turns the other way (the plugin's invertNormalized, e.g. BALANCE with Upper on the left). */
   invert?: boolean;
 }) {
+  const own = useParamRef(controlProp ? undefined : ref);
+  const control = controlProp ?? own;
   const { accent, locked } = usePanelStyle();
   const drag = useRef<{ y0: number; v0: number; moved: boolean } | null>(null);
   const doubleTap = useDoubleTap(() => resetToDefault(control));
@@ -628,7 +650,7 @@ export function Knob({
   const down = (e: React.PointerEvent<HTMLDivElement>) => {
     if (disabled) return;
     e.stopPropagation();
-    e.currentTarget.setPointerCapture(e.pointerId);
+    capture(e);
     drag.current = { y0: e.clientY, v0: value, moved: false };
     control.begin();
   };
@@ -769,7 +791,8 @@ export function polarityOption(opt: string): ReactNode {
 export const waveOption = (opt: string): ReactNode => <WaveIcon wave={opt} />;
 
 export function Selector({
-  control,
+  control: controlProp,
+  p: ref,
   label,
   options,
   rows,
@@ -781,7 +804,10 @@ export function Selector({
   rowFloor = 14,
   centerVertically = false,
 }: {
-  control: ParamControl;
+  /** The parameter, resolved here (the usual way: only this control re-renders). */
+  p?: ParamRef;
+  /** A ready control instead (compound controls that combine parameters). */
+  control?: ParamControl;
   label?: string;
   options: readonly string[];
   /** Lays the buttons out for this many rows of the column's height (the tone rows). */
@@ -796,6 +822,8 @@ export function Selector({
   rowFloor?: number;
   centerVertically?: boolean;
 }) {
+  const own = useParamRef(controlProp ? undefined : ref);
+  const control = controlProp ?? own;
   const { accent, locked } = usePanelStyle();
   const p = control.param;
   const n = options.length;
