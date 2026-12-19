@@ -5,6 +5,8 @@ import { ControlScreen, useInstanceState, useInvokeCommand } from '../../core';
 import { cancelRecentTimer, useSynth80BrowserStore } from './browserStore';
 import { EditorHeader } from './editor/EditorHeader';
 import { FullEditor } from './editor/FullEditor';
+import { ModPage } from './editor/ModPage';
+import type { EditorMode } from './editor/modes';
 import { LoadToSegment, ModeChips, SearchField, SourceList, TagChips } from './FilterSections';
 import { ItemSheet } from './ItemSheet';
 import { Icon } from './icons';
@@ -437,35 +439,56 @@ function BrowserScreen({ onBack }: { onBack: () => void }) {
   );
 }
 
-/** The editor: the patch name (it opens the browser) and the tone tabs over the panel. */
+/**
+ * The editor: the patch name (it opens the browser), the tone tabs and the mode tabs over the
+ * panel in Full mode or one of the pages.
+ */
 function EditorScreen({
   slot,
   onSlot,
+  mode,
+  onMode,
   onBrowse,
 }: {
   slot: ToneSlot;
   onSlot: (slot: ToneSlot) => void;
+  mode: EditorMode;
+  onMode: (mode: EditorMode) => void;
   onBrowse: () => void;
 }) {
   const name = readSynth80State(useInstanceState()).current.name;
   return (
     <Box sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', gap: 1 }}>
-      <EditorHeader patchName={name} slot={slot} onSlot={onSlot} onBrowse={onBrowse} />
-      <FullEditor slot={slot} />
+      <EditorHeader
+        patchName={name}
+        slot={slot}
+        onSlot={onSlot}
+        onBrowse={onBrowse}
+        mode={mode}
+        onMode={onMode}
+      />
+      {mode === 'mod' ? <ModPage slot={slot} /> : <FullEditor slot={slot} />}
     </Box>
   );
 }
 
 export function Synth80View() {
   const [screen, setScreen] = useState<'editor' | 'browser'>('editor');
-  // The tone being edited stays as it was while the browser is open.
+  // The tone being edited and the page stay as they were while the browser is open.
   const [slot, setSlot] = useState<ToneSlot>('upper');
+  const [mode, setMode] = useState<EditorMode>('full');
   return (
     <ControlScreen title="Synth-80">
       {screen === 'browser' ? (
         <BrowserScreen onBack={() => setScreen('editor')} />
       ) : (
-        <EditorScreen slot={slot} onSlot={setSlot} onBrowse={() => setScreen('browser')} />
+        <EditorScreen
+          slot={slot}
+          onSlot={setSlot}
+          mode={mode}
+          onMode={setMode}
+          onBrowse={() => setScreen('browser')}
+        />
       )}
     </ControlScreen>
   );

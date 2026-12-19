@@ -79,6 +79,7 @@ export function Section({
   strip,
   joinLeft = false,
   dim = false,
+  spread = false,
   sx,
 }: {
   title: string;
@@ -89,6 +90,8 @@ export function Section({
   joinLeft?: boolean;
   /** Has no effect with the current settings (the plugin greys it out). */
   dim?: boolean;
+  /** Spreads the controls over the width (a page's sections are wider than the plugin's). */
+  spread?: boolean;
   sx?: object;
 }) {
   const { accent } = usePanelStyle();
@@ -139,7 +142,7 @@ export function Section({
         sx={{
           display: 'flex',
           alignItems: 'stretch',
-          justifyContent: 'center',
+          justifyContent: spread ? 'space-evenly' : 'center',
           gap: 0.4,
           flex: 1,
           minHeight: 0,

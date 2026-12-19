@@ -26,14 +26,7 @@ import {
 } from '../../synth80fx/rack';
 import { SlotEditor } from '../../synth80fx/SlotEditor';
 import { GLOBAL, type ToneSlot } from '../params';
-import {
-  EnvelopePanel,
-  Lfo1RateFader,
-  Lfo2RateKnob,
-  Muted,
-  VcoRange,
-  VcoSyncOverlay,
-} from './compound';
+import { EnvelopePanel, Lfo2RateKnob, Muted, VcoRange, VcoSyncOverlay } from './compound';
 import {
   ASSIGN_MODE_LABELS,
   BEND_MODE_LABELS,
@@ -41,7 +34,6 @@ import {
   HOLD_MODE_LABELS,
   KEY_MODE_DISPLAY_LABELS,
   KEY_MODE_VALUE_ORDER,
-  LFO_WAVES,
   LFO2_MODE_LABELS,
   MOD_MODE_LABELS,
   OCTAVE_SHIFT_LABELS,
@@ -49,7 +41,6 @@ import {
   OVERSAMPLING_LABELS,
   POLARITY_LABELS,
   POLYPHONY_LABELS,
-  PWM_SOURCE_LABELS,
   STEREO_MODE_LABELS,
   VCF_ENV_LABELS,
   VCO_KEY_FOLLOW_LABELS,
@@ -76,6 +67,7 @@ import {
   UPPER_STRIP,
   waveOption,
 } from './panel';
+import { Lfo1Section, PwmSection, VcoModSection } from './sections';
 
 /**
  * The panel's design width: the plugin window at full size (its controls are drawn at that size,
@@ -103,38 +95,9 @@ function ToneRows() {
           height: TONE_ROW_H,
         }}
       >
-        <Section title="LFO-1">
-          <Lfo1RateFader />
-          <Fader p={{ tone: 'LFO1_DELAY' }} label="DELAY" scale="right" />
-          <Selector
-            p={{ tone: 'LFO1_WAVE' }}
-            label={'WAVE\nFORM'}
-            options={LFO_WAVES}
-            rows={EDITOR_SELECTOR_ROWS}
-            render={waveOption}
-          />
-        </Section>
-        <Section title="VCO MOD">
-          <Fader p={{ tone: 'VCO_MOD_LFO_AMOUNT' }} label="LFO-1" scale="left" />
-          <Fader p={{ tone: 'VCO_MOD_ENV1_AMOUNT' }} label="ENV-1" scale="right" />
-        </Section>
-        <Section title="PWM">
-          <Fader p={{ tone: 'PULSE_WIDTH' }} label="PW" scale="left" />
-          <Fader p={{ tone: 'PWM_AMOUNT' }} label="PWM" scale="right" />
-          <Selector
-            p={{ tone: 'PWM_SOURCE' }}
-            label="SOURCE"
-            options={PWM_SOURCE_LABELS}
-            rows={EDITOR_SELECTOR_ROWS}
-          />
-          <Selector
-            p={{ tone: 'PWM_POLARITY' }}
-            label="POL"
-            options={POLARITY_LABELS}
-            rows={EDITOR_SELECTOR_ROWS}
-            render={polarityOption}
-          />
-        </Section>
+        <Lfo1Section />
+        <VcoModSection />
+        <PwmSection />
         <Box
           sx={{
             position: 'relative',

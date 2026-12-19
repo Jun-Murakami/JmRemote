@@ -4,7 +4,10 @@ import type { ParamDescriptor } from '../../../protocol/types';
 import { createDemoSnapshot } from '../demo';
 import { semiNormForKnobOn } from '../editor/compound';
 import { FIT_MIN_W, PANEL_MIN_W, panelScale } from '../editor/FullEditor';
+import { MOD_LANDSCAPE, MOD_PORTRAIT } from '../editor/ModPage';
 import { keyModeIndex, splitReadout, wholeModeCopies } from '../editor/model';
+import { EDITOR_MODES } from '../editor/modes';
+import { pageScale } from '../editor/PageLayout';
 import { formatEditorText } from '../editorDemo';
 import { allParamIds, SECTION, slotId } from '../params';
 
@@ -107,5 +110,24 @@ describe('Full mode size', () => {
     expect(panelScale(796)).toBe(1); // a tablet in portrait scrolls
     expect(panelScale(1300)).toBe(1); // wide enough: the panel stretches
     expect(panelScale(0)).toBe(1); // not measured yet
+  });
+});
+
+describe('pages', () => {
+  it('lists FULL and MOD as the editor modes (pages are added one by one)', () => {
+    expect(EDITOR_MODES.map((m) => m.label)).toEqual(['FULL', 'MOD']);
+  });
+
+  it('scales the MOD page up to fit the screen, at most 2x', () => {
+    // A phone in portrait: limited by the width of LFO-1 + VCO MOD.
+    const phone = pageScale(MOD_PORTRAIT, 358, 620, 2);
+    expect(phone).toBeGreaterThan(1.3);
+    expect(phone).toBeLessThan(1.5);
+    // A phone in landscape: limited by the height of one row.
+    const landscape = pageScale(MOD_LANDSCAPE, 812, 250, 2);
+    expect(landscape).toBeCloseTo(250 / (210 + 20));
+    // A tablet: capped at 2x.
+    expect(pageScale(MOD_LANDSCAPE, 1150, 650, 2)).toBe(2);
+    expect(pageScale(MOD_PORTRAIT, 0, 0, 2)).toBe(1);
   });
 });
