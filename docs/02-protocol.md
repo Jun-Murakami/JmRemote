@@ -162,6 +162,7 @@
 
 - `patch` の中身は製品ごとの State 定義に従う（スキーマの `MixCompareState` / `TinyVuState`）。ハブは中身を解釈せず、トップレベルのキー単位で上書きマージする。
 - TinyVU（`pluginType: "tinyvu"`）の状態は `{ "numChannels": 1 | 2 }` だけで、メインバスのチャンネル数が変わったときに送る。メーターは `levelFields` の `rmsDbL` / `rmsDbR`（短い窓の RMS、dBFS、無音は -120）で、VU の弾道はスマホ側で計算する。固有コマンドはない（`ui.identify` のみ）。
+- Synth-80 FX（`pluginType: "synth80fx"`）の状態は `{ "fxMeta": { "types": [...] } }`（`Synth80FxState`）。エフェクトの種類ごとのノブ定義で、Synth-80 の `webui/src/synth80-effects.ts`（`EFFECT_TYPE_DEFS`）からビルド時に生成してプラグインに埋め込み、登録時に送る（実行中は変わらない）。定義を JmRemote に写さないので、Synth-80 でエフェクトを足してもスマホ側の修正は要らない。パラメータは `MASTER_VOLUME` / `PATCH_VOLUME` / `FX_MASTER_BYPASS` と、スロット 1〜5 の `SLOTn_TYPE`（enum の位置 = エフェクトの id）/ `SLOTn_P0`〜`P7`（0..1、定義で実値に直す）/ `SLOTn_BYPASS`。固有コマンドはない：種類の切り替え（種類と、その種類の既定値）とスロットの並べ替え（動いたスロットの全パラメータを新しい順に）は、プラグイン画面と同じくスマホがパラメータを 1 つずつジェスチャー付きで書く。
 - TestTone（`pluginType: "testtone"`）の状態も `{ "numChannels": 1 | 2 }`（`TestToneState`。1 = モノラルで R の切り替えは意味を持たない）。メーターは送らない（`meterLayout` は `levelFields: []`・`spectrumBins: 0`。JUCE アダプタはこのとき登録の `capabilities` から `meters` を外す）。固有コマンドはない。
 
 ```json

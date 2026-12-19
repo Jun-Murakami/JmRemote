@@ -399,6 +399,144 @@
         }
       }
     },
+    "Synth80FxState": {
+      "title": "Synth80FxState",
+      "description": "Synth-80 FX の構造化状態（plugin.register の initialState / instance.snapshot の state）。fxMeta はエフェクトの種類ごとのノブ定義で、Synth-80 の webui/src/synth80-effects.ts（EFFECT_TYPE_DEFS、並び = 種類の選択肢の並び）からビルド時に生成してプラグインに埋め込んだもの。実行中は変わらない。スマホは各スロットの SLOTn_TYPE（enum）で種類を、SLOTn_P0..P7（0..1）をこの定義で実値に直して表示する。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "fxMeta"
+      ],
+      "properties": {
+        "fxMeta": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "types"
+          ],
+          "properties": {
+            "types": {
+              "type": "array",
+              "maxItems": 32,
+              "items": {
+                "$ref": "#/definitions/Synth80FxEffectType"
+              }
+            }
+          }
+        }
+      }
+    },
+    "Synth80FxEffectType": {
+      "title": "Synth80FxEffectType",
+      "description": "エフェクト 1 種類。id は SLOTn_TYPE の enum の位置（0 = Off）。knobs の並び = 表示順。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "knobs"
+      ],
+      "properties": {
+        "id": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 63
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 48
+        },
+        "knobs": {
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "$ref": "#/definitions/Synth80FxKnob"
+          }
+        }
+      }
+    },
+    "Synth80FxKnob": {
+      "title": "Synth80FxKnob",
+      "description": "1 ノブ。paramOffset はスロットの汎用パラメータ SLOTn_P{paramOffset}。値の変換: enumOptions があれば round(v × (n−1)) 番目の選択肢、bipolarCenter があれば v=0..0.5..1 を min..center..max に折れ線で、それ以外は curve（linear: min+(max−min)v、log: min(max/min)^v、cube: v³、square: v²）。表示は toFixed(precision ?? 2) と unit。defaultValue は種類を切り替えたときに書き込む 0..1 の値。visibleWhen があれば、同じスロットの paramOffset の選択肢が enumIdx のときだけ表示する。label の \n は改行。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "paramOffset",
+        "label"
+      ],
+      "properties": {
+        "paramOffset": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 7
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 48
+        },
+        "unit": {
+          "type": "string",
+          "maxLength": 16
+        },
+        "min": {
+          "type": "number"
+        },
+        "max": {
+          "type": "number"
+        },
+        "curve": {
+          "type": "string",
+          "enum": [
+            "linear",
+            "log",
+            "cube",
+            "square"
+          ]
+        },
+        "enumOptions": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "type": "string",
+            "maxLength": 48
+          }
+        },
+        "precision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 6
+        },
+        "defaultValue": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "visibleWhen": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "paramOffset",
+            "enumIdx"
+          ],
+          "properties": {
+            "paramOffset": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 7
+            },
+            "enumIdx": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        "bipolarCenter": {
+          "type": "number"
+        }
+      }
+    },
     "MixCompareSelectTrackCommand": {
       "title": "MixCompareSelectTrackCommand",
       "description": "MixCompare: プレイリストのトラックを選択する。",

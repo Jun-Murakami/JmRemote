@@ -1,0 +1,204 @@
+{
+  "v": 1,
+  "type": "plugin.register",
+  "payload": {
+    "minV": 1,
+    "maxV": 1,
+    "localSecret": "3f9a1c0e7b2d4f6a8c1e3b5d7f9a2c4e6b8d0f1a3c5e7b9d2f4a6c8e0b1d3f5a",
+    "instanceId": "9e4b2c1d-7a6f-4e3b-8d2c-5a1f0e9d8c7b",
+    "pluginType": "synth80fx",
+    "pluginName": "Synth-80 FX",
+    "pluginVersion": "1.0.31",
+    "schemaHash": "synth80fx-1.0.31",
+    "format": "VST3",
+    "trackName": "Synth Bus",
+    "trackColor": "#8e4ec6",
+    "nickname": "",
+    "capabilities": [
+      "params",
+      "meters",
+      "commands",
+      "identify"
+    ],
+    "meterLayout": {
+      "levelFields": [
+        "outPeakL",
+        "outPeakR"
+      ],
+      "spectrumBins": 0
+    },
+    "params": [
+      {
+        "id": "MASTER_VOLUME",
+        "name": "Master",
+        "kind": "float",
+        "minReal": -30.0,
+        "maxReal": 0.0,
+        "defaultNorm": 1.0,
+        "value": 0.6,
+        "unit": "dB",
+        "displayText": "-12.0"
+      },
+      {
+        "id": "PATCH_VOLUME",
+        "name": "Patch Volume",
+        "kind": "float",
+        "minReal": -12.0,
+        "maxReal": 12.0,
+        "defaultNorm": 0.5,
+        "value": 0.5,
+        "unit": "dB",
+        "displayText": "0.0"
+      },
+      {
+        "id": "FX_MASTER_BYPASS",
+        "name": "FX Master Bypass",
+        "kind": "enum",
+        "defaultNorm": 0.0,
+        "value": 0.0,
+        "labels": [
+          "Off",
+          "On"
+        ],
+        "displayText": "Off"
+      },
+      {
+        "id": "SLOT1_TYPE",
+        "name": "FX 1 Type",
+        "kind": "enum",
+        "defaultNorm": 0.0,
+        "value": 0.26666666666666666,
+        "labels": [
+          "Off",
+          "Synth Chorus",
+          "Studio Chorus",
+          "Digital Chorus",
+          "Delay",
+          "Phaser",
+          "Flanger",
+          "EQ",
+          "Compressor",
+          "Distortion",
+          "Reverb",
+          "Pitch Chorus",
+          "Arpeggiator",
+          "(reserved)",
+          "(reserved)",
+          "(reserved)"
+        ],
+        "displayText": "Delay"
+      },
+      {
+        "id": "SLOT1_P0",
+        "name": "FX 1 P0",
+        "kind": "float",
+        "minReal": 0.0,
+        "maxReal": 1.0,
+        "defaultNorm": 0.0,
+        "value": 1.0,
+        "displayText": "1.000"
+      },
+      {
+        "id": "SLOT1_P2",
+        "name": "FX 1 P2",
+        "kind": "float",
+        "minReal": 0.0,
+        "maxReal": 1.0,
+        "defaultNorm": 0.0,
+        "value": 0.7707,
+        "displayText": "0.771"
+      },
+      {
+        "id": "SLOT1_BYPASS",
+        "name": "FX 1 Bypass",
+        "kind": "enum",
+        "defaultNorm": 0.0,
+        "value": 0.0,
+        "labels": [
+          "Off",
+          "On"
+        ],
+        "displayText": "Off"
+      }
+    ],
+    "initialState": {
+      "fxMeta": {
+        "types": [
+          {
+            "id": 0,
+            "name": "Off",
+            "knobs": []
+          },
+          {
+            "id": 4,
+            "name": "Delay",
+            "knobs": [
+              {
+                "paramOffset": 0,
+                "label": "Mode",
+                "enumOptions": [
+                  "Sync",
+                  "Free"
+                ],
+                "defaultValue": 0
+              },
+              {
+                "paramOffset": 1,
+                "label": "Time",
+                "enumOptions": [
+                  "1/16",
+                  "1/8",
+                  "1/4"
+                ],
+                "visibleWhen": {
+                  "paramOffset": 0,
+                  "enumIdx": 0
+                },
+                "defaultValue": 0.5
+              },
+              {
+                "paramOffset": 2,
+                "label": "Time",
+                "unit": "ms",
+                "min": 1,
+                "max": 2000,
+                "curve": "log",
+                "precision": 0,
+                "visibleWhen": {
+                  "paramOffset": 0,
+                  "enumIdx": 1
+                },
+                "defaultValue": 0.7707
+              },
+              {
+                "paramOffset": 4,
+                "label": "Mix",
+                "unit": "%",
+                "min": 0,
+                "max": 100,
+                "precision": 0,
+                "defaultValue": 0.3
+              }
+            ]
+          },
+          {
+            "id": 7,
+            "name": "EQ",
+            "knobs": [
+              {
+                "paramOffset": 0,
+                "label": "Low\nGain",
+                "unit": "dB",
+                "min": -24,
+                "max": 12,
+                "bipolarCenter": 0,
+                "precision": 1,
+                "defaultValue": 0.5
+              }
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

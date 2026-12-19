@@ -425,6 +425,66 @@ jmremote::PluginRegistration testToneRegistration() {
     return reg;
 }
 
+const std::string kSynth80FxInstanceId = "9e4b2c1d-7a6f-4e3b-8d2c-5a1f0e9d8c7b";
+
+/// What Synth-80 FX's product binding registers (a few of its 53 parameters): the effect
+/// definitions travel as the initial state (Synth80FxState.fxMeta).
+jmremote::PluginRegistration synth80FxRegistration() {
+    jmremote::PluginRegistration reg;
+    reg.instanceId = kSynth80FxInstanceId;
+    reg.pluginType = "synth80fx";
+    reg.pluginName = "Synth-80 FX";
+    reg.pluginVersion = "1.0.31";
+    reg.schemaHash = "synth80fx-1.0.31";
+    reg.format = "VST3";
+    reg.trackName = "Synth Bus";
+    reg.trackColor = "#8E4EC6";
+    reg.capabilities = { "params", "meters", "commands", "identify" };
+    reg.meterLayout.levelFields = { "outPeakL", "outPeakR" };
+
+    auto real = [](const char* id, const char* name, double minReal, double maxReal, double def,
+                   double value, const char* unit, const char* text) {
+        jmremote::ParamDescriptor d;
+        d.id = id;
+        d.name = name;
+        d.kind = "float";
+        d.minReal = minReal;
+        d.maxReal = maxReal;
+        d.hasRealRange = true;
+        d.defaultNorm = def;
+        d.value = value;
+        d.unit = unit;
+        d.displayText = text;
+        return d;
+    };
+    auto choice = [](const char* id, const char* name, std::vector<std::string> labels, double value,
+                     const char* text) {
+        jmremote::ParamDescriptor d;
+        d.id = id;
+        d.name = name;
+        d.kind = "enum";
+        d.labels = std::move(labels);
+        d.value = value;
+        d.displayText = text;
+        return d;
+    };
+
+    reg.params.push_back(real("MASTER_VOLUME", "Master", -30.0, 0.0, 1.0, 0.6, "dB", "-12.0"));
+    reg.params.push_back(real("PATCH_VOLUME", "Patch Volume", -12.0, 12.0, 0.5, 0.5, "dB", "0.0"));
+    reg.params.push_back(choice("FX_MASTER_BYPASS", "FX Master Bypass", { "Off", "On" }, 0.0, "Off"));
+    reg.params.push_back(choice("SLOT1_TYPE", "FX 1 Type",
+                                { "Off", "Synth Chorus", "Studio Chorus", "Digital Chorus", "Delay", "Phaser", "Flanger", "EQ",
+                        "Compressor", "Distortion", "Reverb", "Pitch Chorus", "Arpeggiator", "(reserved)", "(reserved)",
+                        "(reserved)" },
+                                4.0 / 15.0, "Delay"));
+    reg.params.push_back(real("SLOT1_P0", "FX 1 P0", 0.0, 1.0, 0.0, 1.0, "", "1.000"));
+    reg.params.push_back(real("SLOT1_P2", "FX 1 P2", 0.0, 1.0, 0.0, 0.7707, "", "0.771"));
+    reg.params.push_back(choice("SLOT1_BYPASS", "FX 1 Bypass", { "Off", "On" }, 0.0, "Off"));
+
+    reg.initialStateJson = R"json({"fxMeta":{"types":[{"id":0,"name":"Off","knobs":[]},{"id":4,"name":"Delay","knobs":[{"paramOffset":0,"label":"Mode","enumOptions":["Sync","Free"],"defaultValue":0},{"paramOffset":1,"label":"Time","enumOptions":["1/16","1/8","1/4"],"visibleWhen":{"paramOffset":0,"enumIdx":0},"defaultValue":0.5},{"paramOffset":2,"label":"Time","unit":"ms","min":1,"max":2000,"curve":"log","precision":0,"visibleWhen":{"paramOffset":0,"enumIdx":1},"defaultValue":0.7707},{"paramOffset":4,"label":"Mix","unit":"%","min":0,"max":100,"precision":0,"defaultValue":0.3}]},{"id":7,"name":"EQ","knobs":[{"paramOffset":0,"label":"Low\nGain","unit":"dB","min":-24,"max":12,"bipolarCenter":0,"precision":1,"defaultValue":0.5}]}]}})json";
+    return reg;
+}
+
 } // namespace
 
 namespace {
@@ -500,6 +560,11 @@ std::set<std::string> checkAllPluginToHubEncoders() {
         const auto encoded = encodeStateUpdate(kTestToneInstanceId, R"({"numChannels":1})");
         CHECK(encoded.has_value());
         if (encoded) expectSameJson(fixture("state.update.testtone.json"), *encoded);
+    }
+    {
+        const auto encoded = encodePluginRegister(synth80FxRegistration(), kLocalSecret);
+        CHECK(encoded.has_value());
+        if (encoded) expectSameJson(fixture("plugin.register.synth80fx.json"), *encoded);
     }
     {
         const auto encoded = encodeCommandResult("cmd-3", true, R"({"selected":true})", "");

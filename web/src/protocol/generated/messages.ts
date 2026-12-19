@@ -748,3 +748,48 @@ export interface TinyVuState {
 export interface TestToneState {
   numChannels: number;
 }
+/**
+ * Synth-80 FX の構造化状態（plugin.register の initialState / instance.snapshot の state）。fxMeta はエフェクトの種類ごとのノブ定義で、Synth-80 の webui/src/synth80-effects.ts（EFFECT_TYPE_DEFS、並び = 種類の選択肢の並び）からビルド時に生成してプラグインに埋め込んだもの。実行中は変わらない。スマホは各スロットの SLOTn_TYPE（enum）で種類を、SLOTn_P0..P7（0..1）をこの定義で実値に直して表示する。
+ */
+export interface Synth80FxState {
+  fxMeta: {
+    /**
+     * @maxItems 32
+     */
+    types: Synth80FxEffectType[];
+  };
+}
+/**
+ * エフェクト 1 種類。id は SLOTn_TYPE の enum の位置（0 = Off）。knobs の並び = 表示順。
+ */
+export interface Synth80FxEffectType {
+  id: number;
+  name: string;
+  /**
+   * @maxItems 8
+   */
+  knobs: Synth80FxKnob[];
+}
+/**
+ * 1 ノブ。paramOffset はスロットの汎用パラメータ SLOTn_P{paramOffset}。値の変換: enumOptions があれば round(v × (n−1)) 番目の選択肢、bipolarCenter があれば v=0..0.5..1 を min..center..max に折れ線で、それ以外は curve（linear: min+(max−min)v、log: min(max/min)^v、cube: v³、square: v²）。表示は toFixed(precision ?? 2) と unit。defaultValue は種類を切り替えたときに書き込む 0..1 の値。visibleWhen があれば、同じスロットの paramOffset の選択肢が enumIdx のときだけ表示する。label の
+ *  は改行。
+ */
+export interface Synth80FxKnob {
+  paramOffset: number;
+  label: string;
+  unit?: string;
+  min?: number;
+  max?: number;
+  curve?: 'linear' | 'log' | 'cube' | 'square';
+  /**
+   * @maxItems 64
+   */
+  enumOptions?: string[];
+  precision?: number;
+  defaultValue?: number;
+  visibleWhen?: {
+    paramOffset: number;
+    enumIdx: number;
+  };
+  bipolarCenter?: number;
+}
