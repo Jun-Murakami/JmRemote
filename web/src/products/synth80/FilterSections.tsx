@@ -87,8 +87,8 @@ export function SearchField({ b }: { b: BrowserController }) {
 }
 
 /**
- * LOAD TO: PATCH / UPPER / LOWER. `compact` (the tablet's top row) squeezes the labels to 2/3 of
- * their width and trims the side padding, so the row keeps room for the patch name.
+ * LOAD TO: PATCH / UPPER / LOWER. `compact` (the tablet's top row) uses smaller labels in narrow
+ * buttons, so the row keeps room for the patch name.
  */
 export function LoadToSegment({ b, compact = false }: { b: BrowserController; compact?: boolean }) {
   return (
@@ -102,7 +102,7 @@ export function LoadToSegment({ b, compact = false }: { b: BrowserController; co
             aria-pressed={b.ui.loadTarget === t.value}
             onClick={() => b.setLoadTarget(t.value)}
           >
-            {compact ? <span className="squeeze">{t.label}</span> : t.label}
+            {t.label}
           </button>
         ))}
       </Segment>

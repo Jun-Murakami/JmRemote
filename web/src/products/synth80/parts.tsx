@@ -100,7 +100,7 @@ export const Pill = styled('button')({
 
 /** The LOAD TO choice (PATCH / UPPER / LOWER). */
 const SEGMENT_LINE = 'rgba(255, 255, 255, 0.2)';
-/** A compact LOAD TO button: the widest label (≈ 44 px at 11 px) × 2/3, plus 5 px a side. */
+/** A compact LOAD TO button: the widest label (LOWER, ≈ 31 px at 8 px) plus about 4 px a side. */
 const COMPACT_SEGMENT_W = 40;
 export const Segment = styled('div')({
   display: 'inline-flex',
@@ -123,23 +123,15 @@ export const Segment = styled('div')({
   },
   '& button + button': { borderLeft: `1px solid ${SEGMENT_LINE}` },
   '& button[aria-pressed="true"]': { background: SEGMENT_LINE, color: '#ffffff' },
-  // Compact (the tablet's top row): each label squeezed to 2/3 of its width. A transform does not
-  // shrink the layout box, so the buttons get a fixed width that fits the squeezed label plus a
-  // small side padding, and the label is centred (it overflows evenly before the squeeze).
+  // Compact (the tablet's top row): smaller labels in fixed-width buttons, the label centred.
   '&[data-compact] button': {
     width: COMPACT_SEGMENT_W,
     padding: 0,
-    display: 'inline-flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    overflow: 'visible',
-  },
-  '& .squeeze': {
-    display: 'inline-block',
+    fontSize: 8,
+    letterSpacing: '0.08em',
+    // The letter spacing also follows the last letter; balance it so the label is centred.
+    textIndent: '0.08em',
     whiteSpace: 'nowrap',
-    // The letter spacing also follows the last letter; take it back so the label is centred.
-    marginRight: '-0.1em',
-    transform: 'scaleX(0.667)',
   },
   '& button:focus-visible': { outline: `2px solid ${ACCENT}`, outlineOffset: -2 },
 });

@@ -324,7 +324,7 @@ function TabletBrowser({
         <Box sx={{ flex: '1 1 120px', display: 'flex', minWidth: 0 }}>
           <CurrentPatch b={b} />
         </Box>
-        <Box sx={{ flex: '2 1 120px', maxWidth: 240, display: 'flex', minWidth: 0 }}>
+        <Box sx={{ flex: '2 1 80px', maxWidth: 160, display: 'flex', minWidth: 0 }}>
           <SearchField b={b} />
         </Box>
         <LoadToSegment b={b} compact />
