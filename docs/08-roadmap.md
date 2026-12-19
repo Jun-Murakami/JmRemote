@@ -137,6 +137,10 @@ PoV（[07](07-pov-report.md)）を受けて本開発へ移行する。メンテ�
   - ~~Synth-80 のライセンス一覧（OQ-10）~~ → JmRemote を MIT にし、Synth-80 の台帳に「JmRemote client — MIT」を足した（Synth80 `jmremote`）。
   - 実機（ハブ・スマホ・各 DAW）での確認、VST3 / CLAP / AAX / AU と macOS のビルド。
   - Identify で閉じたエディタを開く依頼（VST3 / CLAP）— 実装済み（`IPlug2HostEditorRequest.h`）。どの DAW が応えるかは未確認。
+- **Synth-80（シンセ本体）のプリセットブラウザ** — 実装済み（実機確認待ち。[04](04-plugin-integration.md) §4）。シンセ本体のターゲットにもリモートを入れ、プリセットの一覧・★・最近・今のパッチ・Restore をスマホから扱う（`Synth80State`、コマンド 9 つ。[02](02-protocol.md)、[05](05-frontend-pov.md)）。公開パラメータはまだ無い。残り:
+  - 実機での確認（読み込み・★・最近・Restore・タグ編集・◀▶ の範囲・エディタとの同時操作）。
+  - プラグインが返すエラーコード（`INVALID_ARGS` / `NOT_FOUND` / `FAILED`）をプロトコルの `ErrorCode` に足すか、既存のコードに寄せるか。
+  - macOS で、エディタを開く前の走査が書類フォルダのアクセス許可の確認を出すか。
 - Performance View（主要ノブ・プリセット切替・簡易鍵盤 / XY パッド）。`synth.noteOn` / `noteOff` は切断・タイムアウト時の自動 Note-Off を必須にする。
 - `scan-native-licenses.ts` を通ることを確認する。
 

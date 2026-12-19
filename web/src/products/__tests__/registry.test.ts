@@ -10,6 +10,7 @@ import {
 } from '../../protocol/types';
 import { MixCompareView } from '../mixcompare/MixCompareView';
 import { demoInstances, PRODUCTS, resolveProductView } from '../registry';
+import { Synth80View } from '../synth80/Synth80View';
 import { Synth80FxView } from '../synth80fx/Synth80FxView';
 import { TestToneView } from '../testtone/TestToneView';
 import { TinyVuView } from '../tinyvu/TinyVuView';
@@ -26,11 +27,12 @@ describe('resolveProductView', () => {
     expect(resolveProductView('zeroeq')).toBe(ZeroEqView);
     expect(resolveProductView('testtone')).toBe(TestToneView);
     expect(resolveProductView('synth80fx')).toBe(Synth80FxView);
+    expect(resolveProductView('synth80')).toBe(Synth80View);
   });
 
   it('falls back to the generic view for anything else', () => {
     for (const pluginType of [
-      'synth80',
+      'synth81z',
       'ZeroLimit',
       'MixCompare', // pluginType is matched exactly
       '',

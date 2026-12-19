@@ -183,6 +183,20 @@ JmRemote/cpp/
 - 確認済み: FX Standalone をリモートあり・なしでビルド（どちらも Synth80 のテスト 404 件が通る）、Synth-80 の WebUI のテスト、ブリッジのテスト、本物のエフェクト定義（13 種類、約 8.5 KB）が JmRemote のスキーマに合い、スマホ側で読めること。
 - 未確認: 実際のハブとスマホでの動作全般（登録、パラメータの往復と PC の WebView の追従、メーター、再接続、Identify、設定の保存と復元）、Remote ボタンとダイアログの見た目、VST3 / CLAP / AAX / AU と macOS のビルド、各 DAW での begin / set / end の扱い。
 
+### Synth-80（シンセ本体。Phase 4 の 2 製品目、まずプリセットブラウザ）
+
+- `SYNTH80_ENABLE_REMOTE` はシンセ本体（Synth80-vst3 / clap / aax / au / app）にも効く。共通の窓口は `plugin/remote/PluginRemote.*`（Remote ボタンの状態・Identify・トラック名・chunk の `"remote"`・メーター）で、製品ごとに `RemoteProduct` を渡す（FX は `FxRemote`、本体は `SynthRemote`）。pluginType `synth80`、公開パラメータは無し、メーターは `outPeakL` / `outPeakR`。
+- `plugin/remote/SynthRemote.*`：`Synth80State`（[02](02-protocol.md)）とコマンド 9 つ。iPlug2 / JmRemote に依存せず、プラグインには関数（Hooks）でだけ触る（Catch2 のテスト `tests/test_synth_remote.cpp`）。
+  - `presetMeta` は `plugin/remote/PresetMetaJson.h`（`npm run generate-remote-preset-meta` で `presetTags.ts` などの定数から生成してコミット。ずれたら `preset-meta.test.ts` が落ちる）。
+  - `library`：どの経路の走査（エディタを開く・更新・保存・一括取り込み・CC の◀▶）も `ScanPresetLibraryPayload` を通り、結果をスマホ用にも取っておく。エディタを一度も開いていなければ、最初の接続で走査する（エディタと同じくファクトリーの不足分の追加も行う）。setTags はその 1 件だけ直す。532 件で約 60 KB。上限 8192 件 / 320 KiB。
+  - `current`：接続中は 100 ms ごとに今のパッチ（`mCurrentPatchPath`、無ければ bankState の参照）を見て、変わったら送る。エディタ・◀▶・MIDI CC・スマホのどこから読み込んでも追従する。
+  - `favorites` / `recent`：preferences.json（`mUIPrefsJson`）から。スマホの ★ / 最近は preferences.json を読み直してから足し引きし、開いているエディタにもそのキーだけを `kMsgUIPrefs` で送る。別のインスタンスが書いた分は、接続中 2 秒ごとにファイルの更新時刻を見て取り込む。
+- コマンドの実行：loadPatch / loadTone / setTags / setNavScope はエディタと同じ `HandlePresetAction` を通し、結果はスマホへ返す（成功は開いているエディタにも送って表示を追従させ、失敗はエディタにダイアログを出さない）。エディタのファイルダイアログが開いている間（保存の途中など）は断る。Restore はスマホ専用の復帰ポイント（音色・bankState・今のパッチ）で、戻すとエディタには `remoteRestore` の結果を送り、名前・パス・未保存の印まで戻す。
+- エディタ（`App.tsx`）：クレジットの左に Remote ボタン（ハブの入手案内つき）、Identify で枠を点滅。プラグイン側から値が届いたとき（スマホや MIDI CC での読み込み）は読み込み中の印を立ててから反映する（「最近」に早く入ったり `*` が点滅したりしないように）。
+- エラーコード：プラグインは `INVALID_ARGS` / `NOT_FOUND` / `FAILED` を返すが、プロトコルの `ErrorCode` に無いのでクライアントが `INVALID_PAYLOAD` にまとめて送る（スマホは今エラーの中身を出さない）。
+- 確認済み：シンセ本体の app / vst3 / clap と FX の app をリモートあり、本体と FX の app をリモートなしでビルド（Synth-80 のテスト 412 件）。Synth-80 の WebUI のテスト（1015 件）。本物のファクトリープリセット 532 件で、スマホの絞り込みの仕組み（タグ・出どころ・フォルダ・接頭辞・Key Mode・同名の区別）が Synth-80 の `presetBrowserModel.ts` と同じ結果になること、`presetMeta` とライブラリが JmRemote のスキーマに合うこと。
+- 未確認：実際のハブとスマホでの動作全般、エディタの Remote ボタンと点滅の見た目、AU / AAX と macOS（macOS では、エディタを開く前でもハブが見つかった時点で書類フォルダを読むので、アクセス許可の確認が出る場合がある）。
+
 ---
 
 ## 5. ハブ接続・サンドボックス耐性
