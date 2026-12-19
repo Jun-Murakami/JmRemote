@@ -1,7 +1,8 @@
 import Box from '@mui/material/Box';
 import { Fragment } from 'react';
-import type { LoadTarget } from './browserStore';
+import type { BrowserController } from './controller';
 import { Icon } from './icons';
+import { KEY_MODE_GROUP_LABELS, KEY_MODE_GROUPS, type SourceSelection, sameSource } from './model';
 import {
   Caption,
   Caret,
@@ -9,19 +10,15 @@ import {
   SearchInput,
   Segment,
   SideButton,
+  STAR,
   TEXT_MUTED,
   TEXT_SOFT,
 } from './parts';
-import {
-  KEY_MODE_GROUP_LABELS,
-  KEY_MODE_GROUPS,
-  type SourceSelection,
-  sameSource,
-} from './presetModel';
-import type { BrowserController } from './useBrowser';
+import type { LoadTarget } from './store';
 
-// The plugin browser's filter parts (search, LOAD TO, the source column, TAG and MODE chips). A
-// phone shows them in the filter drawer; a tablet lays them out as the plugin does.
+// The plugin browser's filter parts (search, Synth-80's LOAD TO, the source column, TAG chips and
+// Synth-80's MODE chips). A phone shows them in the filter drawer; a tablet lays them out as the
+// plugin does.
 
 const LOAD_TARGETS: ReadonlyArray<{ value: LoadTarget; label: string }> = [
   { value: 'patch', label: 'PATCH' },
@@ -192,7 +189,7 @@ export function SourceList({ b, onPicked }: { b: BrowserController; onPicked?: (
         { kind: 'favorites' },
         'Favorites',
         0,
-        <Box component="span" sx={{ color: '#ff5a00', display: 'flex' }}>
+        <Box component="span" sx={{ color: STAR, display: 'flex' }}>
           <Icon name="star" size={17} />
         </Box>,
       )}

@@ -1,19 +1,33 @@
 import Box from '@mui/material/Box';
 import Drawer from '@mui/material/Drawer';
+import type { BrowserController } from './controller';
 import { Icon } from './icons';
-import { Caption, Chip, LINE, Pill, STAR, SURFACE, TEXT, TEXT_FAINT, TEXT_MUTED } from './parts';
-import { type BrowserItem, canEditTags, placeOf } from './presetModel';
-import type { BrowserController } from './useBrowser';
+import { type BrowserItem, canEditTags, placeOf } from './model';
+import {
+  type BrowserTheme,
+  browserThemeSx,
+  Caption,
+  Chip,
+  LINE,
+  Pill,
+  STAR,
+  SURFACE,
+  TEXT,
+  TEXT_FAINT,
+  TEXT_MUTED,
+} from './parts';
 
 // A row's sheet (long press): what the plugin's right-click menu and tag edit offer — ★ and the
-// patch's tags — plus where it lives. Tags are written to the file by the plugin.
+// preset's tags — plus where it lives. Tags are written to the file by the plugin.
 
 export function ItemSheet({
   b,
+  theme,
   item,
   onClose,
 }: {
   b: BrowserController;
+  theme: BrowserTheme;
   item: BrowserItem | null;
   onClose: () => void;
 }) {
@@ -29,6 +43,7 @@ export function ItemSheet({
       slotProps={{
         paper: {
           sx: {
+            ...browserThemeSx(theme),
             bgcolor: SURFACE,
             color: TEXT,
             borderTopLeftRadius: 12,
@@ -132,8 +147,8 @@ export function ItemSheet({
                 </Box>
               ) : (
                 <Box sx={{ fontSize: 13, color: TEXT_FAINT }}>
-                  {live.tags.length > 0 ? live.tags.join(' · ') : 'No tags'} — this patch's tags
-                  can't be changed.
+                  {live.tags.length > 0 ? live.tags.join(' · ') : 'No tags'} — this {b.noun.one}'s
+                  tags can't be changed.
                 </Box>
               )}
               {editable && live.tagOrigin === 'meta' && (

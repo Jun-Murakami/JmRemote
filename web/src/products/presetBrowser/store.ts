@@ -1,10 +1,12 @@
 import { create } from 'zustand';
 import type { CommandRequest } from '../../protocol/types';
-import { type BrowserFilter, EMPTY_FILTER } from './presetModel';
+import { type BrowserFilter, EMPTY_FILTER } from './model';
 
-// The phone browser's own state per instance (the filter, LOAD TO, the picked row, open source
-// folders), kept while the app runs so going back to the list and in again finds it as it was.
-// The plugin keeps what is shared (the library, ★, Recent, the loaded patch, the restore point).
+// The phone browser's own state per list (the filter, LOAD TO, the picked row, open source
+// folders), kept while the app runs so going back to the list and in again finds it as it was. A
+// list is keyed by its `uiKey`: the instance (Synth-80), or the instance and the preset kind
+// (Synth81Z's Voice and Performance lists keep their own filters, as the plugin's browser does).
+// The plugin keeps what is shared (the library, ★, Recent, the loaded preset, the restore point).
 
 export type LoadTarget = 'patch' | 'upper' | 'lower';
 
@@ -28,47 +30,51 @@ const DEFAULT_UI: BrowserUi = {
 };
 
 interface BrowserStore {
-  byInstance: Record<string, BrowserUi>;
-  update: (instanceId: string, patch: Partial<BrowserUi>) => void;
-  setFilter: (instanceId: string, patch: Partial<BrowserFilter>) => void;
+  byKey: Record<string, BrowserUi>;
+  update: (uiKey: string, patch: Partial<BrowserUi>) => void;
+  setFilter: (uiKey: string, patch: Partial<BrowserFilter>) => void;
 }
 
-export const useSynth80BrowserStore = create<BrowserStore>((set) => ({
-  byInstance: {},
-  update: (instanceId, patch) =>
+export const usePresetBrowserStore = create<BrowserStore>((set) => ({
+  byKey: {},
+  update: (uiKey, patch) =>
     set((s) => ({
-      byInstance: {
-        ...s.byInstance,
-        [instanceId]: { ...(s.byInstance[instanceId] ?? DEFAULT_UI), ...patch },
+      byKey: {
+        ...s.byKey,
+        [uiKey]: { ...(s.byKey[uiKey] ?? DEFAULT_UI), ...patch },
       },
     })),
-  setFilter: (instanceId, patch) =>
+  setFilter: (uiKey, patch) =>
     set((s) => {
-      const cur = s.byInstance[instanceId] ?? DEFAULT_UI;
+      const cur = s.byKey[uiKey] ?? DEFAULT_UI;
       const filter = { ...cur.filter, ...patch };
       // Choosing tags leaves "Untagged", and the other way round.
       if (patch.tags && patch.tags.length > 0) filter.untagged = false;
       if (patch.untagged) filter.tags = [];
-      return { byInstance: { ...s.byInstance, [instanceId]: { ...cur, filter, sticky: null } } };
+      return { byKey: { ...s.byKey, [uiKey]: { ...cur, filter, sticky: null } } };
     }),
 }));
 
-export function useBrowserUi(instanceId: string): BrowserUi {
-  return useSynth80BrowserStore((s) => s.byInstance[instanceId] ?? DEFAULT_UI);
+export function useBrowserUi(uiKey: string): BrowserUi {
+  return usePresetBrowserStore((s) => s.byKey[uiKey] ?? DEFAULT_UI);
 }
 
 // ---- Recent ------------------------------------------------------------------------------------
 
-/** As Synth-80's recentTracker: a patch loaded from the phone that stays 15 s goes to Recent. */
+/** As the plugins' recentTracker: a preset loaded from the phone that stays 15 s goes to Recent. */
 export const RECENT_DWELL_MS = 15_000;
 
 let recentTimer: ReturnType<typeof setTimeout> | null = null;
 
-export function noteLoadedForRecent(path: string, invoke: (request: CommandRequest) => void): void {
+/** `addRecent` is the plugin's command that puts the loaded preset first in Recent. */
+export function noteLoadedForRecent(
+  addRecent: CommandRequest,
+  invoke: (request: CommandRequest) => void,
+): void {
   if (recentTimer !== null) clearTimeout(recentTimer);
   recentTimer = setTimeout(() => {
     recentTimer = null;
-    invoke({ command: 'synth80.addRecent', args: { path } });
+    invoke(addRecent);
   }, RECENT_DWELL_MS);
 }
 
@@ -88,20 +94,21 @@ const lastScopeKey = new Map<string, string>();
  * the plugin's browser); no filter means the whole library. Sent only when it changed.
  */
 export function syncNavScope(
-  instanceId: string,
+  uiKey: string,
   paths: readonly string[] | null,
+  request: (paths: string[] | null) => CommandRequest,
   invoke: (request: CommandRequest) => void,
 ): void {
   let scope: string[] | null = paths ? [...paths] : null;
   if (scope && scope.reduce((n, p) => n + p.length + 3, 0) > MAX_SCOPE_CHARS) scope = null;
   const key = scope ? scope.join('\n') : '';
-  if (lastScopeKey.get(instanceId) === key) return;
-  lastScopeKey.set(instanceId, key);
-  invoke({ command: 'synth80.setNavScope', args: { paths: scope } });
+  if (lastScopeKey.get(uiKey) === key) return;
+  lastScopeKey.set(uiKey, key);
+  invoke(request(scope));
 }
 
 export function resetBrowserStoreForTest(): void {
-  useSynth80BrowserStore.setState({ byInstance: {} });
+  usePresetBrowserStore.setState({ byKey: {} });
   lastScopeKey.clear();
   cancelRecentTimer();
 }

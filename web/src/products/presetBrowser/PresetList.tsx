@@ -1,11 +1,11 @@
 import Box from '@mui/material/Box';
 import { useRef } from 'react';
+import type { BrowserController } from './controller';
 import { Icon } from './icons';
+import { type BrowserItem, keyModeMark } from './model';
 import { GroupHeading, LINE, Row, TEXT_FAINT, TEXT_MUTED, TOUCH_NAME_INSET } from './parts';
-import { type BrowserItem, keyModeMark } from './presetModel';
-import type { BrowserController } from './useBrowser';
 
-// The patch list. A phone: one column, sources as sticky headings, 44 px rows. A tablet: the
+// The preset list. A phone: one column, sources as sticky headings, 44 px rows. A tablet: the
 // plugin's layout, columns filled top to bottom and added to the right (scrolls sideways).
 // Tap loads; the star toggles ★ (with LOAD TO Upper / Lower: U / L load that tone); a long press
 // opens the row's sheet (★, tags, where it lives).
@@ -173,7 +173,7 @@ function EmptyList({ b }: { b: BrowserController }) {
         )
       ) : (
         <>
-          No patches match these filters.
+          No {b.noun.many} match these filters.
           <Box
             component="button"
             type="button"
@@ -201,7 +201,7 @@ function EmptyList({ b }: { b: BrowserController }) {
   );
 }
 
-/** Scrolls the loaded patch into view the first time its row appears. */
+/** Scrolls the loaded preset into view the first time its row appears. */
 function useRevealCurrent(b: BrowserController) {
   const done = useRef(false);
   return (el: HTMLElement | null, path: string) => {
@@ -351,7 +351,7 @@ export function TabletPresetList({
   );
 }
 
-/** The bottom line: the picked row's place, Key Mode and Assign, and the count. */
+/** The bottom line: the picked row's place (with Synth-80's Key Mode and Assign) and the count. */
 export function StatusLine({ b }: { b: BrowserController }) {
   const item =
     (b.ui.selected && b.byPath.get(b.ui.selected)) ||

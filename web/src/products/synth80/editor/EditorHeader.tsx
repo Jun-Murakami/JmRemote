@@ -5,7 +5,7 @@ import Box from '@mui/material/Box';
 import ButtonBase from '@mui/material/ButtonBase';
 import { useParam } from '../../../core';
 import { monoFontFamily } from '../../../design';
-import { Icon } from '../icons';
+import { Icon } from '../../presetBrowser/icons';
 import { GLOBAL, type ToneSlot } from '../params';
 import { KEY_MODE_WHOLE, keyModeIndex } from './model';
 import { EDITOR_MODES, type EditorMode } from './modes';

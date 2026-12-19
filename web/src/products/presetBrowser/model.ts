@@ -1,16 +1,39 @@
-// Synth-80's preset browser model for the phone: the list rows, the filters and the counts, as in
-// Synth-80's webui/src/preset-browser (presetTags.ts / presetBrowserModel.ts). The vocabulary and
-// the rules that are the product's own (the tags, the folder / prefix aliases, the artist folder
-// mark, the Key Mode / Assign labels) come from the plugin in the state's presetMeta, so a new tag
-// in Synth-80 needs no change here. Pure functions, no React.
+// The preset browser model of Synth-80 and Synth81Z on the phone: the list rows, the filters and
+// the counts, as in the plugins' webui/src/preset-browser (presetTags.ts / presetBrowserModel.ts,
+// the same rules in both). The vocabulary and the rules that are the product's own (the tags, the
+// folder / prefix aliases, the artist folder mark, Synth-80's Key Mode / Assign labels) come from
+// the plugin in the state's presetMeta, so a new tag in a plugin needs no change here. Pure
+// functions, no React.
 //
 // - A row's tags: the file's meta.tags when it has the key (an empty array = explicitly none);
 //   otherwise one tag from the deepest folder that has an alias; otherwise from a known name prefix.
-// - Filters: source × tags × Key Mode × search words. Different rows AND together; several tags /
-//   Key Modes in one row OR together. A chip's count is the count with only that chip chosen in its
-//   row, under the other rows' conditions.
+// - Filters: source × tags × Key Mode (Synth-80 only) × search words. Different rows AND together;
+//   several tags / Key Modes in one row OR together. A chip's count is the count with only that
+//   chip chosen in its row, under the other rows' conditions.
 
-import type { Synth80PresetEntry, Synth80PresetMeta } from '../../protocol/types';
+/** A library entry (Synth80PresetEntry / Synth81zPresetEntry). Key Mode / Assign are Synth-80's. */
+export interface PresetEntry {
+  name: string;
+  path: string;
+  tags?: string[];
+  isFactory?: boolean;
+  isBuiltin?: boolean;
+  isReadOnly?: boolean;
+  keyMode?: number;
+  assignMode?: number;
+}
+
+/** The plugin's presetMeta (Synth80PresetMeta / Synth81zPresetMeta). */
+export interface PresetMeta {
+  tags: string[];
+  folderAliases: Record<string, string>;
+  prefixAliases: Record<string, string>;
+  prefixPattern: string;
+  artistFolderPrefix: string;
+  keyModeLabels?: string[];
+  assignModeLabels?: string[];
+  recentLimit: number;
+}
 
 // ---- Meta -----------------------------------------------------------------------------------
 
@@ -27,7 +50,7 @@ export interface PresetRules {
 }
 
 /** The plugin's presetMeta as lookups. Aliases to tags outside the vocabulary are dropped. */
-export function compileRules(meta: Synth80PresetMeta | undefined): PresetRules {
+export function compileRules(meta: PresetMeta | undefined): PresetRules {
   const tags = (meta?.tags ?? []).filter(
     (t, i, all) => typeof t === 'string' && all.indexOf(t) === i,
   );
@@ -117,7 +140,7 @@ export function splitNamePrefix(name: string, rules: PresetRules): NamePrefix {
 export type TagOrigin = 'meta' | 'folder' | 'prefix' | 'none';
 
 export function resolveTags(
-  entry: Pick<Synth80PresetEntry, 'path' | 'name' | 'tags' | 'isBuiltin'>,
+  entry: Pick<PresetEntry, 'path' | 'name' | 'tags' | 'isBuiltin'>,
   rules: PresetRules,
 ): { tags: string[]; origin: TagOrigin } {
   if (entry.isBuiltin) return { tags: [], origin: 'none' };
@@ -174,7 +197,7 @@ const FACTORY_SOURCE: SourceInfo = {
 const USER_SOURCE: SourceInfo = { kind: 'user', key: 'user', label: 'User', rootFolder: '' };
 
 export function sourceOf(
-  entry: Pick<Synth80PresetEntry, 'path' | 'isBuiltin' | 'isFactory'>,
+  entry: Pick<PresetEntry, 'path' | 'isBuiltin' | 'isFactory'>,
   rules: PresetRules,
 ): SourceInfo {
   if (entry.isBuiltin) return FACTORY_SOURCE;
@@ -194,7 +217,7 @@ export function sourceOf(
 // ---- Rows -------------------------------------------------------------------------------------
 
 export interface BrowserItem {
-  entry: Synth80PresetEntry;
+  entry: PresetEntry;
   path: string;
   name: string;
   /** A recognised prefix ("BS_"), shown faint; the name itself is unchanged. */
@@ -231,7 +254,7 @@ function compareItems(a: BrowserItem, b: BrowserItem): number {
   return a.path < b.path ? -1 : a.path > b.path ? 1 : 0;
 }
 
-export function buildBrowserItem(entry: Synth80PresetEntry, rules: PresetRules): BrowserItem {
+export function buildBrowserItem(entry: PresetEntry, rules: PresetRules): BrowserItem {
   const source = sourceOf(entry, rules);
   const folders = folderSegments(entry.path);
   const folder = (source.rootFolder ? folders.slice(1) : folders).join('/');
@@ -271,7 +294,7 @@ export function buildBrowserItem(entry: Synth80PresetEntry, rules: PresetRules):
 
 /** The whole library in list order (source, then name). */
 export function buildBrowserItems(
-  entries: readonly Synth80PresetEntry[],
+  entries: readonly PresetEntry[],
   rules: PresetRules,
 ): BrowserItem[] {
   return entries.map((e) => buildBrowserItem(e, rules)).sort(compareItems);
@@ -566,9 +589,9 @@ export function keyModeMark(item: BrowserItem): string | null {
   return null;
 }
 
-/** Tags can't be changed on the builtin Init or read-only patches. */
+/** Tags can't be changed on the builtin Init or read-only presets. */
 export function canEditTags(
-  entry: Pick<Synth80PresetEntry, 'isBuiltin' | 'isReadOnly'> | undefined,
+  entry: Pick<PresetEntry, 'isBuiltin' | 'isReadOnly'> | undefined,
 ): boolean {
   return !!entry && !entry.isBuiltin && !entry.isReadOnly;
 }

@@ -3,8 +3,6 @@ import { resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { validate } from '../../../protocol/__tests__/protocolFixtures';
 import type { JsonObject, Synth80PresetEntry, Synth80State } from '../../../protocol/types';
-import { resetBrowserStoreForTest, syncNavScope } from '../browserStore';
-import { createDemoSnapshot, DEMO_META, demoInvokeCommand } from '../demo';
 import {
   buildBrowserItems,
   buildSourceGroups,
@@ -18,7 +16,10 @@ import {
   scopeLabel,
   sourceOf,
   splitNamePrefix,
-} from '../presetModel';
+} from '../../presetBrowser/model';
+import { resetBrowserStoreForTest, syncNavScope } from '../../presetBrowser/store';
+import { SYNTH80_COMMANDS } from '../browser';
+import { createDemoSnapshot, DEMO_META, demoInvokeCommand } from '../demo';
 import { readSynth80State } from '../state';
 
 const rules = compileRules(DEMO_META);
@@ -277,16 +278,16 @@ describe('◀▶ scope', () => {
   afterEach(resetBrowserStoreForTest);
   it('is sent when it changes, and not when it would not fit in a message', () => {
     const invoke = vi.fn();
-    syncNavScope('i1', ['a', 'b'], invoke);
-    syncNavScope('i1', ['a', 'b'], invoke);
+    syncNavScope('i1', ['a', 'b'], SYNTH80_COMMANDS.setNavScope, invoke);
+    syncNavScope('i1', ['a', 'b'], SYNTH80_COMMANDS.setNavScope, invoke);
     expect(invoke).toHaveBeenCalledTimes(1);
-    syncNavScope('i1', null, invoke);
+    syncNavScope('i1', null, SYNTH80_COMMANDS.setNavScope, invoke);
     expect(invoke).toHaveBeenLastCalledWith({
       command: 'synth80.setNavScope',
       args: { paths: null },
     });
     const huge = Array.from({ length: 4000 }, (_, i) => `Folder/Some long preset name ${i}.80p`);
-    syncNavScope('i1', huge, invoke);
+    syncNavScope('i1', huge, SYNTH80_COMMANDS.setNavScope, invoke);
     // Too big for one message: the scope stays library-wide (null was already sent).
     expect(invoke).toHaveBeenCalledTimes(2);
   });

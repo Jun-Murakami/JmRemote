@@ -1,9 +1,11 @@
 import { styled } from '@mui/material/styles';
 import { monoFontFamily } from '../../design';
 
-// The look of Synth-80's preset browser (webui/src/components/PresetBrowser.tsx): its dark
-// surfaces, the light-blue accent, the orange star and tags, and its chips, pills, segment, side
-// buttons and rows, with taller touch targets on a phone.
+// The look of the plugins' preset browser (webui/src/components/PresetBrowser.tsx, the same in
+// Synth-80 and Synth81Z): its dark surfaces, the accent, the star and tag colours, and its chips,
+// pills, segment, side buttons and rows, with taller touch targets on a phone. The accent and the
+// star / tag colours are each product's own (Synth-80: light blue and orange; Synth81Z: the TX81Z
+// red and amber); they are CSS variables set by `browserThemeSx` on the screen and its drawers.
 
 export const SURFACE = '#22272a';
 export const SURFACE_SIDE = '#1e2225';
@@ -13,12 +15,62 @@ export const TEXT = '#e0e0e0';
 export const TEXT_SOFT = '#d6dcdf';
 export const TEXT_MUTED = '#8c979d';
 export const TEXT_FAINT = '#6f7a80';
-export const ACCENT = '#4fc3f7';
-export const ACCENT_INK = '#0d1b22';
-export const STAR = '#ff5a00';
-export const TAG_TEXT = '#ffb38a';
-export const TAG_KEY = '#ff8a4c';
 export const MONO = monoFontFamily;
+
+export interface BrowserTheme {
+  /** Fills (a pressed chip, the badge). */
+  accent: string;
+  /** The accent as a line or text on the dark surface. */
+  accentLine: string;
+  /** Text on an accent fill. */
+  accentInk: string;
+  /** The accent fill as "r, g, b" for translucent fills. */
+  accentRgb: string;
+  star: string;
+  tagText: string;
+  tagKey: string;
+  /** Text on a star-coloured fill (a pressed tag chip). */
+  tagInk: string;
+  /** The tag colour as "r, g, b" for translucent lines. */
+  tagRgb: string;
+}
+
+export const SYNTH80_BROWSER_THEME: BrowserTheme = {
+  accent: '#4fc3f7',
+  accentLine: '#4fc3f7',
+  accentInk: '#0d1b22',
+  accentRgb: '79, 195, 247',
+  star: '#ff5a00',
+  tagText: '#ffb38a',
+  tagKey: '#ff8a4c',
+  tagInk: '#1a0d05',
+  tagRgb: '255, 138, 76',
+};
+
+/** The CSS variables of a theme, for the sx of the screen's root and of its drawers' paper. */
+export function browserThemeSx(theme: BrowserTheme): Record<string, string> {
+  return {
+    '--pb-accent': theme.accent,
+    '--pb-accent-line': theme.accentLine,
+    '--pb-accent-ink': theme.accentInk,
+    '--pb-accent-rgb': theme.accentRgb,
+    '--pb-star': theme.star,
+    '--pb-tag-text': theme.tagText,
+    '--pb-tag-key': theme.tagKey,
+    '--pb-tag-ink': theme.tagInk,
+    '--pb-tag-rgb': theme.tagRgb,
+  };
+}
+
+export const ACCENT = 'var(--pb-accent)';
+export const ACCENT_LINE = 'var(--pb-accent-line)';
+export const ACCENT_INK = 'var(--pb-accent-ink)';
+export const accentFill = (alpha: number) => `rgba(var(--pb-accent-rgb), ${alpha})`;
+export const STAR = 'var(--pb-star)';
+export const TAG_TEXT = 'var(--pb-tag-text)';
+export const TAG_KEY = 'var(--pb-tag-key)';
+export const TAG_INK = 'var(--pb-tag-ink)';
+export const tagLine = (alpha: number) => `rgba(var(--pb-tag-rgb), ${alpha})`;
 
 export const Chip = styled('button')({
   height: 30,
@@ -37,7 +89,7 @@ export const Chip = styled('button')({
   flexShrink: 0,
   touchAction: 'manipulation',
   '@media (hover: hover)': { '&:hover': { background: 'rgba(255, 255, 255, 0.07)' } },
-  '&:focus-visible': { outline: `2px solid ${ACCENT}`, outlineOffset: 1 },
+  '&:focus-visible': { outline: `2px solid ${ACCENT_LINE}`, outlineOffset: 1 },
   '& .count': { fontFamily: MONO, fontSize: 11, color: TEXT_MUTED },
   '&[data-dim="true"]': { opacity: 0.35 },
   '&[aria-pressed="true"]': {
@@ -47,11 +99,11 @@ export const Chip = styled('button')({
     opacity: 1,
   },
   '&[aria-pressed="true"] .count': { color: ACCENT_INK },
-  '&[data-variant="tag"]': { borderColor: 'rgba(255, 138, 76, 0.45)' },
+  '&[data-variant="tag"]': { borderColor: tagLine(0.45) },
   '&[data-variant="tag"][aria-pressed="true"]': {
     background: STAR,
     borderColor: STAR,
-    color: '#1a0d05',
+    color: TAG_INK,
   },
   '&:disabled': { opacity: 0.35, cursor: 'default' },
 });
@@ -75,11 +127,11 @@ export const Pill = styled('button')({
   touchAction: 'manipulation',
   '@media (hover: hover)': { '&:hover': { background: 'rgba(255, 255, 255, 0.07)' } },
   '&:disabled': { opacity: 0.35, cursor: 'default', background: 'transparent' },
-  '&:focus-visible': { outline: `2px solid ${ACCENT}`, outlineOffset: 1 },
+  '&:focus-visible': { outline: `2px solid ${ACCENT_LINE}`, outlineOffset: 1 },
   '&[aria-pressed="true"]': {
-    borderColor: ACCENT,
-    color: ACCENT,
-    background: 'rgba(79, 195, 247, 0.12)',
+    borderColor: ACCENT_LINE,
+    color: ACCENT_LINE,
+    background: accentFill(0.12),
   },
   '& .badge': {
     minWidth: 18,
@@ -133,7 +185,7 @@ export const Segment = styled('div')({
     textIndent: '0.08em',
     whiteSpace: 'nowrap',
   },
-  '& button:focus-visible': { outline: `2px solid ${ACCENT}`, outlineOffset: -2 },
+  '& button:focus-visible': { outline: `2px solid ${ACCENT_LINE}`, outlineOffset: -2 },
 });
 
 export const SideButton = styled('button')({
@@ -154,8 +206,8 @@ export const SideButton = styled('button')({
   padding: '0 8px',
   touchAction: 'manipulation',
   '@media (hover: hover)': { '&:hover': { background: 'rgba(255, 255, 255, 0.06)' } },
-  '&:focus-visible': { outline: `2px solid ${ACCENT}`, outlineOffset: -2 },
-  '&[aria-pressed="true"]': { background: 'rgba(79, 195, 247, 0.22)', color: '#ffffff' },
+  '&:focus-visible': { outline: `2px solid ${ACCENT_LINE}`, outlineOffset: -2 },
+  '&[aria-pressed="true"]': { background: accentFill(0.22), color: '#ffffff' },
   '&[data-dim="true"]': { opacity: 0.38 },
   '& svg': { fontSize: 17, flexShrink: 0 },
   '& .label': { whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' },
@@ -194,8 +246,8 @@ export const Row = styled('div')({
   WebkitTouchCallout: 'none',
   touchAction: 'manipulation',
   '@media (hover: hover)': { '&:hover': { background: 'rgba(255, 255, 255, 0.06)' } },
-  '&[data-current="true"]': { background: 'rgba(79, 195, 247, 0.14)' },
-  '&[aria-selected="true"]': { background: 'rgba(79, 195, 247, 0.30)' },
+  '&[data-current="true"]': { background: accentFill(0.14) },
+  '&[aria-selected="true"]': { background: accentFill(0.3) },
   '& .name': {
     flex: '1 1 auto',
     minWidth: 0,
@@ -297,7 +349,7 @@ export const SearchInput = styled('input')({
   fontSize: 16,
   color: TEXT,
   outline: 'none',
-  '&:focus': { borderColor: ACCENT },
+  '&:focus': { borderColor: ACCENT_LINE },
   '&::placeholder': { color: TEXT_FAINT },
   '&::-webkit-search-cancel-button': { display: 'none' },
 });
