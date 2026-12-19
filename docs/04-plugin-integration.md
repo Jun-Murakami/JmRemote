@@ -149,15 +149,37 @@ JmRemote/cpp/
 
 ## 4. iPlug2 アダプタ設計（Synth-80 / Synth81Z — Phase 4）
 
-- **`OnIdle` 門番ルール遵守**: `Synth80.h` 先頭の `mIdleReady` / `mInIdle` より前にメンバを置かない。
-- **UI スレッド配送**: iPlug2 には `MessageManager::callAsync` がないため、`IPlug2RemoteBridge` に lock-free（または短い mutex 保護の）受信キューを持たせ、`Synth80::OnIdle()` の `if (!mIdleReady || mInIdle) return;` 通過後にのみドレインする。
-- **ホスト通知＋PC WebView ミラー同期**:
+`cpp/adapters/iplug2/`（ヘッダオンリー、JUCE 非依存。CMake ターゲット `jmremote::iplug2_adapter`）。JUCE アダプタと同じく「ブリッジ（低レベル）」と「セッション（製品が使う窓口）」の 2 段。
+
+- **`IPlug2RemoteBridge`**: 通信スレッドは mutex で守った受信キューに積むだけ。プラグインの `OnIdle`（UI スレッド）から呼ぶ `processIdle()` が順番に反映する。iPlug2 には `MessageManager::callAsync` が無いため。
   - `param.begin` → `BeginInformHostOfParamChangeFromUI(paramIdx)`
-  - `param.set` → `SendParameterValueFromUI(paramIdx, norm)` **＋ `SendParameterValueFromDelegate(paramIdx, norm, true)`**（`SendParameterValueFromUI` は `SPVFD` を返さないため、開いている PC WebView のノブ追従に必須）
+  - `param.set` → `SendParameterValueFromUI(paramIdx, norm)` **＋ `SendParameterValueFromDelegate(paramIdx, norm, true)`**（`SendParameterValueFromUI` だけでは開いている PC の WebView のノブが追従しない）
   - `param.end` → `EndInformHostOfParamChangeFromUI(paramIdx)`
-  - ※全 4 フォーマット（VST3 / AU / AAX / CLAP）で `Plugin`（`IPlugAPIBase`）直結のためエディタ閉でも安全に動作する。
-- **実値表示**: `GetParam(idx)->GetDisplay(...)` を `displayText` として送信。
-- **iPlug2 submodule 無改造原則**: `iPlug2/` へのパッチ追加なし。
+  - `Plugin`（`IPlugAPIBase`）に直接呼ぶので、エディタが閉じていても全フォーマットで動く。
+  - ホスト・エディタ・オートメーションの変化は、公開している IParam の `GetNormalized()` を接続中だけ最短 33 ms ごとに見比べ、変わったものだけ送る（`displayText` は `GetDisplay()`）。`OnParamChangeUI` を使わないので、どこから変わっても拾える。オーディオスレッドでは何もしない。
+  - 記述子: `kTypeEnum` → enum（`GetDisplayText` で値ごとのラベル）、`kTypeBool` → bool、それ以外 → float（`GetMin` / `GetMax`、単位は `GetLabel()`）。`defaultNorm` は `GetDefault(true)`。
+  - JUCE アダプタに無い守り: 切断やリモート OFF のときに開いたままのジェスチャーを閉じる。2 台目のスマホが同じパラメータに `begin` しても無視する（ホストのジェスチャーが崩れない）。再接続のたびに公開パラメータを全部送り直す。`OnIdle` が止まったときは `param.set` を 4096 件で打ち切る。
+  - 公開するパラメータは製品が `{id, paramIdx}` の並びで明示する（範囲外の番号・重複 ID は捨てる）。
+- **`IPlug2RemoteSession`**: JUCE の `JuceRemoteSession` と同じ役割と定数（読み込みから 1.5 秒待ってからハブを探す、2 秒ごとのハブ確認、状態は 100 ms 間隔、メーターはスマホの要求 Hz で `OnIdle` の範囲（約 50 Hz）まで）。
+  - `Product` は JUCE 版と同じ項目（pluginType / Name / Version、meterLayout、readMeters、readSpectrum、buildStateJson、pollState、pollStatePatch、onMeterSubscription、commandHandler）で、`exposedParams` だけ `{id, paramIdx}` の並び。
+  - UI スレッドから: `onIdle()`、`setUserEnabled()`、`info()`（enabled / running / connected / status）、`consumeIdentifyRequest()`（5 秒以内の Identify だけ）、`markStateDirty()`。
+  - どのスレッドからでも: `persistedState()` / `restorePersistedState()`（次の `onIdle` で反映）、`setTrackInfo()`。
+  - `isHubRunning()`、`formatNameFor(plugin)`（"APP" は "Standalone" と名乗る）。
+  - Identify は `{"identified":true}` と返し、エディタの点滅の合図を立てるだけ。閉じたエディタを開く依頼（JUCE 版の `JuceHostEditorRequest`）はまだ無い。
+- **`OnIdle` 門番ルール**: 製品側のメンバは `Synth80.h` の `mIdleReady` / `mInIdle` より後に置き、セッションはコンストラクタの最後（`mIdleReady = true` の直前）で作り、デストラクタの最初で壊す。
+- **iPlug2 submodule は改造しない**: `iPlug2/` へのパッチは足していない。
+- **テスト**: `cpp/adapters/iplug2/tests/` に iPlug2 の API の小さな偽物（`stub/IPlugAPIBase.h`）を置き、iPlug2 無しでブリッジを試す（11 ケース）。`cmake -S cpp -B build -DJMREMOTE_BUILD_TESTS=ON` → `ctest`（クライアントのテストも一緒に走る）。
+
+### Synth-80 FX（iPlug2。Phase 4 の 1 製品目）
+
+- 作業ブランチは Synth80 の `jmremote`（作業用ツリー `Synth80-remote`）。CMake オプション `SYNTH80_ENABLE_REMOTE`（既定 OFF）で、**FX 版のターゲット（Synth80FX-vst3 / clap / aax / au / app）だけ**にリモートを入れる。本体シンセにはリモートのコードが一切入らない（入れようとすると `#error`）。
+- JmRemote は `FetchContent`（`SYNTH80_JMREMOTE_GIT_REPOSITORY` / `_GIT_TAG`、手元では `FETCHCONTENT_SOURCE_DIR_JMREMOTE`）。`iPlug2.cmake` の後に読むので、クライアントも iPlug2 と同じ静的ランタイム（/MT）になる。取ってきた JmRemote に iPlug2 アダプタが無ければ、configure が理由を出して止まる。
+- 製品の結線は `plugin/remote/FxRemote.*`: pluginType `synth80fx`、公開パラメータ 53 個（MASTER_VOLUME、PATCH_VOLUME、FX_MASTER_BYPASS、スロットごとに TYPE・P0〜P7・BYPASS）、メーター `outPeakL` / `outPeakR`（エディタのメーターに送っているのと同じ dB 値）、状態は `Synth80FxState`（エフェクト定義）。製品コマンドは無い。
+- エフェクト定義（`plugin/remote/FxMetaJson.h`）は Synth-80 の WebUI の `synth80-effects.ts` から `npm run generate-remote-fx-meta` で作ってコミットする（MSVC の文字列リテラルの上限のため 4000 文字ずつの分割）。ずれたらテスト（`webui/src/remote/fx-meta.test.ts`）が落ちる。JmRemote 側に定義の写しは持たない。
+- リモートの設定（インスタンス ID と「利用者が OFF にした」）は chunk の拡張 JSON の `"remote"` キーに保存する。凍結したパラメータ配置（362 スロット）は変えておらず、IParam も足していない。キーが無い chunk を読んでも今の設定のまま。
+- エディタとの間は新しい任意メッセージ: `kMsgRemoteAction=228`（WebUI → C++。status / toggle / set / checkHub）、`kMsgRemoteStatus=229`（C++ → WebUI）、`kMsgRemoteIdentify=230`（C++ → WebUI。画面の枠を点滅）。FX 版のクレジットの左に Remote ボタン（ハブが動いていなければ入手案内。英語と日本語）。リモートの無いビルドは返事をしないので、ボタンは出ない。
+- 確認済み: FX Standalone をリモートあり・なしでビルド（どちらも Synth80 のテスト 404 件が通る）、Synth-80 の WebUI のテスト、ブリッジのテスト、本物のエフェクト定義（13 種類、約 8.5 KB）が JmRemote のスキーマに合い、スマホ側で読めること。
+- 未確認: 実際のハブとスマホでの動作全般（登録、パラメータの往復と PC の WebView の追従、メーター、再接続、Identify、設定の保存と復元）、Remote ボタンとダイアログの見た目、VST3 / CLAP / AAX / AU と macOS のビルド、各 DAW での begin / set / end の扱い。
 
 ---
 

@@ -17,7 +17,7 @@ PoV（[07](07-pov-report.md)）を受けて本開発へ移行する。メンテ�
 | 1 | 土台：プロトコル単一ソース・ハブの Tauri 化・ハブ統合テスト・ローカルの検証手順 | JmRemote | 1-A・1-B・1-C 完了、1-D はローカルで実施（GitHub Actions は使わない） |
 | 2 | MixCompare の製品化（JUCE） | MixCompare / JmRemote | 2-A〜2-D 実装済み、2-E（実機確認・配布）中。トラック名・色の表示を追加（2-C 追補） |
 | 3 | Zero シリーズ統合（ZeroEQ / ZeroComp / ZeroLimit、JUCE） | 各製品 / JmRemote | ZeroLimit・ZeroComp・ZeroEQ 実装済み（実機確認待ち） |
-| 4 | Synth-80 / Synth81Z 統合（iPlug2） | 各製品 / JmRemote | 未着手 |
+| 4 | Synth-80 / Synth81Z 統合（iPlug2） | 各製品 / JmRemote | Synth-80 FX 実装済み（実機確認待ち） |
 | 5（任意） | Capacitor アプリ化（mDNS・証明書ピニング `wss://`） | JmRemote | 未定 |
 
 ---
@@ -63,7 +63,7 @@ PoV（[07](07-pov-report.md)）を受けて本開発へ移行する。メンテ�
 
 - Web: `bun run typecheck`・`bun run test:run`（スキーマ適合と生成型の最新性を含む）・`bun run lint`・`bun run build`。
 - Rust: `cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`、`cargo test`（`web/dist` を先にビルド）。Tauri アプリは `-p jmremote-hub-tauri` で clippy。
-- C++: `jmremote-client` をビルドして CTest（`cmake -S cpp/jmremote-client -B build -DJMREMOTE_BUILD_TESTS=ON` → `ctest`）。macOS / Linux は、その OS でハブやプラグインをビルドするときに合わせて確かめる。
+- C++: `cpp` をビルドして CTest（`cmake -S cpp -B build -DJMREMOTE_BUILD_TESTS=ON` → `cmake --build build` → `ctest --test-dir build -C Debug`）。クライアントのテストと iPlug2 アダプタのテストが走る。macOS / Linux は、その OS でハブやプラグインをビルドするときに合わせて確かめる。
 
 **Phase 1 の完了条件**: 3 言語のテストがすべて同じフィクスチャで通る。Tauri 版ハブを署名付きでインストールし、PoV と同じ手順（QR → 承認 → 操作）で MixCompare（`feat/jmremote-pov`）を操作できる。手元の検証（1-D）がすべて通る。
 
@@ -131,7 +131,12 @@ PoV（[07](07-pov-report.md)）を受けて本開発へ移行する。メンテ�
 
 ## Phase 4：Synth-80 / Synth81Z 統合（iPlug2）
 
-- `cpp/adapters/iplug2/` を実装（`OnIdle` でのキュー受け渡し、`mIdleReady` 門番の遵守、`SendParameterValueFromDelegate` による PC WebView 同期。[04](04-plugin-integration.md) §4）。
+- `cpp/adapters/iplug2/` を実装（`OnIdle` でのキュー受け渡し、`mIdleReady` 門番の遵守、`SendParameterValueFromDelegate` による PC WebView 同期。[04](04-plugin-integration.md) §4）。— **実装済み**
+- **Synth-80 FX** — 実装済み（実機確認待ち）。Synth80 の `jmremote` ブランチ。スマホは LCD 風の FX ビュー（[05](05-frontend-pov.md)）、エフェクト定義はプラグインから送る（`Synth80FxState`）。残り:
+  - JmRemote に iPlug2 アダプタを含むタグを打ち、Synth80 の `SYNTH80_JMREMOTE_GIT_TAG` をそれに上げる（今の既定 v0.1.0 にはアダプタが無く、configure が止まる）。
+  - Synth-80 のライセンス一覧（OQ-10）。
+  - 実機（ハブ・スマホ・各 DAW）での確認、VST3 / CLAP / AAX / AU と macOS のビルド。
+  - Identify で閉じたエディタを開く依頼（JUCE 版の `JuceHostEditorRequest` にあたるもの）は未実装。
 - Performance View（主要ノブ・プリセット切替・簡易鍵盤 / XY パッド）。`synth.noteOn` / `noteOff` は切断・タイムアウト時の自動 Note-Off を必須にする。
 - `scan-native-licenses.ts` を通ることを確認する。
 
@@ -192,4 +197,5 @@ PoV（[07](07-pov-report.md)）を受けて本開発へ移行する。メンテ�
 ## 未決事項（v1.2 で新たに出たもの）
 
 - **OQ-08（ハブの配布方法）**: 各プラグインのインストーラに同梱するか、単体で配布するか。同梱すると製品ごとにハブのバージョンが混在しうる（互換性ルール [02](02-protocol.md) §7 で吸収する前提）。Phase 2-E までに決める。
+- **OQ-10（Synth-80 に入る JmRemote のライセンス表記）**: Synth-80 の `scan-native-licenses.ts` は、JmRemote のクライアントとアダプタ（`_deps/jmremote-src` / `jmremote-build`）を未登録として止める。`third-party-licenses.json` に足すと、クローズドソースの Synth-80 の About に「JmRemote client — AGPL-3.0-or-later」と出る。作者が両方の著作権を持つので配布はできるが（ADR-14）、表記をどうするか（`cpp/` だけ別ライセンスにする、例外条項を書く、自作コードとして一覧に載せる、など）を配布前に決める。
 - ~~**OQ-09（Tauri 版の管理画面の実装）**~~ → **【決定】`web/` の別エントリ（`admin.html`）として作り、`web/dist-admin` に別ビルドする**（ADR-10）。

@@ -48,8 +48,9 @@
 | :--- | :--- | :--- |
 | `protocol/` | JSON Schema（`schema/`）とフィクスチャ（`fixtures/`） | — （各実装のテストから参照） |
 | `hub/` | Rust ワークスペース（`crates/hub-core`, `apps/hub-cli`, `apps/hub-tauri`） | `cargo test`（先に `web` で `bun run build`）。Tauri 版は `bun run build:admin` のあと `cargo build -p jmremote-hub-tauri`（[09](docs/09-hub-distribution.md)） |
-| `cpp/jmremote-client/` | C++17 WS クライアント | `cmake -S cpp/jmremote-client -B build -DJMREMOTE_BUILD_TESTS=ON` → `ctest` |
+| `cpp/jmremote-client/` | C++17 WS クライアント | `cmake -S cpp -B build -DJMREMOTE_BUILD_TESTS=ON` → `cmake --build build` → `ctest --test-dir build -C Debug`（アダプタのテストも走る） |
 | `cpp/adapters/juce/` | JUCE アダプタ（ヘッダオンリー） | 各プラグインのビルドで使用 |
+| `cpp/adapters/iplug2/` | iPlug2 アダプタ（ヘッダオンリー。Synth-80 FX） | 各プラグインのビルドで使用。テストは上の `cpp` のビルドで走る |
 | `web/` | スマホ向け React アプリ（`index.html`）とハブ管理画面（`admin.html`）。共通デザインは `src/design/`（Zero シリーズ準拠） | `bun install` → `bun run build` / `bun run build:admin` / `bun run test:run`。管理画面の見た目確認は `bun run dev:admin-preview` |
 
 PoV 時点のスナップショットはタグ `pov-0.1` に残してある。
