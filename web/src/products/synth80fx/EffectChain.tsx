@@ -35,9 +35,9 @@ import { SLOT_COUNT } from './meta';
 
 // The effect chain on the LCD, drawn like the plugin's tab strip (EffectsRack.tsx): each slot is a
 // tab with its bypass LED on the left, the effect name, and ▼ for the effect menu; the active slot
-// is the dark-blue one. Tabs are joined left to right; when the five do not fit in one row (a phone
-// in portrait) the chain folds onto a second row and the line runs back to the left between the
-// rows, like a multi-effect unit. A tap selects a slot, the LED switches its bypass, and a long
+// is the dark-blue one. Tabs are joined left to right; when the five do not fit in one row, or the
+// screen is in portrait (a phone or a tablet: `maxPerRow` 3), the chain folds onto a second row and
+// the line runs back to the left between the rows, like a multi-effect unit. A tap selects a slot, the LED switches its bypass, and a long
 // press (a mouse: a short drag) picks a tab up to move it.
 
 export interface ChainSlot {
@@ -56,6 +56,8 @@ interface EffectChainProps {
   onToggleBypass: (slot: number) => void;
   onSelectType: (slot: number, type: Synth80FxEffectType) => void;
   onMove: (src: number, target: number) => void;
+  /** At most this many tabs a row (the view passes 3 in portrait, for two rows). */
+  maxPerRow?: number;
 }
 
 const TAB_H = 36;
@@ -284,6 +286,7 @@ export function EffectChain({
   onToggleBypass,
   onSelectType,
   onMove,
+  maxPerRow = SLOT_COUNT,
 }: EffectChainProps) {
   const [measure, width] = useWidth();
   const [dragging, setDragging] = useState(false);
@@ -293,7 +296,7 @@ export function EffectChain({
     useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 6 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
-  const perRow = width > 0 ? slotsPerRow(width) : SLOT_COUNT;
+  const perRow = Math.min(maxPerRow, width > 0 ? slotsPerRow(width) : SLOT_COUNT);
   const ids = slots.map((s) => slotKey(s.slot));
   const menuTypeId = menu ? slots[menu.slot]?.typeId : undefined;
 

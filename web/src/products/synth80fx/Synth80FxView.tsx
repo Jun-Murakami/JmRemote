@@ -2,7 +2,7 @@ import Box from '@mui/material/Box';
 import ButtonBase from '@mui/material/ButtonBase';
 import Paper from '@mui/material/Paper';
 import Typography from '@mui/material/Typography';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import {
   ControlScreen,
   type MeterBarColors,
@@ -72,6 +72,14 @@ function useWidth(): [(el: HTMLElement | null) => void, number] {
   }, [el]);
   return [setEl, width];
 }
+
+const PORTRAIT = '(orientation: portrait)';
+function subscribePortrait(onChange: () => void): () => void {
+  const mq = window.matchMedia(PORTRAIT);
+  mq.addEventListener('change', onChange);
+  return () => mq.removeEventListener('change', onChange);
+}
+const isPortrait = () => window.matchMedia(PORTRAIT).matches;
 
 function useSize(): [(el: HTMLElement | null) => void, { w: number; h: number }] {
   const [el, setEl] = useState<HTMLElement | null>(null);
@@ -306,6 +314,8 @@ export function Synth80FxView() {
   // Inside the LCD's padding and border (the grid of knobs is laid out in it).
   const lcdWidth = Math.max(0, lcdSize.w - 18);
   const wide = width >= WIDE;
+  // The screen's orientation, not the panel's (the panel is only as tall as its content).
+  const portrait = useSyncExternalStore(subscribePortrait, isPortrait, () => false);
   const notched = !wide && lcdSize.w > NOTCH_W * 2 && lcdSize.h > NOTCH_H + 40;
 
   const typeCount = (s: (typeof slots)[number]) => s.type.param?.labels?.length ?? 16;
@@ -406,6 +416,7 @@ export function Synth80FxView() {
               onToggleBypass={toggleBypass}
               onSelectType={selectType}
               onMove={move}
+              maxPerRow={portrait ? 3 : undefined}
             />
             <Box sx={{ height: '1px', bgcolor: LCD_DIVIDER, mx: -1 }} />
             <Box
