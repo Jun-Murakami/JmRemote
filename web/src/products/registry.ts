@@ -5,6 +5,7 @@
 import type { ComponentType } from 'react';
 import { type DemoInstance, GenericView, genericDemoInstance } from '../core';
 import { mixCompareProduct } from './mixcompare';
+import { synth80FxProduct } from './synth80fx';
 import { testToneProduct } from './testtone';
 import { tinyVuProduct } from './tinyvu';
 import type { ProductDefinition } from './types';
@@ -19,6 +20,7 @@ export const PRODUCTS: readonly ProductDefinition[] = [
   zeroCompProduct,
   zeroEqProduct,
   testToneProduct,
+  synth80FxProduct,
 ];
 
 const viewsByPluginType: ReadonlyMap<string, ComponentType> = new Map(

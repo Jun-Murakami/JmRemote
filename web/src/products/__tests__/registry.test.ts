@@ -10,6 +10,7 @@ import {
 } from '../../protocol/types';
 import { MixCompareView } from '../mixcompare/MixCompareView';
 import { demoInstances, PRODUCTS, resolveProductView } from '../registry';
+import { Synth80FxView } from '../synth80fx/Synth80FxView';
 import { TestToneView } from '../testtone/TestToneView';
 import { TinyVuView } from '../tinyvu/TinyVuView';
 import { ZeroCompView } from '../zerocomp/ZeroCompView';
@@ -24,6 +25,7 @@ describe('resolveProductView', () => {
     expect(resolveProductView('zerocomp')).toBe(ZeroCompView);
     expect(resolveProductView('zeroeq')).toBe(ZeroEqView);
     expect(resolveProductView('testtone')).toBe(TestToneView);
+    expect(resolveProductView('synth80fx')).toBe(Synth80FxView);
   });
 
   it('falls back to the generic view for anything else', () => {

@@ -29,6 +29,25 @@ export function crispY(y: number): number {
   return Math.round(y * dpr) / dpr + 0.5 / dpr;
 }
 
+/** Colours of a meter bar; the Zero series' own unless a product passes its own. */
+export interface MeterBarColors {
+  background: string;
+  low: string;
+  warn: string;
+  clip: string;
+  tick: string;
+  border: string;
+}
+
+const ZERO_METER_COLORS: MeterBarColors = {
+  background: zeroControlColors.meterBackground,
+  low: zeroControlColors.meterLow,
+  warn: zeroControlColors.meterWarn,
+  clip: zeroControlColors.meterClip,
+  tick: zeroControlColors.meterTick,
+  border: zeroControlColors.meterBackground,
+};
+
 interface ZeroMeterBarProps {
   /** Reads this bar's value in dB from the latest level frame. Keep it stable (module level or useCallback). */
   read: MeterReader;
@@ -39,6 +58,8 @@ interface ZeroMeterBarProps {
   height: number;
   /** Small caption under the bar ("L", "R", "LKFS"). */
   label?: string;
+  /** Another product's meter colours (Synth-80). Keep it stable (module level). */
+  colors?: MeterBarColors;
 }
 
 /**
@@ -46,7 +67,15 @@ interface ZeroMeterBarProps {
  * yellow to red (top), short #666 ticks. Drawn straight to a canvas from the shared meter loop, so
  * level changes never re-render React.
  */
-export function ZeroMeterBar({ read, scale, marks, width, height, label }: ZeroMeterBarProps) {
+export function ZeroMeterBar({
+  read,
+  scale,
+  marks,
+  width,
+  height,
+  label,
+  colors = ZERO_METER_COLORS,
+}: ZeroMeterBarProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const readRef = useRef(read);
   readRef.current = read;
@@ -62,19 +91,19 @@ export function ZeroMeterBar({ read, scale, marks, width, height, label }: ZeroM
       if (!ctx) return;
       sized = true;
       ctx.clearRect(0, 0, width, height);
-      ctx.fillStyle = zeroControlColors.meterBackground;
+      ctx.fillStyle = colors.background;
       ctx.fillRect(0, 0, width, height);
 
       const gradient = ctx.createLinearGradient(0, height, 0, 0);
-      gradient.addColorStop(0, zeroControlColors.meterLow);
-      gradient.addColorStop(0.6, zeroControlColors.meterLow);
-      gradient.addColorStop(0.8, zeroControlColors.meterWarn);
-      gradient.addColorStop(1, zeroControlColors.meterClip);
+      gradient.addColorStop(0, colors.low);
+      gradient.addColorStop(0.6, colors.low);
+      gradient.addColorStop(0.8, colors.warn);
+      gradient.addColorStop(1, colors.clip);
       const top = height - meterUnit(scale, db) * height;
       ctx.fillStyle = gradient;
       ctx.fillRect(0, top, width, height - top);
 
-      ctx.strokeStyle = zeroControlColors.meterTick;
+      ctx.strokeStyle = colors.tick;
       ctx.lineWidth = 0.5;
       for (const markDb of marks) {
         const y = crispY(height - meterUnit(scale, markDb) * height);
@@ -93,7 +122,7 @@ export function ZeroMeterBar({ read, scale, marks, width, height, label }: ZeroM
       lastDrawn = db;
       draw(db);
     });
-  }, [scale, marks, width, height]);
+  }, [scale, marks, width, height, colors]);
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 0.5 }}>
@@ -103,7 +132,7 @@ export function ZeroMeterBar({ read, scale, marks, width, height, label }: ZeroM
           width,
           height,
           borderRadius: 2,
-          border: `1px solid ${zeroControlColors.meterBackground}`,
+          border: `1px solid ${colors.border}`,
         }}
       />
       {label !== undefined && (

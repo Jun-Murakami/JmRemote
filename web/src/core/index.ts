@@ -53,7 +53,7 @@ export {
   ZeroKnob,
   type ZeroKnobProps,
 } from './zero/ZeroKnob';
-export { ZeroMeterBar } from './zero/ZeroMeterBar';
+export { type MeterBarColors, ZeroMeterBar } from './zero/ZeroMeterBar';
 export { ZeroMeterScale } from './zero/ZeroMeterScale';
 export { type FaderMark, ZeroVerticalFader } from './zero/ZeroVerticalFader';
 export { WAVEFORM_SCALE, ZeroWaveformView } from './zero/ZeroWaveformView';
