@@ -270,16 +270,19 @@ function AdsrGraph({ names }: { names: EnvNames }) {
       onPointerDown={onDown}
       sx={{
         position: 'absolute',
+        left: 0,
+        top: 0,
         width: HANDLE_HIT,
         height: HANDLE_HIT,
+        marginLeft: `${-HANDLE_HIT / 2}px`,
+        marginTop: `${-HANDLE_HIT / 2}px`,
         borderRadius: '50%',
-        transform: 'translate(-50%, -50%)',
         touchAction: 'none',
         cursor: 'move',
         zIndex: 1,
       }}
-      // Inline: the position changes on every frame of a drag.
-      style={{ left: cx, top: cy }}
+      // Inline and a transform: the position changes on every frame of a drag (no layout).
+      style={{ transform: `translate(${cx}px, ${cy}px)` }}
     />
   );
 

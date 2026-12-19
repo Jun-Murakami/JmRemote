@@ -10,7 +10,7 @@
 import Box from '@mui/material/Box';
 import ButtonBase from '@mui/material/ButtonBase';
 import { alpha, darken, lighten } from '@mui/material/styles';
-import { createContext, memo, type ReactNode, useContext, useRef } from 'react';
+import { type CSSProperties, createContext, memo, type ReactNode, useContext, useRef } from 'react';
 import type { ParamControl } from '../../../core';
 import { monoFontFamily } from '../../../design';
 import { type ParamRef, splitReadout, useParamRef } from './model';
@@ -178,29 +178,40 @@ export const ControlLabel = memo(function ControlLabel({
   );
 });
 
+/** The readout's text box: wide enough for any value ("-49.9", "11648", "32'C#", "1/16."). */
+const READOUT_W = 56;
+
+/**
+ * The value under a fader or knob. A new value arrives many times a second while a control moves,
+ * so its text sits in a box that is isolated from the rest of the page: a fixed size, absolutely
+ * placed (it never sizes the control) and fully contained (`contain: strict`), so the browser lays
+ * out and repaints that box only. It is centred on the control and may be wider than it.
+ */
 function Readout({ text, minHeight = 23 }: { text: string | undefined; minHeight?: number }) {
   const { value, unit } = splitReadout(text);
   return (
-    <Box
-      sx={{
-        fontSize: 9,
-        color: TEXT,
-        fontFamily: monoFontFamily,
-        textAlign: 'center',
-        lineHeight: 1.1,
-        minHeight,
-        whiteSpace: 'nowrap',
-      }}
-    >
-      <Box component="span" sx={{ display: 'block' }}>
-        {value || '\u00a0'}
-      </Box>
-      {unit && (
-        <Box component="span" sx={{ display: 'block' }}>
-          {unit}
-        </Box>
-      )}
-    </Box>
+    <div style={{ position: 'relative', width: '100%', height: minHeight }}>
+      <div
+        style={{
+          position: 'absolute',
+          left: '50%',
+          top: 0,
+          width: READOUT_W,
+          height: minHeight,
+          marginLeft: -READOUT_W / 2,
+          contain: 'strict',
+          fontSize: 9,
+          color: TEXT,
+          fontFamily: monoFontFamily,
+          lineHeight: 1.1,
+          textAlign: 'center',
+          whiteSpace: 'nowrap',
+        }}
+      >
+        <span style={{ display: 'block' }}>{value || '\u00a0'}</span>
+        {unit && <span style={{ display: 'block' }}>{unit}</span>}
+      </div>
+    </div>
   );
 }
 
@@ -219,6 +230,7 @@ export function ModeToggle({
   const { accent, locked } = usePanelStyle();
   return (
     <ButtonBase
+      disableRipple
       onClick={onToggle}
       disabled={locked}
       aria-pressed={active}
@@ -267,60 +279,173 @@ const THUMB_W = 15;
 const THUMB_H = 26;
 const THUMB_GRAD = 'linear-gradient(180deg, #5e5e5e 0%, #494949 45%, #3a3a3a 70%, #2e2e2e 100%)';
 
-/** The ticks and numerals beside a rail (memoized: they never change while the fader moves). */
-const FaderScale = memo(function FaderScale({ side }: { side: ScaleSide }) {
+/**
+ * The ticks and numerals beside a rail (10 / 5 / 0), drawn as one SVG: the page has dozens of
+ * faders, and 37 positioned elements each made every layout of the page slower. Memoized: they
+ * never change while the fader moves. Heights are percentages of the rail; x is in px (`width` is
+ * the fader column's). The numerals stand outside the SVG's box (overflow visible).
+ */
+const FaderScale = memo(function FaderScale({ side, width }: { side: ScaleSide; width: number }) {
   const showLeft = side === 'both' || side === 'left';
   const showRight = side === 'both' || side === 'right';
+  const c = width / 2;
+  const off = RAIL_HALF + SCALE_GAP;
   return (
-    <Box aria-hidden sx={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}>
+    <svg
+      aria-hidden="true"
+      width={width}
+      height="100%"
+      style={{ position: 'absolute', left: 0, top: 0, overflow: 'visible', pointerEvents: 'none' }}
+    >
       {MARKS.map((m) => {
         const major = m.label !== undefined;
-        const top = `${m.pos * 100}%`;
-        const tick = {
-          position: 'absolute',
-          top,
-          width: major ? TICK_MAJOR : TICK_MINOR,
-          height: '1px',
-          bgcolor: major ? 'rgba(230,238,242,0.78)' : 'rgba(230,238,242,0.5)',
-          transform: 'translateY(-50%)',
-        } as const;
-        const text = {
-          position: 'absolute',
-          top,
-          width: 12,
-          color: 'rgba(230,238,242,0.92)',
-          fontFamily: monoFontFamily,
-          fontSize: 7,
-          lineHeight: 1,
-          transform: 'translateY(-50%)',
-        } as const;
-        const off = RAIL_HALF + SCALE_GAP;
+        const len = major ? TICK_MAJOR : TICK_MINOR;
+        const y = `${m.pos * 100}%`;
+        const stroke = major ? 'rgba(230,238,242,0.78)' : 'rgba(230,238,242,0.5)';
         return (
-          <Box component="span" key={m.pos}>
-            <Box component="span" sx={{ ...tick, right: `calc(50% + ${off}px)` }} />
-            <Box component="span" sx={{ ...tick, left: `calc(50% + ${off}px)` }} />
+          <g key={m.pos}>
+            <line x1={c - off - len} x2={c - off} y1={y} y2={y} stroke={stroke} strokeWidth={1} />
+            <line x1={c + off} x2={c + off + len} y1={y} y2={y} stroke={stroke} strokeWidth={1} />
             {major && showLeft && (
-              <Box
-                component="span"
-                sx={{ ...text, right: `calc(50% + ${off + TICK_MAJOR}px)`, textAlign: 'right' }}
-              >
+              <text x={c - off - TICK_MAJOR} y={y} textAnchor="end" style={SCALE_TEXT}>
                 {m.label}
-              </Box>
+              </text>
             )}
             {major && showRight && (
-              <Box
-                component="span"
-                sx={{ ...text, left: `calc(50% + ${off + TICK_MAJOR}px)`, textAlign: 'left' }}
-              >
+              <text x={c + off + TICK_MAJOR} y={y} textAnchor="start" style={SCALE_TEXT}>
                 {m.label}
-              </Box>
+              </text>
             )}
-          </Box>
+          </g>
         );
       })}
-    </Box>
+    </svg>
   );
 });
+
+const SCALE_TEXT = {
+  fill: 'rgba(230,238,242,0.92)',
+  fontFamily: monoFontFamily,
+  fontSize: 7,
+  dominantBaseline: 'central',
+} as const;
+
+/**
+ * A drag's values, applied at most once per screen frame (touch can report moves faster than the
+ * screen redraws; each applied value re-renders the control). end() applies the last one first.
+ */
+function useFrameSetter(control: ParamControl) {
+  const ctl = useRef(control);
+  ctl.current = control;
+  const pending = useRef<number | null>(null);
+  const raf = useRef(0);
+  const apply = () => {
+    raf.current = 0;
+    const v = pending.current;
+    pending.current = null;
+    if (v !== null) ctl.current.set(v);
+  };
+  return {
+    set: (v: number) => {
+      pending.current = v;
+      if (!raf.current) raf.current = requestAnimationFrame(apply);
+    },
+    flush: () => {
+      if (raf.current) cancelAnimationFrame(raf.current);
+      apply();
+    },
+  };
+}
+
+// The fader and knob are drawn with plain elements and fixed style objects: they re-render on
+// every frame of a drag, and MUI's sx is processed again on each render.
+const FADER_ROOT: CSSProperties = {
+  display: 'flex',
+  flexDirection: 'column',
+  alignItems: 'center',
+  flexShrink: 0,
+  height: '100%',
+  minHeight: 0,
+  userSelect: 'none',
+};
+const RAIL: CSSProperties = { position: 'relative', flex: 1, minHeight: 0, width: '100%' };
+const RAIL_LINE: CSSProperties = {
+  position: 'absolute',
+  top: 0,
+  bottom: 0,
+  left: '50%',
+  width: 6,
+  marginLeft: -3,
+  borderRadius: 2,
+  background: '#1a1a1a',
+  border: '1px solid #404040',
+};
+const FILL: CSSProperties = {
+  position: 'absolute',
+  top: 0,
+  bottom: 0,
+  left: '50%',
+  width: 6,
+  marginLeft: -3,
+  borderRadius: 2,
+  pointerEvents: 'none',
+  // translateY's % is of the bar's own height (the rail's): moving it needs no layout.
+  transformOrigin: '50% 0',
+};
+const MARKER: CSSProperties = {
+  position: 'absolute',
+  top: '50%',
+  right: 'calc(50% + 11px)',
+  marginTop: -4,
+  width: 0,
+  height: 0,
+  borderTop: '4px solid transparent',
+  borderBottom: '4px solid transparent',
+  pointerEvents: 'none',
+};
+/** A rail-high track moved with a transform (no layout); it lets touches through to the panel. */
+const CAP_TRACK: CSSProperties = {
+  position: 'absolute',
+  top: 0,
+  bottom: 0,
+  left: '50%',
+  width: 40,
+  marginLeft: -20,
+  pointerEvents: 'none',
+  zIndex: 2,
+};
+/** The finger-sized grip around the cap, at the track's top edge. */
+const CAP_GRIP: CSSProperties = {
+  position: 'absolute',
+  left: 0,
+  top: -22,
+  width: 40,
+  height: 44,
+  pointerEvents: 'auto',
+  touchAction: 'none',
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+};
+const CAP: CSSProperties = {
+  position: 'relative',
+  width: THUMB_W,
+  height: THUMB_H,
+  borderRadius: 3,
+  background: THUMB_GRAD,
+  border: '1px solid rgba(0,0,0,0.55)',
+  boxShadow:
+    '0 2px 4px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.22), inset 0 -2px 3px rgba(0,0,0,0.42)',
+};
+const CAP_LINE: CSSProperties = {
+  position: 'absolute',
+  left: 1,
+  right: 1,
+  top: '50%',
+  height: 2,
+  marginTop: -1,
+};
+const READOUT_GAP: CSSProperties = { marginTop: 16 };
 
 export function Fader({
   control: controlProp,
@@ -349,6 +474,7 @@ export function Fader({
   const own = useParamRef(controlProp ? undefined : ref);
   const control = controlProp ?? own;
   const { accent, locked } = usePanelStyle();
+  const frame = useFrameSetter(control);
   const railRef = useRef<HTMLDivElement | null>(null);
   const drag = useRef<{ y0: number; v0: number; h: number; moved: boolean } | null>(null);
   const doubleTap = useDoubleTap(() => resetToDefault(control));
@@ -379,12 +505,13 @@ export function Fader({
     const dy = e.clientY - d.y0;
     if (!d.moved && Math.abs(dy) < 2) return;
     d.moved = true;
-    control.set(quantize(d.v0 - dy / d.h));
+    frame.set(quantize(d.v0 - dy / d.h));
   };
   const end = () => {
     const d = drag.current;
     if (!d) return;
     drag.current = null;
+    frame.flush();
     control.end();
     if (!d.moved) doubleTap();
   };
@@ -404,130 +531,60 @@ export function Fader({
   const fillGrad = `linear-gradient(180deg, ${lighten(accent, 0.2)} 0%, ${accent} 50%, ${darken(accent, 0.2)} 100%)`;
 
   return (
-    <Box
-      sx={{
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        width,
-        flexShrink: 0,
-        height: '100%',
-        minHeight: 0,
-        userSelect: 'none',
-        opacity: p === undefined ? 0.4 : 1,
-      }}
-    >
+    <div style={{ ...FADER_ROOT, width, opacity: p === undefined ? 0.4 : 1 }}>
       <ControlLabel>{label}</ControlLabel>
-      <Box
+      <div
         ref={railRef}
         onPointerDown={railDown}
         onPointerMove={move}
         onPointerUp={end}
         onPointerCancel={end}
-        sx={{ position: 'relative', flex: 1, minHeight: 0, width: '100%' }}
+        style={RAIL}
       >
-        <FaderScale side={scale} />
-        <Box
-          sx={{
-            position: 'absolute',
-            top: 0,
-            bottom: 0,
-            left: '50%',
-            width: 6,
-            transform: 'translateX(-50%)',
-            borderRadius: '2px',
-            bgcolor: '#1a1a1a',
-            border: '1px solid #404040',
-            boxSizing: 'border-box',
-          }}
-        />
+        <FaderScale side={scale} width={width} />
+        <div style={RAIL_LINE} />
         {fillH > 0.0001 && !atCenter && (
-          <Box
-            sx={{
-              position: 'absolute',
-              left: '50%',
-              width: 6,
-              transform: 'translateX(-50%)',
-              borderRadius: '2px',
+          <div
+            style={{
+              ...FILL,
               background: fillGrad,
-              pointerEvents: 'none',
+              transform: `translateY(${fillTop * 100}%) scaleY(${fillH})`,
             }}
-            // Inline: a changing sx value would add a CSS rule on every frame of a drag.
-            style={{ top: `${fillTop * 100}%`, height: `${fillH * 100}%` }}
           />
         )}
         {bipolar && (
-          <Box
-            sx={{
-              position: 'absolute',
-              top: '50%',
-              right: 'calc(50% + 11px)',
-              transform: 'translateY(-50%)',
-              width: 0,
-              height: 0,
-              borderTop: '4px solid transparent',
-              borderBottom: '4px solid transparent',
+          <div
+            style={{
+              ...MARKER,
               borderLeft: `5px solid ${atCenter ? accent : 'rgba(255,255,255,0.18)'}`,
-              pointerEvents: 'none',
             }}
           />
         )}
-        {/* The cap, with a finger-sized grip around it. */}
-        <Box
-          role="slider"
-          aria-label={label.replace('\n', ' ')}
-          aria-valuemin={0}
-          aria-valuemax={1}
-          aria-valuenow={value}
-          aria-valuetext={readout ?? p?.displayText}
-          onPointerDown={(e) => start(e, value)}
-          onPointerMove={move}
-          onPointerUp={end}
-          onPointerCancel={end}
-          style={{ top: `${(1 - value) * 100}%` }}
-          sx={{
-            position: 'absolute',
-            left: '50%',
-            width: 40,
-            height: 44,
-            transform: 'translate(-50%, -50%)',
-            touchAction: 'none',
-            cursor: disabled ? 'default' : 'ns-resize',
-            zIndex: 2,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}
-        >
-          <Box
-            sx={{
-              position: 'relative',
-              width: THUMB_W,
-              height: THUMB_H,
-              borderRadius: '3px',
-              background: THUMB_GRAD,
-              border: '1px solid rgba(0,0,0,0.55)',
-              boxShadow:
-                '0 2px 4px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.22), inset 0 -2px 3px rgba(0,0,0,0.42)',
-              '&::before': {
-                content: '""',
-                position: 'absolute',
-                left: 1,
-                right: 1,
-                top: '50%',
-                height: 2,
-                transform: 'translateY(-50%)',
-                bgcolor: accent,
-                boxShadow: `0 0 3px ${accent}`,
-              },
-            }}
-          />
-        </Box>
-      </Box>
-      <Box sx={{ mt: 2 }}>
+        <div style={{ ...CAP_TRACK, transform: `translateY(${(1 - value) * 100}%)` }}>
+          <div
+            role="slider"
+            tabIndex={-1}
+            aria-label={label.replace('\n', ' ')}
+            aria-valuemin={0}
+            aria-valuemax={1}
+            aria-valuenow={value}
+            aria-valuetext={readout ?? p?.displayText}
+            onPointerDown={(e) => start(e, value)}
+            onPointerMove={move}
+            onPointerUp={end}
+            onPointerCancel={end}
+            style={{ ...CAP_GRIP, cursor: disabled ? 'default' : 'ns-resize' }}
+          >
+            <div style={CAP}>
+              <div style={{ ...CAP_LINE, background: accent, boxShadow: `0 0 3px ${accent}` }} />
+            </div>
+          </div>
+        </div>
+      </div>
+      <div style={READOUT_GAP}>
         <Readout text={readout ?? p?.displayText} />
-      </Box>
-    </Box>
+      </div>
+    </div>
   );
 }
 
@@ -611,6 +668,24 @@ export function KnobArc({
   );
 }
 
+const KNOB_ROOT: CSSProperties = {
+  display: 'flex',
+  flexDirection: 'column',
+  alignItems: 'center',
+  margin: '0 4px',
+  height: '100%',
+  minHeight: 0,
+  userSelect: 'none',
+};
+const KNOB_BODY: CSSProperties = {
+  flex: 1,
+  minHeight: 0,
+  display: 'flex',
+  flexDirection: 'column',
+  alignItems: 'center',
+  justifyContent: 'center',
+};
+
 export function Knob({
   control: controlProp,
   p: ref,
@@ -638,6 +713,7 @@ export function Knob({
   const own = useParamRef(controlProp ? undefined : ref);
   const control = controlProp ?? own;
   const { accent, locked } = usePanelStyle();
+  const frame = useFrameSetter(control);
   const drag = useRef<{ y0: number; v0: number; moved: boolean } | null>(null);
   const doubleTap = useDoubleTap(() => resetToDefault(control));
   const p = control.param;
@@ -661,42 +737,26 @@ export function Knob({
     if (!d.moved && Math.abs(dy) < 3) return;
     d.moved = true;
     const v = quantize(d.v0 - dy / PX_PER_FULL_RANGE);
-    control.set(invert ? 1 - v : v);
+    frame.set(invert ? 1 - v : v);
   };
   const up = () => {
     const d = drag.current;
     if (!d) return;
     drag.current = null;
+    frame.flush();
     control.end();
     if (!d.moved) doubleTap();
   };
 
+  // A finger-sized target around small knobs.
+  const pad = size < 36 ? Math.round((36 - size) / 2) : 0;
   return (
-    <Box
-      sx={{
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        mx: '4px',
-        height: '100%',
-        minHeight: 0,
-        userSelect: 'none',
-        opacity: p === undefined ? 0.4 : 1,
-      }}
-    >
+    <div style={{ ...KNOB_ROOT, opacity: p === undefined ? 0.4 : 1 }}>
       <ControlLabel height={labelHeight}>{label}</ControlLabel>
-      <Box
-        sx={{
-          flex: 1,
-          minHeight: 0,
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          justifyContent: 'center',
-        }}
-      >
-        <Box
+      <div style={KNOB_BODY}>
+        <div
           role="slider"
+          tabIndex={-1}
           aria-label={label.replace('\n', ' ')}
           aria-valuemin={0}
           aria-valuemax={1}
@@ -706,27 +766,26 @@ export function Knob({
           onPointerMove={move}
           onPointerUp={up}
           onPointerCancel={up}
-          sx={{
+          style={{
             touchAction: 'none',
             cursor: disabled ? 'default' : 'ns-resize',
-            // A finger-sized target around small knobs.
-            p: size < 36 ? `${Math.round((36 - size) / 2)}px` : 0,
-            m: size < 36 ? `-${Math.round((36 - size) / 2)}px` : 0,
+            padding: pad,
+            margin: -pad,
           }}
         >
           <KnobArc value={value} size={size} color={accent} bipolar={bipolar} />
-        </Box>
-        <Box
-          sx={{
-            mt: `-${Math.max(0, Math.round(size * 0.225 - 5))}px`,
+        </div>
+        <div
+          style={{
+            marginTop: -Math.max(0, Math.round(size * 0.225 - 5)),
             position: 'relative',
             zIndex: 1,
           }}
         >
           <Readout text={text} minHeight={20} />
-        </Box>
-      </Box>
-    </Box>
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -875,6 +934,7 @@ export function Selector({
             const selected = i === shown;
             return (
               <ButtonBase
+                disableRipple
                 key={opt}
                 role="radio"
                 aria-checked={selected}

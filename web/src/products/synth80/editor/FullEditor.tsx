@@ -393,6 +393,7 @@ function LcdSegments({
           const on = i === current;
           return (
             <ButtonBase
+              disableRipple
               key={opt}
               role="radio"
               aria-checked={on}
@@ -441,6 +442,7 @@ function EffectLock({ disabled }: { disabled: boolean }) {
   const on = isOn(lock);
   return (
     <ButtonBase
+      disableRipple
       aria-pressed={on}
       disabled={disabled || lock.param === undefined}
       onClick={() => lock.commit(on ? 0 : 1)}
