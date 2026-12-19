@@ -77,8 +77,11 @@ import {
   waveOption,
 } from './panel';
 
-/** The panel's design width (a tablet in landscape shows all of it); wider screens stretch it. */
-export const PANEL_MIN_W = 1080;
+/**
+ * The panel's design width: the plugin window at full size (its controls are drawn at that size,
+ * and no section is narrower than what it holds). Wider screens stretch it; narrower ones scroll.
+ */
+export const PANEL_MIN_W = 1240;
 const TONE_ROW_H = 236;
 const PATCH_ROW_H = 150;
 const LCD_ROW_H = 230;

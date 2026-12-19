@@ -96,7 +96,8 @@ export function Section({
         flexDirection: 'column',
         height: '100%',
         minHeight: 0,
-        minWidth: 0,
+        // No minWidth 0: as the plugin's grid (1fr = minmax(auto, 1fr)), a section is never
+        // narrower than what it holds; the other columns give way instead.
         opacity: dim ? 0.4 : 1,
         transition: 'opacity 150ms ease',
         ...sx,
