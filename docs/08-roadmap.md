@@ -136,7 +136,7 @@ PoV（[07](07-pov-report.md)）を受けて本開発へ移行する。メンテ�
   - JmRemote に iPlug2 アダプタを含むタグを打ち、Synth80 の `SYNTH80_JMREMOTE_GIT_TAG` をそれに上げる（今の既定 v0.1.0 にはアダプタが無く、configure が止まる）。
   - ~~Synth-80 のライセンス一覧（OQ-10）~~ → JmRemote を MIT にし、Synth-80 の台帳に「JmRemote client — MIT」を足した（Synth80 `jmremote`）。
   - 実機（ハブ・スマホ・各 DAW）での確認、VST3 / CLAP / AAX / AU と macOS のビルド。
-  - Identify で閉じたエディタを開く依頼（JUCE 版の `JuceHostEditorRequest` にあたるもの）は未実装。
+  - Identify で閉じたエディタを開く依頼（VST3 / CLAP）— 実装済み（`IPlug2HostEditorRequest.h`）。どの DAW が応えるかは未確認。
 - Performance View（主要ノブ・プリセット切替・簡易鍵盤 / XY パッド）。`synth.noteOn` / `noteOff` は切断・タイムアウト時の自動 Note-Off を必須にする。
 - `scan-native-licenses.ts` を通ることを確認する。
 

@@ -55,6 +55,12 @@ struct IPlug2RemoteBridgeTestAccess {
     }
 };
 
+struct IPlug2RemoteSessionTestAccess {
+    static bool command(IPlug2RemoteSession& s, const std::string& cmd, std::string& data, std::string& err) {
+        return s.handleCommand(cmd, "{}", data, err);
+    }
+};
+
 } // namespace jmremote
 
 using jmremote::IPlug2BridgeOptions;
@@ -262,6 +268,29 @@ TEST_CASE(session_persists_instance_and_user_off) {
     CHECK_EQ(session.persistedState().instanceId, std::string("from-state"));
     CHECK(session.info().enabled);
     CHECK(!session.consumeIdentifyRequest());
+}
+
+TEST_CASE(identify_flashes_and_lets_the_plugin_open_its_editor) {
+    FakePlugin plugin;
+    jmremote::IPlug2RemoteSession::Product product;
+    product.pluginType = "synth80fx";
+    product.pluginName = "Synth-80 FX";
+    product.pluginVersion = "1.0.0";
+    int opened = 0;
+    product.onIdentify = [&opened] { ++opened; };
+    jmremote::IPlug2RemoteSession session(plugin, product);
+
+    std::string data, err;
+    CHECK(jmremote::IPlug2RemoteSessionTestAccess::command(session, "ui.identify", data, err));
+    CHECK_EQ(data, std::string(R"({"identified":true})"));
+    CHECK_EQ(opened, 1);
+    CHECK(session.consumeIdentifyRequest());
+    CHECK(!session.consumeIdentifyRequest()); // once
+
+    data.clear();
+    CHECK(!jmremote::IPlug2RemoteSessionTestAccess::command(session, "zeroeq.resetAll", data, err));
+    CHECK_EQ(err, std::string("COMMAND_FORBIDDEN"));
+    CHECK_EQ(opened, 1);
 }
 
 TEST_CASE(standalone_is_named_like_juce) {

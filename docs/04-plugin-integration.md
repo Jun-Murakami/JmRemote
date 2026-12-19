@@ -165,7 +165,7 @@ JmRemote/cpp/
   - UI スレッドから: `onIdle()`、`setUserEnabled()`、`info()`（enabled / running / connected / status）、`consumeIdentifyRequest()`（5 秒以内の Identify だけ）、`markStateDirty()`。
   - どのスレッドからでも: `persistedState()` / `restorePersistedState()`（次の `onIdle` で反映）、`setTrackInfo()`。
   - `isHubRunning()`、`formatNameFor(plugin)`（"APP" は "Standalone" と名乗る）。
-  - Identify は `{"identified":true}` と返し、エディタの点滅の合図を立てるだけ。閉じたエディタを開く依頼（JUCE 版の `JuceHostEditorRequest`）はまだ無い。
+  - Identify は `{"identified":true}` と返し、エディタの点滅の合図を立て、`Product::onIdentify`（UI スレッド）を呼ぶ。閉じたエディタを開く依頼は `IPlug2HostEditorRequest.h`：VST3 は `requestVst3OpenEditor(plugin)`（`IComponentHandler2::requestOpenEditor`）、CLAP は `requestClapGuiShow(_host)`（`gui.request_show`。ホストが gui 拡張を持つときだけ。iPlug2 は `GetClapHost()` を private にしているので、プラグインのクラスから clap-helpers の `_host`（protected）を渡す）。AU・AAX・Standalone には頼む手段が無い。プラグインのラッパーの型はプラグイン自身の .cpp でしか見えないので、製品がそこから呼ぶ（JUCE 版の `JuceHostEditorRequest` にあたる）。
 - **`OnIdle` 門番ルール**: 製品側のメンバは `Synth80.h` の `mIdleReady` / `mInIdle` より後に置き、セッションはコンストラクタの最後（`mIdleReady = true` の直前）で作り、デストラクタの最初で壊す。
 - **iPlug2 submodule は改造しない**: `iPlug2/` へのパッチは足していない。
 - **テスト**: `cpp/adapters/iplug2/tests/` に iPlug2 の API の小さな偽物（`stub/IPlugAPIBase.h`）を置き、iPlug2 無しでブリッジを試す（11 ケース）。`cmake -S cpp -B build -DJMREMOTE_BUILD_TESTS=ON` → `ctest`（クライアントのテストも一緒に走る）。
@@ -177,6 +177,7 @@ JmRemote/cpp/
 - 製品の結線は `plugin/remote/FxRemote.*`: pluginType `synth80fx`、公開パラメータ 53 個（MASTER_VOLUME、PATCH_VOLUME、FX_MASTER_BYPASS、スロットごとに TYPE・P0〜P7・BYPASS）、メーター `outPeakL` / `outPeakR`（エディタのメーターに送っているのと同じ dB 値）、状態は `Synth80FxState`（エフェクト定義）。製品コマンドは無い。
 - エフェクト定義（`plugin/remote/FxMetaJson.h`）は Synth-80 の WebUI の `synth80-effects.ts` から `npm run generate-remote-fx-meta` で作ってコミットする（MSVC の文字列リテラルの上限のため 4000 文字ずつの分割）。ずれたらテスト（`webui/src/remote/fx-meta.test.ts`）が落ちる。JmRemote 側に定義の写しは持たない。
 - リモートの設定（インスタンス ID と「利用者が OFF にした」）は chunk の拡張 JSON の `"remote"` キーに保存する。凍結したパラメータ配置（362 スロット）は変えておらず、IParam も足していない。キーが無い chunk を読んでも今の設定のまま。
+- Identify: エディタが閉じていれば（`mEditorWindowOpen`）ホストに開くよう頼む（VST3 は `requestVst3OpenEditor(*this)`、CLAP は `requestClapGuiShow(_host)`）。開いた画面は WebUI が Remote の状態を問い合わせた後（5 秒以内）に枠を点滅させる。
 - エディタとの間は新しい任意メッセージ: `kMsgRemoteAction=228`（WebUI → C++。status / toggle / set / checkHub）、`kMsgRemoteStatus=229`（C++ → WebUI）、`kMsgRemoteIdentify=230`（C++ → WebUI。画面の枠を点滅）。FX 版のクレジットの左に Remote ボタン（ハブが動いていなければ入手案内。英語と日本語）。リモートの無いビルドは返事をしないので、ボタンは出ない。
 - 確認済み: FX Standalone をリモートあり・なしでビルド（どちらも Synth80 のテスト 404 件が通る）、Synth-80 の WebUI のテスト、ブリッジのテスト、本物のエフェクト定義（13 種類、約 8.5 KB）が JmRemote のスキーマに合い、スマホ側で読めること。
 - 未確認: 実際のハブとスマホでの動作全般（登録、パラメータの往復と PC の WebView の追従、メーター、再接続、Identify、設定の保存と復元）、Remote ボタンとダイアログの見た目、VST3 / CLAP / AAX / AU と macOS のビルド、各 DAW での begin / set / end の扱い。

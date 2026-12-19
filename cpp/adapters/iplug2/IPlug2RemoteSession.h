@@ -14,6 +14,8 @@
 
 namespace jmremote {
 
+struct IPlug2RemoteSessionTestAccess; // unit tests only (cpp/adapters/iplug2/tests)
+
 /**
  * Everything an iPlug2 product needs around an IPlug2RemoteBridge, so each plugin only describes
  * itself — the iPlug2 counterpart of JuceRemoteSession (docs/04 §4). The plugin calls onIdle()
@@ -31,9 +33,10 @@ namespace jmremote {
  * - Product state: Product::buildStateJson on connect and after markStateDirty(), at most 10 Hz and
  *   only when its text changed; with Product::pollState it is built every 100 ms instead.
  *   Product::pollStatePatch sends a small partial state on its own.
- * - "ui.identify" is handled here: consumeIdentifyRequest() tells the editor to flash. (Asking the
- *   host to open a closed editor, as the JUCE session does for VST3 / CLAP, is not done.) Other
- *   commands go to Product::commandHandler.
+ * - "ui.identify" is handled here: consumeIdentifyRequest() tells the editor to flash, and
+ *   Product::onIdentify lets the plugin ask the host to open a closed editor (VST3 / CLAP, with
+ *   requestVst3OpenEditor() / requestClapGuiShow() from IPlug2HostEditorRequest.h). Other commands go to
+ *   Product::commandHandler.
  * - Track name / colour: iPlug2 has no common API for them; a product that learns them calls
  *   setTrackInfo().
  *
@@ -70,6 +73,10 @@ public:
         std::function<void(bool streaming)> onMeterSubscription;
         /// Product commands other than ui.identify. Return false with outError to fail.
         IPlug2RemoteBridge::CommandHandler commandHandler;
+        /// UI thread: a phone pressed Identify. The plugin asks the host to open its editor when it
+        /// is closed (requestVst3OpenEditor() / requestClapGuiShow() in IPlug2HostEditorRequest.h); the flash follows
+        /// through consumeIdentifyRequest() once the editor is up.
+        std::function<void()> onIdentify;
     };
 
     /// What the editor shows on its Remote button.
@@ -220,6 +227,8 @@ public:
     }
 
 private:
+    friend struct IPlug2RemoteSessionTestAccess;
+
     static int64_t nowMs() {
         return std::chrono::duration_cast<std::chrono::milliseconds>(
                    std::chrono::steady_clock::now().time_since_epoch())
@@ -310,18 +319,22 @@ private:
             }
         });
         bridge_->setCommandHandler([this](const std::string& cmd, const std::string& args, std::string& data,
-                                          std::string& err) {
-            if (cmd == "ui.identify") {
-                identifyRequestedAtMs_.store(std::max<int64_t>(1, nowMs()), std::memory_order_release);
-                data = R"({"identified":true})";
-                return true;
-            }
-            if (product_.commandHandler) return product_.commandHandler(cmd, args, data, err);
-            err = "COMMAND_FORBIDDEN";
-            return false;
-        });
+                                          std::string& err) { return handleCommand(cmd, args, data, err); });
         bridge_->setMeterSubscriptionCallback([this](bool on, uint32_t hz) { setMeterStreaming(on, hz); });
         applyTrackInfo();
+    }
+
+    /// Runs on the UI thread (the bridge applies its queue in processIdle()).
+    bool handleCommand(const std::string& cmd, const std::string& args, std::string& data, std::string& err) {
+        if (cmd == "ui.identify") {
+            identifyRequestedAtMs_.store(std::max<int64_t>(1, nowMs()), std::memory_order_release);
+            if (product_.onIdentify) product_.onIdentify();
+            data = R"({"identified":true})";
+            return true;
+        }
+        if (product_.commandHandler) return product_.commandHandler(cmd, args, data, err);
+        err = "COMMAND_FORBIDDEN";
+        return false;
     }
 
     void applyTrackInfo() {
