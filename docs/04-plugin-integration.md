@@ -203,6 +203,15 @@ JmRemote/cpp/
 - 確認済み：シンセ本体の app / vst3 / clap と FX の app をリモートあり、本体の app をリモートなしでビルド（Synth-80 のテスト 420 件）。Synth-80 の WebUI のテスト（1015 件）。本物のファクトリープリセット 532 件で、スマホの絞り込みの仕組み（タグ・出どころ・フォルダ・接頭辞・Key Mode・同名の区別）が Synth-80 の `presetBrowserModel.ts` と同じ結果になること、`presetMeta` とライブラリが JmRemote のスキーマに合うこと。
 - 未確認：実際のハブとスマホでの動作全般、エディタの Remote ボタンと点滅の見た目、AU / AAX と macOS（macOS では、エディタを開く前でもハブが見つかった時点で書類フォルダを読むので、アクセス許可の確認が出る場合がある）。
 
+### Synth81Z（iPlug2。Phase 4 の 3 製品目：まずプリセットブラウザ）
+
+- Synth81Z の `jmremote` ブランチ（作業用ツリー `Synth81Z-remote`。iPlug2 は作業用ツリーの中の独立した clone）。Synth-80 本体と同じ作り：`plugin/remote/PluginRemote.*`（Remote ボタン・Identify・トラック名・chunk の `"remote"`・メーター）、`SynthRemote.*`（状態とコマンド）、`SynthRemoteParams.*`（パラメータと読み値）。CMake の `SYNTH81Z_ENABLE_REMOTE`（既定 OFF）。pluginType `synth81z`。
+- **状態**（`Synth81zState`。[02](02-protocol.md)）：`mode` は Performance が有効か（`mHasStoredPerformanceState`。MIDI の Program Change での切り替えにも追従）。`voices` / `performances` はエディタのブラウザと同じ走査（タグ付き。最初の接続で走査し、以後はタグ付きの走査の結果を取っておく）。上限は Voice 288 KiB・Performance 64 KiB（組み込みは必ず残す）。`current.voice` はエディタの bankState の参照（無ければ `mCurrentVoicePath`）、`current.performance` は有効または保持中の Performance（組み込みならそのパス、ファイルならライブラリ相対のパス、どちらでもなければ path null と PCED の名前）。★ / 最近は preferences.json の `favoriteVoices` / `favoritePerformances` / `recentVoices` / `recentPerformances`。
+- **コマンド**：selectMode は `selectSingle` / `selectPerformance`、loadPreset は `loadVoice` / `loadPerformance` をエディタと同じ `HandlePresetAction` に通す（実機 TX81Z へのミラーとモードの切り替えもエディタと同じ）。読み込みの前にパスを確かめる（組み込みは可、`- Initialize/` の組み込み以外は拒否、ライブラリの外・`..`・違う拡張子は拒否、無いファイルは `NOT_FOUND`）。setFavorite / addRecent は preferences.json に書き、開いているエディタに `kMsgUIPrefs` で送る（組み込みは最近に入れない）。Restore はスマホ専用の復帰ポイントで、エディタのブラウザの Restore と同じ取得・適用の処理（`CaptureRestorePoint` / `ApplyRestorePoint`）を使う。モードが違えば拒む。エディタでファイルダイアログが開いている間（`mModalActionDepth`。プリセットの操作と MIDI マップの保存・読み込み）と、実機からの Performance の読み込み中は断る。
+- **パラメータ**：161 個すべて（`tests/remote-synth81z-param-ids.txt` を JmRemote の `web/src/products/synth81z/params.ts` の `allParamIds()` と突き合わせる）。読み値はパネルと同じ（TX81Z の値は `PARAM_DISPLAY` のラベルと表示のずれ、Fixed は Ratio / Fixed、Fixed Range は 1kHz など、エフェクトのノブは今の種類の定義で書く）。規則は Synth81Z の TS から生成して `ParamDisplayHints.h` に入れ、TS の書き方と C++ の結果の一致をテストで確かめる。種類はアダプタの既定（TX81Z の値は float）。
+- 確認済み：リモートありで app / vst3 / clap、リモートなしで vst3 / app をビルド（警告なし、プラグインのインストール先へのコピーなし）。Synth81Z の C++ テスト 588 件（リモートの 16 件を含む）、WebUI のテスト 612 件・型チェック・Biome。生成した `presetMeta`（タグ 11 語）と `fxMeta`（13 種類）が JmRemote のスキーマに合うこと。
+- 未確認・残り：実際のハブとスマホ・DAW・実機 TX81Z での動作全般。エフェクトの種類を変えたとき、値が同じままのスロットのパラメータは読み値を送り直さない（アダプタは正規化値の変化でしか送らない。スマホの液晶のノブは fxMeta から自分で書くので見た目には出ない）。Synth81Z が取ってくる JmRemote の既定のタグ `v0.1.0` はまだ無い（Synth-80 と同じ）。ネイティブのライセンス確認（`scan-native-licenses.ts`）はまだ走らせていない。
+
 ---
 
 ## 5. ハブ接続・サンドボックス耐性

@@ -12,6 +12,7 @@ import { MixCompareView } from '../mixcompare/MixCompareView';
 import { demoInstances, PRODUCTS, resolveProductView } from '../registry';
 import { Synth80View } from '../synth80/Synth80View';
 import { Synth80FxView } from '../synth80fx/Synth80FxView';
+import { Synth81zView } from '../synth81z/Synth81zView';
 import { TestToneView } from '../testtone/TestToneView';
 import { TinyVuView } from '../tinyvu/TinyVuView';
 import { ZeroCompView } from '../zerocomp/ZeroCompView';
@@ -28,11 +29,12 @@ describe('resolveProductView', () => {
     expect(resolveProductView('testtone')).toBe(TestToneView);
     expect(resolveProductView('synth80fx')).toBe(Synth80FxView);
     expect(resolveProductView('synth80')).toBe(Synth80View);
+    expect(resolveProductView('synth81z')).toBe(Synth81zView);
   });
 
   it('falls back to the generic view for anything else', () => {
     for (const pluginType of [
-      'synth81z',
+      'synth81Z',
       'ZeroLimit',
       'MixCompare', // pluginType is matched exactly
       '',

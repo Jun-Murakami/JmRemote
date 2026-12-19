@@ -96,13 +96,15 @@
      - 効かない設定は薄く出す（SPLIT POINT は Split-1 以外、BALANCE は Whole、UNISON DETUNE は Solo / Poly-1、LFO-2 RATE は SELECT が VCF）。
      - Demo Mode はエディタの全パラメータを持つ（`products/synth80/editorDemo.ts`。曲線は簡略化した近似）。
      - 描画の負荷: 操作子は自分のパラメータだけを購読する（`ParamRef` と `useParamRef`。1 本動かして段全体が描き直されない）。つまみの位置など毎フレーム変わる値は `sx` ではなく `style` に書く（emotion がフレームごとに CSS の規則を足して、ページ全体のスタイル計算をやり直させないため）。目盛りとラベルは memo。金属パネルの乱流ノイズ（SVG のフィルター）は最初に一度だけ画像に描いて CSS 変数 `--s80-brushed-noise` で使い（Synth-80 FX ビューも同じ）、スクロールする中身の側に塗る。手元の Chrome（開発ビルド）でフェーダー 1 回の動きの描き直しは約 100 ms → 約 6 ms。さらに、つまみと塗りは `top` / `height` ではなく `transform` で動かし（レイアウトが要らない）、読み値は大きさの決まった `contain: strict` の箱に入れ（値が変わってもその箱だけ）、目盛りは 1 本のフェーダーにつき 1 つの SVG で描き（ページの要素が約 4 割減）、パネルのボタンのリップルの層を外した。フェーダーとノブの中身は MUI の `sx` ではなく固定の style オブジェクトの素の要素で描き、ドラッグの値は 1 フレームに 1 回だけ反映する（`useFrameSetter`）。本番ビルドでフェーダー 1 回あたり React 約 0.7 ms、スタイル計算とレイアウト約 1 ms（手元の PC）。
-   - **Synth-80 ビュー（プリセットブラウザ）**: プラグインのプリセットブラウザ（`components/PresetBrowser.tsx`）の部品と配色をそのまま使う（暗い面、水色の選択、オレンジの ★ とタグ、チップ・ピル・LOAD TO の 3 択・出どころの欄・行）。絞り込みの仕組み（出どころ × タグ × Key Mode × 検索語、チップの件数、同名の区別、出どころのフォルダ）は Synth-80 の `presetBrowserModel.ts` / `presetTags.ts` を移植し（`products/synth80/presetModel.ts`）、製品固有の語彙と規則はプラグインから届く `presetMeta` で決める。
+   - **Synth-80 ビュー（プリセットブラウザ）**: プラグインのプリセットブラウザ（`components/PresetBrowser.tsx`）の部品と配色をそのまま使う（暗い面、水色の選択、オレンジの ★ とタグ、チップ・ピル・LOAD TO の 3 択・出どころの欄・行）。絞り込みの仕組み（出どころ × タグ × Key Mode × 検索語、チップの件数、同名の区別、出どころのフォルダ）は Synth-80 の `presetBrowserModel.ts` / `presetTags.ts` を移植し（`products/presetBrowser/model.ts`）、製品固有の語彙と規則はプラグインから届く `presetMeta` で決める。ブラウザの画面と部品は Synth81Z と共有する（`products/presetBrowser/`。下の Synth81Z ビュー）。
      - スマホ: 上に今のパッチ、その下に検索欄・絞り込みボタン（選んでいる数のバッジ）・Restore。Restore は縦横とも絞り込みボタンのすぐ右。検索欄は絞り込みボタンと 2 つだけで並べたときの約半分の幅で、プレースホルダーは出さない（虫眼鏡のアイコンだけ）。絞り込み（LOAD TO・TAG・MODE・出どころ）は右から出るドロワーにまとめ、一覧と検索は常に見えるようにする。一覧は 1 列、出どころの見出しは上に貼り付き、行は 44px。横向き（幅 600px 以上）は、今のパッチ・検索・絞り込み・Restore を 1 行に並べて一覧を広く取る（検索欄は 180px まで）。
      - タブレット（幅 700px 以上かつ高さ 560px 以上）: プラグインに近い並び。上の行に今のパッチ・検索（160px まで、プレースホルダーなし）・LOAD TO（幅 40px のボタンに 8px の小さい文字）・Restore、その下に TAG / MODE のチップ、左に出どころの欄、右に段組みの一覧（列は下へ詰めてから右へ増え、横にスクロール）。
      - 行: タップで読み込み（LOAD TO が UPPER / LOWER のときは U / L でそのトーンを読み込む。Whole は L なし）、★ で付け外し、長押し（右クリック）で行のシート（★、タグの付け外し、フォルダ / 名前からの導出に戻す、置き場所と Key Mode / Assign）。読み込んだパッチは一覧で薄く色が付き、開いたときにその行までスクロールする。
      - Restore: ブラウザを開いたときに復帰ポイントを作り（`synth80.captureRestore`）、エディタに戻るか画面を閉じたら捨てる。別の音色を試すと押せる。
      - 絞り込み・LOAD TO・開いたフォルダはインスタンスごとにアプリの中で覚える（★・最近・今のパッチ・復帰ポイントはプラグインが持つ）。
      - Demo Mode は JmRemote 独自の架空のライブラリ（45 件）で動く。
+   - **共有のプリセットブラウザ（`products/presetBrowser/`）**: Synth-80 と Synth81Z のプラグインのブラウザは同じ作り（同じ絞り込み・同じ部品）なので、スマホも 1 つの実装を共有する。製品は「一覧の出どころ」（`BrowserSource`：エントリ・★・最近・今の音色・復帰ポイント・コマンドの作り方）を渡して `useBrowserController` で操作をまとめ、`BrowserScreen` に色（`BrowserTheme`）と今の音色の見出しを渡す。色は CSS 変数（`--pb-accent` など）で、画面とドロワーの紙に `browserThemeSx` で入れる。LOAD TO と MODE のチップは Synth-80 だけ（`features`）。絞り込みなどの UI の状態は一覧ごと（`uiKey`）に覚える。
+   - **Synth81Z ビュー（プリセットブラウザ）**: 今はブラウザだけの画面（エディタは次の段階で足す）。共有のブラウザに、プラグインと同じ朱赤の選択（線と文字は明るい赤）と琥珀の ★ / タグ。今の音色の見出しは VOICE / PERF、その行の右にプラグインの PresetBar と同じ SINGLE / PERFORMANCE の切り替え（幅 480px 未満は PERF と略す。`synth81z.selectMode`）。一覧は今のモードのもの（Single = Voice、Performance = Performance）で、絞り込みは Voice と Performance で別々に覚える（プラグインのブラウザと同じ）。復帰ポイントはモードごとで、モードを切り替えたら作り直す（`restoreEpoch`）。LOAD TO と MODE は無い。Demo Mode は架空の Voice 38 件・Performance 9 件。
    - **Synth-80 / Synth81Z Performance View（Phase 3）**
 
 ---
@@ -145,6 +147,7 @@
     products/
       registry.ts       pluginType → 製品ビュー。未登録の pluginType は汎用ビュー
       mixcompare/       専用ビュー・状態の読み取り・Demo データ
+      presetBrowser/    Synth-80 / Synth81Z で共有するプリセットブラウザ（絞り込みの仕組み・UI の状態・画面）
   ```
 
 - **製品の追加**: `src/products/<pluginType>/` にビュー（任意で Demo 用の `DemoInstance`）を作り、`registry.ts` の `PRODUCTS` に加える。製品側は WebSocket と store に直接触れない（Biome の `noRestrictedGlobals` / `noRestrictedImports` で禁止）。
