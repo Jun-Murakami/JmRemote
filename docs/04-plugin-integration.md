@@ -160,8 +160,9 @@ JmRemote/cpp/
   - 記述子: `kTypeEnum` → enum（`GetDisplayText` で値ごとのラベル）、`kTypeBool` → bool、それ以外 → float（`GetMin` / `GetMax`、単位は `GetLabel()`）。`defaultNorm` は `GetDefault(true)`。
   - JUCE アダプタに無い守り: 切断やリモート OFF のときに開いたままのジェスチャーを閉じる。2 台目のスマホが同じパラメータに `begin` しても無視する（ホストのジェスチャーが崩れない）。再接続のたびに公開パラメータを全部送り直す。`OnIdle` が止まったときは `param.set` を 4096 件で打ち切る。
   - 公開するパラメータは製品が `{id, paramIdx}` の並びで明示する（範囲外の番号・重複 ID は捨てる）。
+  - 読み値（`displayText`）は既定で `IParam::GetDisplay()`。製品が自分の書き方で出したいとき（エディタの画面と同じ「4.0k Hz」など）は `IPlug2BridgeOptions::displayText` / `Product::displayText`（`(paramIdx, const IParam&) → string`、UI スレッド）で差し替える。登録と毎回の `param.update` に使う。
 - **`IPlug2RemoteSession`**: JUCE の `JuceRemoteSession` と同じ役割と定数（読み込みから 1.5 秒待ってからハブを探す、2 秒ごとのハブ確認、状態は 100 ms 間隔、メーターはスマホの要求 Hz で `OnIdle` の範囲（約 50 Hz）まで）。
-  - `Product` は JUCE 版と同じ項目（pluginType / Name / Version、meterLayout、readMeters、readSpectrum、buildStateJson、pollState、pollStatePatch、onMeterSubscription、commandHandler）で、`exposedParams` だけ `{id, paramIdx}` の並び。
+  - `Product` は JUCE 版と同じ項目（pluginType / Name / Version、meterLayout、readMeters、readSpectrum、buildStateJson、pollState、pollStatePatch、onMeterSubscription、commandHandler）で、`exposedParams` は `{id, paramIdx}` の並び。任意で `displayText`（上）。
   - UI スレッドから: `onIdle()`、`setUserEnabled()`、`info()`（enabled / running / connected / status）、`consumeIdentifyRequest()`（5 秒以内の Identify だけ）、`markStateDirty()`。
   - どのスレッドからでも: `persistedState()` / `restorePersistedState()`（次の `onIdle` で反映）、`setTrackInfo()`。
   - DAW のトラック名・色: iPlug2 はホストから届いた値を持っているだけで変化を知らせないので、製品が `OnIdle` から `IPlug2TrackInfo.h` で読み（Synth-80 FX は約 0.5〜1 秒ごと）、変わったときだけ `setTrackInfo()` に渡す。VST3 はチャンネルコンテキスト（`GetTrackName()` と `mChannelColor` の ARGB）、AU・AAX は名前だけ（`GetTrackName()`）。CLAP は iPlug2 がホストの track-info を読まないので、`readClapTrackInfo(_host)` でホストに直接聞く。色の扱いは JUCE 版と同じ（`#rrggbb`、`0` は色なし）。Standalone には無い。
@@ -169,7 +170,7 @@ JmRemote/cpp/
   - Identify は `{"identified":true}` と返し、エディタの点滅の合図を立て、`Product::onIdentify`（UI スレッド）を呼ぶ。閉じたエディタを開く依頼は `IPlug2HostEditorRequest.h`：VST3 は `requestVst3OpenEditor(plugin)`（`IComponentHandler2::requestOpenEditor`）、CLAP は `requestClapGuiShow(_host)`（`gui.request_show`。ホストが gui 拡張を持つときだけ。iPlug2 は `GetClapHost()` を private にしているので、プラグインのクラスから clap-helpers の `_host`（protected）を渡す）。AU・AAX・Standalone には頼む手段が無い。プラグインのラッパーの型はプラグイン自身の .cpp でしか見えないので、製品がそこから呼ぶ（JUCE 版の `JuceHostEditorRequest` にあたる）。
 - **`OnIdle` 門番ルール**: 製品側のメンバは `Synth80.h` の `mIdleReady` / `mInIdle` より後に置き、セッションはコンストラクタの最後（`mIdleReady = true` の直前）で作り、デストラクタの最初で壊す。
 - **iPlug2 submodule は改造しない**: `iPlug2/` へのパッチは足していない。
-- **テスト**: `cpp/adapters/iplug2/tests/` に iPlug2 の API の小さな偽物（`stub/IPlugAPIBase.h`）を置き、iPlug2 無しでブリッジを試す（11 ケース）。`cmake -S cpp -B build -DJMREMOTE_BUILD_TESTS=ON` → `ctest`（クライアントのテストも一緒に走る）。
+- **テスト**: `cpp/adapters/iplug2/tests/` に iPlug2 の API の小さな偽物（`stub/IPlugAPIBase.h`）を置き、iPlug2 無しでブリッジを試す（14 ケース）。`cmake -S cpp -B build -DJMREMOTE_BUILD_TESTS=ON` → `ctest`（クライアントのテストも一緒に走る）。
 
 ### Synth-80 FX（iPlug2。Phase 4 の 1 製品目）
 
@@ -183,9 +184,14 @@ JmRemote/cpp/
 - 確認済み: FX Standalone をリモートあり・なしでビルド（どちらも Synth80 のテスト 404 件が通る）、Synth-80 の WebUI のテスト、ブリッジのテスト、本物のエフェクト定義（13 種類、約 8.5 KB）が JmRemote のスキーマに合い、スマホ側で読めること。
 - 未確認: 実際のハブとスマホでの動作全般（登録、パラメータの往復と PC の WebView の追従、メーター、再接続、Identify、設定の保存と復元）、Remote ボタンとダイアログの見た目、VST3 / CLAP / AAX / AU と macOS のビルド、各 DAW での begin / set / end の扱い。
 
-### Synth-80（シンセ本体。Phase 4 の 2 製品目、まずプリセットブラウザ）
+### Synth-80（シンセ本体。Phase 4 の 2 製品目：プリセットブラウザとエディタ）
 
-- `SYNTH80_ENABLE_REMOTE` はシンセ本体（Synth80-vst3 / clap / aax / au / app）にも効く。共通の窓口は `plugin/remote/PluginRemote.*`（Remote ボタンの状態・Identify・トラック名・chunk の `"remote"`・メーター）で、製品ごとに `RemoteProduct` を渡す（FX は `FxRemote`、本体は `SynthRemote`）。pluginType `synth80`、公開パラメータは無し、メーターは `outPeakL` / `outPeakR`。
+- `SYNTH80_ENABLE_REMOTE` はシンセ本体（Synth80-vst3 / clap / aax / au / app）にも効く。共通の窓口は `plugin/remote/PluginRemote.*`（Remote ボタンの状態・Identify・トラック名・chunk の `"remote"`・メーター）で、製品ごとに `RemoteProduct` を渡す（FX は `FxRemote`、本体は `SynthRemote`）。pluginType `synth80`、メーターは `outPeakL` / `outPeakR`。
+- **エディタのパラメータ**（`plugin/remote/SynthRemoteParams.*`）: RevSelect 以外のシンセのパラメータ全部とエフェクトラック、196 個。ID と並びは JmRemote の `web/src/products/synth80/params.ts` の `allParamIds()` が正本で、その出力を `tests/remote-synth80-param-ids.txt` に置いて C++ の表と突き合わせる（params.ts を変えたら作り直す。手順はファイルの先頭）。Upper / Lower の組はマクロで 1 つの名前から作るので取り違えない。「RevSelect 以外を 1 回ずつ」はコンパイル時に確かめる。
+  - 読み値はエディタのパネルと同じ書き方（`SynthParamDisplayText`。`RemoteProduct::displayText` を通してアダプタのフックに渡す）。規則（単位・小数桁・Hz の k 表記・displayNormalized・enumLabels・displayAs）は Synth-80 の `PARAM_DISPLAY` から `npm run generate-remote-param-display` で `plugin/remote/ParamDisplayHints.h` を作ってコミットする（ずれたら `param-display.test.ts` が落ちる）。小数の丸めは JavaScript の `toFixed` と同じ（`JsToFixed`）。ENV-1 の DECAY / RELEASE の displayAs は ENV-2 の IParam と同じ曲線。TS の書き方と C++ の結果は、ヒントのある 88 個 × 21 点の 1848 通りと境目の 27 通りで一致を確かめた（`tests/test_synth_remote_params.cpp`）。ヒントの無い enum・bool とエフェクトラックは IParam の表示のまま。
+  - `fxMeta`：FX と同じエフェクト定義（`FxMetaJson.h`）を全体の状態に入れる（部分更新は無い）。
+  - スマホからの値はエディタの操作と同じ経路（`SendParameterValueFromUI` → `OnParamChange`、`SendParameterValueFromDelegate` で開いているエディタも追従）。C++ に「エディタからの書き込みだけ」を前提にしたところは無い。Upper / Lower の同期（Whole・LINK）、エフェクトの種類の切り替え・並べ替え、VCO RANGE の KNOB を入れたときの半音の位置合わせは WebUI がやっていることなので、スマホも自分でやる。
+  - 登録の大きさは約 50 KB 増える（記述子 196 個と fxMeta）。ライブラリが上限いっぱいでも 512 KiB に収まる見込み。
 - `plugin/remote/SynthRemote.*`：`Synth80State`（[02](02-protocol.md)）とコマンド 9 つ。iPlug2 / JmRemote に依存せず、プラグインには関数（Hooks）でだけ触る（Catch2 のテスト `tests/test_synth_remote.cpp`）。
   - `presetMeta` は `plugin/remote/PresetMetaJson.h`（`npm run generate-remote-preset-meta` で `presetTags.ts` などの定数から生成してコミット。ずれたら `preset-meta.test.ts` が落ちる）。
   - `library`：どの経路の走査（エディタを開く・更新・保存・一括取り込み・CC の◀▶）も `ScanPresetLibraryPayload` を通り、結果をスマホ用にも取っておく。エディタを一度も開いていなければ、最初の接続で走査する（エディタと同じくファクトリーの不足分の追加も行う）。setTags はその 1 件だけ直す。532 件で約 60 KB。上限 8192 件 / 320 KiB。
@@ -194,7 +200,7 @@ JmRemote/cpp/
 - コマンドの実行：loadPatch / loadTone / setTags / setNavScope はエディタと同じ `HandlePresetAction` を通し、結果はスマホへ返す（成功は開いているエディタにも送って表示を追従させ、失敗はエディタにダイアログを出さない）。エディタのファイルダイアログが開いている間（保存の途中など）は断る。Restore はスマホ専用の復帰ポイント（音色・bankState・今のパッチ）で、戻すとエディタには `remoteRestore` の結果を送り、名前・パス・未保存の印まで戻す。
 - エディタ（`App.tsx`）：クレジットの左に Remote ボタン（ハブの入手案内つき）、Identify で枠を点滅。プラグイン側から値が届いたとき（スマホや MIDI CC での読み込み）は読み込み中の印を立ててから反映する（「最近」に早く入ったり `*` が点滅したりしないように）。
 - エラーコード：プラグインは `INVALID_ARGS` / `NOT_FOUND` / `FAILED` を返すが、プロトコルの `ErrorCode` に無いのでクライアントが `INVALID_PAYLOAD` にまとめて送る（スマホは今エラーの中身を出さない）。
-- 確認済み：シンセ本体の app / vst3 / clap と FX の app をリモートあり、本体と FX の app をリモートなしでビルド（Synth-80 のテスト 412 件）。Synth-80 の WebUI のテスト（1015 件）。本物のファクトリープリセット 532 件で、スマホの絞り込みの仕組み（タグ・出どころ・フォルダ・接頭辞・Key Mode・同名の区別）が Synth-80 の `presetBrowserModel.ts` と同じ結果になること、`presetMeta` とライブラリが JmRemote のスキーマに合うこと。
+- 確認済み：シンセ本体の app / vst3 / clap と FX の app をリモートあり、本体の app をリモートなしでビルド（Synth-80 のテスト 420 件）。Synth-80 の WebUI のテスト（1015 件）。本物のファクトリープリセット 532 件で、スマホの絞り込みの仕組み（タグ・出どころ・フォルダ・接頭辞・Key Mode・同名の区別）が Synth-80 の `presetBrowserModel.ts` と同じ結果になること、`presetMeta` とライブラリが JmRemote のスキーマに合うこと。
 - 未確認：実際のハブとスマホでの動作全般、エディタの Remote ボタンと点滅の見た目、AU / AAX と macOS（macOS では、エディタを開く前でもハブが見つかった時点で書類フォルダを読むので、アクセス許可の確認が出る場合がある）。
 
 ---

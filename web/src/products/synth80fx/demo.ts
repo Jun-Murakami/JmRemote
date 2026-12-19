@@ -267,7 +267,7 @@ const choice = (
   displayText: labels[index],
 });
 
-function slotParams(slot: number): ParamDescriptor[] {
+export function slotParams(slot: number): ParamDescriptor[] {
   const typeId = START_CHAIN[slot];
   const type = DEMO_TYPES[typeId];
   const values = Array.from({ length: PARAMS_PER_SLOT }, (_, p) => {

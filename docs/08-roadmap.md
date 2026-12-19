@@ -17,7 +17,7 @@ PoV（[07](07-pov-report.md)）を受けて本開発へ移行する。メンテ�
 | 1 | 土台：プロトコル単一ソース・ハブの Tauri 化・ハブ統合テスト・ローカルの検証手順 | JmRemote | 1-A・1-B・1-C 完了、1-D はローカルで実施（GitHub Actions は使わない） |
 | 2 | MixCompare の製品化（JUCE） | MixCompare / JmRemote | 2-A〜2-D 実装済み、2-E（実機確認・配布）中。トラック名・色の表示を追加（2-C 追補） |
 | 3 | Zero シリーズ統合（ZeroEQ / ZeroComp / ZeroLimit、JUCE） | 各製品 / JmRemote | ZeroLimit・ZeroComp・ZeroEQ 実装済み（実機確認待ち） |
-| 4 | Synth-80 / Synth81Z 統合（iPlug2） | 各製品 / JmRemote | Synth-80 FX 実装済み（実機確認待ち） |
+| 4 | Synth-80 / Synth81Z 統合（iPlug2） | 各製品 / JmRemote | Synth-80 FX・Synth-80 のプリセットブラウザとエディタ（フルモード）実装済み（実機確認待ち） |
 | 5（任意） | Capacitor アプリ化（mDNS・証明書ピニング `wss://`） | JmRemote | 未定 |
 
 ---
@@ -137,10 +137,14 @@ PoV（[07](07-pov-report.md)）を受けて本開発へ移行する。メンテ�
   - ~~Synth-80 のライセンス一覧（OQ-10）~~ → JmRemote を MIT にし、Synth-80 の台帳に「JmRemote client — MIT」を足した（Synth80 `jmremote`）。
   - 実機（ハブ・スマホ・各 DAW）での確認、VST3 / CLAP / AAX / AU と macOS のビルド。
   - Identify で閉じたエディタを開く依頼（VST3 / CLAP）— 実装済み（`IPlug2HostEditorRequest.h`）。どの DAW が応えるかは未確認。
-- **Synth-80（シンセ本体）のプリセットブラウザ** — 実装済み（実機確認待ち。[04](04-plugin-integration.md) §4）。シンセ本体のターゲットにもリモートを入れ、プリセットの一覧・★・最近・今のパッチ・Restore をスマホから扱う（`Synth80State`、コマンド 9 つ。[02](02-protocol.md)、[05](05-frontend-pov.md)）。公開パラメータはまだ無い。残り:
+- **Synth-80（シンセ本体）のプリセットブラウザ** — 実装済み（実機確認待ち。[04](04-plugin-integration.md) §4）。シンセ本体のターゲットにもリモートを入れ、プリセットの一覧・★・最近・今のパッチ・Restore をスマホから扱う（`Synth80State`、コマンド 9 つ。[02](02-protocol.md)、[05](05-frontend-pov.md)）。残り:
   - 実機での確認（読み込み・★・最近・Restore・タグ編集・◀▶ の範囲・エディタとの同時操作）。
   - プラグインが返すエラーコード（`INVALID_ARGS` / `NOT_FOUND` / `FAILED`）をプロトコルの `ErrorCode` に足すか、既存のコードに寄せるか。
   - macOS で、エディタを開く前の走査が書類フォルダのアクセス許可の確認を出すか。
+- **Synth-80 のエディタ（フルモード）** — 実装済み（実機確認待ち）。エディタの全パラメータ（196 個）を公開し、読み値はプラグインの画面と同じ書き方で送る（iPlug2 アダプタの `displayText` フック）。スマホはプラグインのパネルをほぼそのまま並べてスクロールしながら操作する（[05](05-frontend-pov.md)）。パッチ名のタップでプリセットブラウザへ。残り:
+  - 実機での確認（指でのスクロールとフェーダー・ノブの両立、読み値、Whole の同期、エディタとの同時操作）。
+  - ページ分け（1 つずつ）: MOD（LFO-1・VCO MOD・PWM）、VCO（KEY FOLLOW・VCO-1/2・MIXER）、VCF（HPF・VCF）、VCA（VCA・DYNAMICS・ENV-1/2）、EFFECT（FX・PATCH VOLUME・MASTER VOLUME）、GLOBAL（MASTER〜MOD & AFTER TOUCH・OVERSAMPLING・POLYPHONY）。マクロモードは作らない。
+  - 値の直接入力、トーンの読み込み（PresetBar のトーンの ◀▶）、トーンの LINK はまだ無い。
 - Performance View（主要ノブ・プリセット切替・簡易鍵盤 / XY パッド）。`synth.noteOn` / `noteOff` は切断・タイムアウト時の自動 Note-Off を必須にする。
 - `scan-native-licenses.ts` を通ることを確認する。
 

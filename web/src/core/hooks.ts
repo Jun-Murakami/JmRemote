@@ -48,6 +48,36 @@ export function useParam(paramId: string): ParamControl {
   return { param, ...actions };
 }
 
+export interface ParamAccess {
+  /** The parameter as the store holds it now (outside render: no re-render on change). */
+  get: (paramId: string) => ParamDescriptor | undefined;
+  /** A discrete change as one whole gesture (as ParamControl.commit). */
+  commit: (paramId: string, norm: number) => void;
+}
+
+/**
+ * Reads and writes any parameter of the open instance from event handlers, for edits that touch
+ * several parameters at once (e.g. a product keeping two of them in step). Views still render
+ * from useParam; this does not subscribe to anything.
+ */
+export function useParamAccess(): ParamAccess {
+  const beginParam = useRemoteStore((s) => s.beginParam);
+  const setParam = useRemoteStore((s) => s.setParam);
+  const endParam = useRemoteStore((s) => s.endParam);
+  return useMemo(
+    () => ({
+      get: (paramId: string) => useRemoteStore.getState().params[paramId],
+      commit: (paramId: string, norm: number) => {
+        if (useRemoteStore.getState().activeInstanceMissing) return;
+        beginParam(paramId);
+        setParam(paramId, norm);
+        endParam(paramId);
+      },
+    }),
+    [beginParam, setParam, endParam],
+  );
+}
+
 /** Parameter IDs of the open instance in snapshot order (the order the plugin declares them). */
 export function useParamIds(): string[] {
   const params = useRemoteStore((s) => s.snapshot?.params);

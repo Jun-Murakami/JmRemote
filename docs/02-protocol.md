@@ -162,7 +162,10 @@
 
 - `patch` の中身は製品ごとの State 定義に従う（スキーマの `MixCompareState` / `TinyVuState`）。ハブは中身を解釈せず、トップレベルのキー単位で上書きマージする。
 - TinyVU（`pluginType: "tinyvu"`）の状態は `{ "numChannels": 1 | 2 }` だけで、メインバスのチャンネル数が変わったときに送る。メーターは `levelFields` の `rmsDbL` / `rmsDbR`（短い窓の RMS、dBFS、無音は -120）で、VU の弾道はスマホ側で計算する。固有コマンドはない（`ui.identify` のみ）。
-- Synth-80（シンセ本体、`pluginType: "synth80"`）の状態は `Synth80State`。今はプリセットブラウザの分だけで、公開パラメータは無い（演奏用の画面は後の段階）。
+- Synth-80（シンセ本体、`pluginType: "synth80"`）の状態は `Synth80State`。プリセットブラウザの分と、エフェクトラックのノブ定義 `fxMeta`（Synth-80 FX と同じ `Synth80FxMeta`。古いプラグインには無い）。
+  - パラメータはエディタの全部（196 個、並びと名前は `web/src/products/synth80/params.ts` の `allParamIds()`）。トーンのパラメータと演奏系（OCT SHIFT〜MOD & AFTER TOUCH）は `UPPER_<名前>` / `LOWER_<名前>`（例 `UPPER_VCF_CUTOFF`・`LOWER_ASSIGN_MODE`）、共通のものは `MASTER_VOLUME`・`KEY_MODE`・`OVERSAMPLING`・`EFFECT_LOCK` など、エフェクトラックは Synth-80 FX と同じ `SLOTn_*`・`FX_MASTER_BYPASS`・`PATCH_VOLUME`。
+  - `displayText` はプラグインの画面と同じ書き方の読み値（値、空白、単位。例 `4.0k Hz`・`440.1 ms`・`0.70`・`-12.0 dB`・`1/8`）。スマホは最後の空白で値と単位に分けて 2 行に出す。書き方の規則は Synth-80 の `PARAM_DISPLAY` からビルド時に生成してプラグインが持つ（JmRemote には写さない）。
+  - Upper / Lower の同期（KEY MODE Whole では演奏系の値を両方に、Whole に切り替えると Upper から Lower へ写す）は、プラグインの画面と同じくスマホがパラメータを書いて行う（プラグインは C++ では同期しない）。
   - `presetMeta`：タグの語彙と導出規則（`tags`・`folderAliases`・`prefixAliases`・`prefixPattern`・`artistFolderPrefix`・`keyModeLabels`・`assignModeLabels`・`recentLimit`）。Synth-80 の `webui/src/preset-browser` の定数からビルド時に生成してプラグインに埋め込む。実行中は変わらない。語彙は製品ごと（Synth81Z は別）なので JmRemote には写さず、スマホはこれでタグを導く（meta.tags → 深い方のフォルダ名 → 名前の接頭辞）。
   - `library.patches`：エディタのブラウザと同じ走査結果（名前・パス・Key Mode・Assign・meta.tags・ファクトリー / 組み込み / 読み取り専用の印）。`accessError` はプリセットのフォルダが読めなかったとき。
   - `current`（今のパッチの `path` と `name`）、`favorites` / `recent`（全インスタンス共通の preferences.json）、`restore`（スマホの復帰ポイントの名前。無ければ null）。

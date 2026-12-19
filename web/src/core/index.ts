@@ -11,6 +11,7 @@ export { formatGenericDisplayText, genericDemoInstance } from './demo/genericDem
 export type { DemoInstance, DemoTickInput, DemoTickOutput } from './demo/types';
 export {
   type ActiveInstance,
+  type ParamAccess,
   type ParamControl,
   useActiveInstance,
   useConnectionPhase,
@@ -19,6 +20,7 @@ export {
   useInvokeCommand,
   useLevelFieldIndex,
   useParam,
+  useParamAccess,
   useParamIds,
 } from './hooks';
 export { type InstanceLabel, instanceLabel } from './instanceLabel';

@@ -1,17 +1,22 @@
 import Box from '@mui/material/Box';
 import Drawer from '@mui/material/Drawer';
 import { useEffect, useRef, useState } from 'react';
-import { ControlScreen, useInvokeCommand } from '../../core';
+import { ControlScreen, useInstanceState, useInvokeCommand } from '../../core';
 import { cancelRecentTimer, useSynth80BrowserStore } from './browserStore';
+import { EditorHeader } from './editor/EditorHeader';
+import { FullEditor } from './editor/FullEditor';
 import { LoadToSegment, ModeChips, SearchField, SourceList, TagChips } from './FilterSections';
 import { ItemSheet } from './ItemSheet';
 import { Icon } from './icons';
 import { PhonePresetList, StatusLine, TabletPresetList } from './PresetList';
+import type { ToneSlot } from './params';
 import { Caption, LINE, Pill, SURFACE, SURFACE_SIDE, TEXT, TEXT_MUTED } from './parts';
 import { activeFilterCount, type BrowserItem, scopeLabel } from './presetModel';
+import { readSynth80State } from './state';
 import { type BrowserController, useBrowser } from './useBrowser';
 
-// Synth-80 on the phone, starting with its preset browser. A tablet gets the plugin's layout
+// Synth-80 on the phone: the editor (its patch name always on top; a tap opens the preset browser)
+// and the preset browser as a screen of its own. The browser on a tablet gets the plugin's layout
 // (search and LOAD TO on top, TAG / MODE chips, the source column on the left, the column list);
 // a phone keeps the list and the search on screen and moves the filters into a drawer.
 
@@ -76,9 +81,25 @@ function RestoreButton({ b }: { b: BrowserController }) {
   );
 }
 
-function CurrentPatch({ b }: { b: BrowserController }) {
+/** Back to the editor (the browser is a screen of its own, opened from the patch name). */
+function BackButton({ onBack }: { onBack: () => void }) {
   return (
-    <Box sx={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'baseline', gap: 1 }}>
+    <Pill
+      type="button"
+      onClick={onBack}
+      aria-label="Back to the editor"
+      title="Back to the editor"
+      sx={{ px: '6px', flexShrink: 0 }}
+    >
+      <Icon name="chevronLeft" />
+    </Pill>
+  );
+}
+
+function CurrentPatch({ b, onBack }: { b: BrowserController; onBack: () => void }) {
+  return (
+    <Box sx={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 1 }}>
+      <BackButton onBack={onBack} />
       <Caption>PATCH</Caption>
       <Box
         sx={{
@@ -101,9 +122,11 @@ function PhoneBrowser({
   b,
   openSheet,
   wide,
+  onBack,
 }: {
   b: BrowserController;
   openSheet: (item: BrowserItem) => void;
+  onBack: () => void;
   /** A phone in landscape: the patch, search, filters and Restore share one row (more list). */
   wide: boolean;
 }) {
@@ -128,7 +151,7 @@ function PhoneBrowser({
           sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: wide ? 'nowrap' : 'wrap' }}
         >
           <Box sx={{ flex: wide ? '1 1 140px' : '1 0 100%', minWidth: 0, display: 'flex' }}>
-            <CurrentPatch b={b} />
+            <CurrentPatch b={b} onBack={onBack} />
           </Box>
           {/* One row that never wraps: a wrapping row breaks before Restore shrinks. */}
           <Box
@@ -305,9 +328,11 @@ function PhoneBrowser({
 function TabletBrowser({
   b,
   openSheet,
+  onBack,
 }: {
   b: BrowserController;
   openSheet: (item: BrowserItem) => void;
+  onBack: () => void;
 }) {
   return (
     <>
@@ -322,7 +347,7 @@ function TabletBrowser({
         }}
       >
         <Box sx={{ flex: '1 1 120px', display: 'flex', minWidth: 0 }}>
-          <CurrentPatch b={b} />
+          <CurrentPatch b={b} onBack={onBack} />
         </Box>
         <Box sx={{ flex: '2 1 80px', maxWidth: 160, display: 'flex', minWidth: 0 }}>
           <SearchField b={b} />
@@ -377,14 +402,15 @@ function TabletBrowser({
   );
 }
 
-export function Synth80View() {
+/** The preset browser: a screen of its own, with the restore point of the moment it opened. */
+function BrowserScreen({ onBack }: { onBack: () => void }) {
   const b = useBrowser();
   const [measure, size] = useSize();
   const [sheet, setSheet] = useState<BrowserItem | null>(null);
   useRestorePoint(b.instanceId);
   const tablet = size.w >= TABLET_MIN_W && size.h >= TABLET_MIN_H;
   return (
-    <ControlScreen title="Synth-80">
+    <>
       <Box
         ref={measure}
         sx={{
@@ -401,12 +427,46 @@ export function Synth80View() {
       >
         {size.w > 0 &&
           (tablet ? (
-            <TabletBrowser b={b} openSheet={setSheet} />
+            <TabletBrowser b={b} openSheet={setSheet} onBack={onBack} />
           ) : (
-            <PhoneBrowser b={b} openSheet={setSheet} wide={size.w >= 600} />
+            <PhoneBrowser b={b} openSheet={setSheet} wide={size.w >= 600} onBack={onBack} />
           ))}
       </Box>
       <ItemSheet b={b} item={sheet} onClose={() => setSheet(null)} />
+    </>
+  );
+}
+
+/** The editor: the patch name (it opens the browser) and the tone tabs over the panel. */
+function EditorScreen({
+  slot,
+  onSlot,
+  onBrowse,
+}: {
+  slot: ToneSlot;
+  onSlot: (slot: ToneSlot) => void;
+  onBrowse: () => void;
+}) {
+  const name = readSynth80State(useInstanceState()).current.name;
+  return (
+    <Box sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', gap: 1 }}>
+      <EditorHeader patchName={name} slot={slot} onSlot={onSlot} onBrowse={onBrowse} />
+      <FullEditor slot={slot} />
+    </Box>
+  );
+}
+
+export function Synth80View() {
+  const [screen, setScreen] = useState<'editor' | 'browser'>('editor');
+  // The tone being edited stays as it was while the browser is open.
+  const [slot, setSlot] = useState<ToneSlot>('upper');
+  return (
+    <ControlScreen title="Synth-80">
+      {screen === 'browser' ? (
+        <BrowserScreen onBack={() => setScreen('editor')} />
+      ) : (
+        <EditorScreen slot={slot} onSlot={setSlot} onBrowse={() => setScreen('browser')} />
+      )}
     </ControlScreen>
   );
 }

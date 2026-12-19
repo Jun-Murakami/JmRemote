@@ -7,9 +7,11 @@ import type {
   Synth80PresetMeta,
   Synth80State,
 } from '../../protocol/types';
+import { DEMO_FX_TYPES, editorDemoParams, formatEditorText } from './editorDemo';
 
-// Demo Mode instance for the Synth-80 preset browser. The library is invented (it is not
-// Synth-80's factory set); the commands change the state as the plugin would.
+// Demo Mode instance for Synth-80: the editor's parameters (editorDemo.ts) and the preset browser.
+// The library is invented (it is not Synth-80's factory set); the commands change the state as the
+// plugin would.
 
 export const DEMO_INSTANCE_ID = 'demo-synth80-1';
 export const DEMO_SHORT_ID = 9;
@@ -159,6 +161,7 @@ export function createDemoSnapshot(): InstanceSnapshot {
     favorites: ['Pad & Strings/Warm Strings.80p', 'My Lead.80p'],
     recent: ['Lead/Sync Lead.80p', 'Bass/Rubber Bass.80p'],
     restore: null,
+    fxMeta: { types: DEMO_FX_TYPES },
   };
   return {
     instanceId: DEMO_INSTANCE_ID,
@@ -166,7 +169,7 @@ export function createDemoSnapshot(): InstanceSnapshot {
     schemaHash: 'demo-synth80-v1',
     compact: false,
     meterLayout: { levelFields: ['outPeakL', 'outPeakR'], spectrumBins: 0 },
-    params: [],
+    params: editorDemoParams(),
     state: state as unknown as InstanceSnapshot['state'],
   };
 }
@@ -222,7 +225,7 @@ export function demoInvokeCommand(
 export const synth80Demo: DemoInstance = {
   info: DEMO_INFO,
   createSnapshot: createDemoSnapshot,
-  formatDisplayText: (_id, norm) => norm.toFixed(3),
+  formatDisplayText: formatEditorText,
   tick: ({ tSec }) => {
     const body = -16 + 4 * Math.sin(tSec * 1.3) + (Math.random() - 0.5) * 2;
     return { levels: [body, body - 0.8] };
