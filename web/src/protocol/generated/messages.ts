@@ -106,7 +106,11 @@ export type CommandInvokePayload =
   | Synth81ZRestoreCommand
   | Synth81ZDiscardRestoreCommand
   | Synth81ZSetNavScopeCommand
-  | Synth81ZSetTagsCommand;
+  | Synth81ZSetTagsCommand
+  | Synth81ZEditPartCommand
+  | Synth81ZEditCommonCommand
+  | Synth81ZSetSoloCommand
+  | Synth81ZStepPartVoiceCommand;
 /**
  * Synth-80 のプリセットのライブラリ相対パス（例 "- valsound/Bass/BS_Big01.80p"）。組み込み Init は "builtin:init"。プラグインがライブラリの外を指すパスを拒む。
  */
@@ -701,6 +705,91 @@ export interface Synth81ZSetTagsArgs {
   tags: string[] | null;
 }
 /**
+ * Synth81Z: one value of one mixer part (the plugin's editPerformancePart).
+ */
+export interface Synth81ZEditPartCommand {
+  instanceId: InstanceId;
+  command: 'synth81z.editPart';
+  args: Synth81ZEditPartArgs;
+}
+export interface Synth81ZEditPartArgs {
+  /**
+   * The Performance's edit generation as last received in mixer.generation (an edit for another one is refused).
+   */
+  generation: string;
+  part: number;
+  field:
+    | 'maxNotes'
+    | 'receiveChannel'
+    | 'lowNote'
+    | 'highNote'
+    | 'detune'
+    | 'noteShift'
+    | 'volume'
+    | 'pan'
+    | 'mute'
+    | 'lfoSelect'
+    | 'lfoOwn'
+    | 'microTune';
+  /**
+   * The raw value; pan is 0..200 (= pan + 100), mute / lfoOwn / microTune 0 or 1.
+   */
+  value: number;
+}
+/**
+ * Synth81Z: one of the Performance's hardware settings or one byte of its effect data (the plugin's editPerformanceCommon).
+ */
+export interface Synth81ZEditCommonCommand {
+  instanceId: InstanceId;
+  command: 'synth81z.editCommon';
+  args: Synth81ZEditCommonArgs;
+}
+export interface Synth81ZEditCommonArgs {
+  /**
+   * The Performance's edit generation as last received in mixer.generation (an edit for another one is refused).
+   */
+  generation: string;
+  field:
+    | 'microTuneTable'
+    | 'microTuneKey'
+    | 'assignMode'
+    | 'effectSelect'
+    | 'multiTimbral'
+    | 'effectData';
+  /**
+   * The effect data byte (effectData only).
+   */
+  index?: number;
+  value: number;
+}
+/**
+ * Synth81Z: solos one mixer part (runtime only), -1 = none.
+ */
+export interface Synth81ZSetSoloCommand {
+  instanceId: InstanceId;
+  command: 'synth81z.setSolo';
+  args: Synth81ZSetSoloArgs;
+}
+export interface Synth81ZSetSoloArgs {
+  part: number;
+}
+/**
+ * Synth81Z: loads the next / previous voice of the part's voice folder into the part (the mixer's ◀ ▶).
+ */
+export interface Synth81ZStepPartVoiceCommand {
+  instanceId: InstanceId;
+  command: 'synth81z.stepPartVoice';
+  args: Synth81ZStepPartVoiceArgs;
+}
+export interface Synth81ZStepPartVoiceArgs {
+  /**
+   * The Performance's edit generation as last received in mixer.generation (an edit for another one is refused).
+   */
+  generation: string;
+  part: number;
+  direction: -1 | 1;
+}
+/**
  * sys.ping への応答。id は ping と同じ。
  */
 export interface SysPongMessage {
@@ -1189,7 +1278,7 @@ export interface Synth81ZPathsByKind {
   performance: Synth81ZPresetPath[];
 }
 /**
- * Synth81Z の構造化状態。presetMeta はタグの語彙と導出規則（Synth81Z の webui/src/preset-browser から生成。実行中は変わらない）、mode は PresetBar の SINGLE / PERFORMANCE、voices / performances はプリセットの一覧（エディタのブラウザと同じ走査結果）、current は Voice と Performance それぞれの今の音色（Single 中の performance は保持中 = dormant のもの）、favorites / recent は全インスタンス共通の ★ と最近（種類ごと、recent は新しい順）、restore はスマホ用の復帰ポイント（作ったときのモードの種類）、fxMeta はエフェクトラックのノブ定義（Synth-80 と同じ形）。接続後はトップレベルのキー単位で部分更新が届く。
+ * Synth81Z の構造化状態。presetMeta はタグの語彙と導出規則（Synth81Z の webui/src/preset-browser から生成。実行中は変わらない）、mode は PresetBar の SINGLE / PERFORMANCE、voices / performances はプリセットの一覧（エディタのブラウザと同じ走査結果）、current は Voice と Performance それぞれの今の音色（Single 中の performance は保持中 = dormant のもの）、favorites / recent は全インスタンス共通の ★ と最近（種類ごと、recent は新しい順）、restore はスマホ用の復帰ポイント（作ったときのモードの種類）、fxMeta はエフェクトラックのノブ定義（Synth-80 と同じ形）。接続後はトップレベルのキー単位で部分更新が届く。mixer は PERFORMANCE の 8 パートのミキサーと実機用の共通設定（Performance が無いときは null）。
  */
 export interface Synth81ZState {
   presetMeta: Synth81ZPresetMeta;
@@ -1204,6 +1293,10 @@ export interface Synth81ZState {
    */
   restore: Synth81ZRestorePoint | null;
   fxMeta?: Synth80FxMeta;
+  /**
+   * The live Performance's mixer; null while no Performance is active (SINGLE).
+   */
+  mixer?: Synth81ZMixer | null;
 }
 export interface Synth81ZCurrent {
   voice: Synth81ZCurrentPreset;
@@ -1212,4 +1305,94 @@ export interface Synth81ZCurrent {
 export interface Synth81ZRestorePoint {
   kind: Synth81ZPresetKind;
   name: string;
+}
+/**
+ * The live Performance's 8-part mixer and its hardware settings (PERFORMANCE mode). Values are the plugin's PCED raw values (the same as its own mixer).
+ */
+export interface Synth81ZMixer {
+  generation: string;
+  polyphony: number;
+  /**
+   * The parts' Max Notes add up to more than polyphony: plays nothing and cannot be saved until they fit.
+   */
+  overCapacity: boolean;
+  /**
+   * MIDI routing: true = Multi (each part its own channel), false = All.
+   */
+  multiTimbral: boolean;
+  /**
+   * The soloed part (runtime only), -1 = none.
+   */
+  solo: number;
+  /**
+   * @minItems 8
+   * @maxItems 8
+   */
+  parts: Synth81ZMixerPart[];
+  common: Synth81ZMixerCommon;
+}
+export interface Synth81ZMixerPart {
+  /**
+   * Where the part's embedded voice came from (the .81v file stem, "Init", or the hardware voice name).
+   */
+  name: string;
+  /**
+   * The embedded voice was edited after it was loaded (shown as *).
+   */
+  edited: boolean;
+  maxNotes: number;
+  /**
+   * 0..15 = channel 1..16, 16 = omni.
+   */
+  receiveChannel: number;
+  lowNote: number;
+  highNote: number;
+  /**
+   * 7 = 0.
+   */
+  detune: number;
+  /**
+   * 24 = 0.
+   */
+  noteShift: number;
+  /**
+   * -100 = I (L), 0 = I+II, +100 = II (R).
+   */
+  pan: number;
+  volume: number;
+  mute: boolean;
+  /**
+   * Off / LFO 1 / LFO 2 / Vib (applies when lfoOwn is false).
+   */
+  lfoSelect: number;
+  /**
+   * The part plays its own voice's LFO (the plugin's layer extension).
+   */
+  lfoOwn: boolean;
+  microTune: boolean;
+}
+export interface Synth81ZMixerCommon {
+  /**
+   * Oct (user), Full (user), then the hardware's presets 1..11.
+   */
+  microTuneTable: number;
+  /**
+   * C .. B (used by tables 3..6).
+   */
+  microTuneKey: number;
+  /**
+   * Normal / Alternate.
+   */
+  assignMode: number;
+  /**
+   * Off / Delay / Pan / Chord.
+   */
+  effectSelect: number;
+  /**
+   * The 55-byte effect dump: Delay 0-3 (time, pitch, feedback, level), Pan 4-6 (select, direction, range), then the chord table.
+   *
+   * @minItems 55
+   * @maxItems 55
+   */
+  effectData: number[];
 }

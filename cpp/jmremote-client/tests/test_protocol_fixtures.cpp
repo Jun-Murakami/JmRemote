@@ -312,6 +312,48 @@ std::map<std::string, HubExpectation> hubToPluginExpectations() {
         CHECK_EQ(m->command, std::string("synth81z.setTags"));
         CHECK_EQ(m->argsJson, std::string(R"({"kind":"voice","path":"Lead/LD Sync.81v","tags":["Lead","Seq & Arp"]})"));
     };
+    e["command.invoke.synth81z-edit-part.json"] = [](const HubToPluginMessage& msg) {
+        const auto* m = as<CommandInvokeMessage>(msg);
+        REQUIRE(m != nullptr);
+        CHECK_EQ(m->id, std::string("cmd-72"));
+        CHECK_EQ(m->command, std::string("synth81z.editPart"));
+    };
+    e["command.invoke.synth81z-edit-part-max-notes.json"] = [](const HubToPluginMessage& msg) {
+        const auto* m = as<CommandInvokeMessage>(msg);
+        REQUIRE(m != nullptr);
+        CHECK_EQ(m->id, std::string("cmd-73"));
+        CHECK_EQ(m->command, std::string("synth81z.editPart"));
+    };
+    e["command.invoke.synth81z-edit-common.json"] = [](const HubToPluginMessage& msg) {
+        const auto* m = as<CommandInvokeMessage>(msg);
+        REQUIRE(m != nullptr);
+        CHECK_EQ(m->id, std::string("cmd-74"));
+        CHECK_EQ(m->command, std::string("synth81z.editCommon"));
+    };
+    e["command.invoke.synth81z-edit-common-effect-data.json"] = [](const HubToPluginMessage& msg) {
+        const auto* m = as<CommandInvokeMessage>(msg);
+        REQUIRE(m != nullptr);
+        CHECK_EQ(m->id, std::string("cmd-75"));
+        CHECK_EQ(m->command, std::string("synth81z.editCommon"));
+    };
+    e["command.invoke.synth81z-set-solo.json"] = [](const HubToPluginMessage& msg) {
+        const auto* m = as<CommandInvokeMessage>(msg);
+        REQUIRE(m != nullptr);
+        CHECK_EQ(m->id, std::string("cmd-76"));
+        CHECK_EQ(m->command, std::string("synth81z.setSolo"));
+    };
+    e["command.invoke.synth81z-set-solo-none.json"] = [](const HubToPluginMessage& msg) {
+        const auto* m = as<CommandInvokeMessage>(msg);
+        REQUIRE(m != nullptr);
+        CHECK_EQ(m->id, std::string("cmd-77"));
+        CHECK_EQ(m->command, std::string("synth81z.setSolo"));
+    };
+    e["command.invoke.synth81z-step-part-voice.json"] = [](const HubToPluginMessage& msg) {
+        const auto* m = as<CommandInvokeMessage>(msg);
+        REQUIRE(m != nullptr);
+        CHECK_EQ(m->id, std::string("cmd-78"));
+        CHECK_EQ(m->command, std::string("synth81z.stepPartVoice"));
+    };
     e["command.invoke.synth80-load-tone.json"] = [](const HubToPluginMessage& msg) {
         const auto* m = as<CommandInvokeMessage>(msg);
         REQUIRE(m != nullptr);
@@ -430,6 +472,13 @@ std::map<std::string, std::vector<std::string>> hubToPluginCallbackExpectations(
     e["command.invoke.synth81z-set-nav-scope.json"] = { R"(command:cmd-68:synth81z.setNavScope:{"kind":"voice","paths":["Bass/BS One.81v","Bass/BS Two.81v"]})" };
     e["command.invoke.synth81z-set-tags-derive.json"] = { R"(command:cmd-71:synth81z.setTags:{"kind":"performance","path":"Keyboard/EP Stack.81p","tags":null})" };
     e["command.invoke.synth81z-set-tags.json"] = { R"(command:cmd-70:synth81z.setTags:{"kind":"voice","path":"Lead/LD Sync.81v","tags":["Lead","Seq & Arp"]})" };
+    e["command.invoke.synth81z-edit-part.json"] = { R"(command:cmd-72:synth81z.editPart:{"generation":"17","part":2,"field":"pan","value":130})" };
+    e["command.invoke.synth81z-edit-part-max-notes.json"] = { R"(command:cmd-73:synth81z.editPart:{"generation":"17","part":0,"field":"maxNotes","value":6})" };
+    e["command.invoke.synth81z-edit-common.json"] = { R"(command:cmd-74:synth81z.editCommon:{"generation":"17","field":"effectSelect","value":1})" };
+    e["command.invoke.synth81z-edit-common-effect-data.json"] = { R"(command:cmd-75:synth81z.editCommon:{"generation":"17","field":"effectData","index":3,"value":80})" };
+    e["command.invoke.synth81z-set-solo.json"] = { R"(command:cmd-76:synth81z.setSolo:{"part":3})" };
+    e["command.invoke.synth81z-set-solo-none.json"] = { R"(command:cmd-77:synth81z.setSolo:{"part":-1})" };
+    e["command.invoke.synth81z-step-part-voice.json"] = { R"(command:cmd-78:synth81z.stepPartVoice:{"generation":"17","part":5,"direction":-1})" };
     e["command.invoke.select-track-tricky.json"] = {
         "command:cmd-2:mixcompare.selectTrack:{\"trackId\":\"trk-\\\"type\\\":\\\"param.set\\\",\\\"id\\\":\\\"x\\\"-\\\\-"
         "\xE6\x97\xA5\xE6\x9C\xAC-\xF0\x9F\x8E\xA7\"}"
@@ -759,7 +808,7 @@ jmremote::PluginRegistration synth81zRegistration() {
     output.value = 0.8081;
     output.displayText = "80";
     reg.params.push_back(output);
-    reg.initialStateJson = R"json({"fxMeta":{"types":[{"id":0,"name":"Off","knobs":[]},{"id":7,"name":"EQ","knobs":[{"paramOffset":0,"label":"Low\nGain","unit":"dB","min":-24,"max":12,"bipolarCenter":0,"precision":1,"defaultValue":0.5}]}]},"presetMeta":{"tags":["Bass","Lead","Seq & Arp"],"folderAliases":{"bass":"Bass","leads":"Lead"},"prefixAliases":{"BS":"Bass","LD":"Lead"},"prefixPattern":"^([A-Za-z]{2,3})([ _])","artistFolderPrefix":"- ","recentLimit":30},"mode":"single","voices":{"presets":[{"name":"Grudger","path":"- Saif Sameer/Bass/Grudger.81v","isFactory":true},{"name":"LD Sync","path":"Lead/LD Sync.81v","tags":["Lead"]},{"name":"Init","path":"builtin:init","isBuiltin":true}]},"performances":{"presets":[{"name":"Init SINGLE","path":"- Initialize/Init SINGLE.81p","isBuiltin":true},{"name":"Fanfare","path":"Brass & Poly/Fanfare.81p","isFactory":true}],"accessError":false},"current":{"voice":{"path":"- Saif Sameer/Bass/Grudger.81v","name":"Grudger"},"performance":{"path":"- Initialize/Init SINGLE.81p","name":"Init SINGLE"}},"favorites":{"voice":["Lead/LD Sync.81v"],"performance":[]},"recent":{"voice":["- Saif Sameer/Bass/Grudger.81v"],"performance":[]},"restore":{"kind":"voice","name":"Grudger"}})json";
+    reg.initialStateJson = R"json({"fxMeta":{"types":[{"id":0,"name":"Off","knobs":[]},{"id":7,"name":"EQ","knobs":[{"paramOffset":0,"label":"Low\nGain","unit":"dB","min":-24,"max":12,"bipolarCenter":0,"precision":1,"defaultValue":0.5}]}]},"presetMeta":{"tags":["Bass","Lead","Seq & Arp"],"folderAliases":{"bass":"Bass","leads":"Lead"},"prefixAliases":{"BS":"Bass","LD":"Lead"},"prefixPattern":"^([A-Za-z]{2,3})([ _])","artistFolderPrefix":"- ","recentLimit":30},"mode":"single","voices":{"presets":[{"name":"Grudger","path":"- Saif Sameer/Bass/Grudger.81v","isFactory":true},{"name":"LD Sync","path":"Lead/LD Sync.81v","tags":["Lead"]},{"name":"Init","path":"builtin:init","isBuiltin":true}]},"performances":{"presets":[{"name":"Init SINGLE","path":"- Initialize/Init SINGLE.81p","isBuiltin":true},{"name":"Fanfare","path":"Brass & Poly/Fanfare.81p","isFactory":true}],"accessError":false},"current":{"voice":{"path":"- Saif Sameer/Bass/Grudger.81v","name":"Grudger"},"performance":{"path":"- Initialize/Init SINGLE.81p","name":"Init SINGLE"}},"favorites":{"voice":["Lead/LD Sync.81v"],"performance":[]},"recent":{"voice":["- Saif Sameer/Bass/Grudger.81v"],"performance":[]},"restore":{"kind":"voice","name":"Grudger"},"mixer":{"generation":"17","polyphony":16,"overCapacity":false,"multiTimbral":true,"solo":-1,"parts":[{"name":"Grudger","edited":false,"maxNotes":4,"receiveChannel":0,"lowNote":0,"highNote":127,"detune":7,"noteShift":24,"pan":0,"volume":99,"mute":false,"lfoSelect":0,"lfoOwn":true,"microTune":false},{"name":"Init","edited":false,"maxNotes":2,"receiveChannel":1,"lowNote":36,"highNote":59,"detune":7,"noteShift":12,"pan":-40,"volume":90,"mute":false,"lfoSelect":1,"lfoOwn":false,"microTune":false},{"name":"EP Tine","edited":true,"maxNotes":2,"receiveChannel":16,"lowNote":0,"highNote":127,"detune":9,"noteShift":24,"pan":40,"volume":85,"mute":false,"lfoSelect":0,"lfoOwn":true,"microTune":false},{"name":"Pad Warm","edited":false,"maxNotes":0,"receiveChannel":16,"lowNote":0,"highNote":127,"detune":7,"noteShift":24,"pan":0,"volume":99,"mute":true,"lfoSelect":0,"lfoOwn":true,"microTune":false},{"name":"Init","edited":false,"maxNotes":0,"receiveChannel":16,"lowNote":0,"highNote":127,"detune":7,"noteShift":24,"pan":0,"volume":99,"mute":false,"lfoSelect":0,"lfoOwn":true,"microTune":false},{"name":"Init","edited":false,"maxNotes":0,"receiveChannel":16,"lowNote":0,"highNote":127,"detune":7,"noteShift":24,"pan":0,"volume":99,"mute":false,"lfoSelect":0,"lfoOwn":true,"microTune":false},{"name":"Init","edited":false,"maxNotes":0,"receiveChannel":16,"lowNote":0,"highNote":127,"detune":7,"noteShift":24,"pan":0,"volume":99,"mute":false,"lfoSelect":0,"lfoOwn":true,"microTune":false},{"name":"Init","edited":false,"maxNotes":0,"receiveChannel":16,"lowNote":0,"highNote":127,"detune":7,"noteShift":24,"pan":0,"volume":99,"mute":false,"lfoSelect":0,"lfoOwn":true,"microTune":false}],"common":{"microTuneTable":2,"microTuneKey":0,"assignMode":0,"effectSelect":1,"effectData":[20,24,3,60,0,0,50,49,49,49,49,49,49,49,49,49,49,49,49,49,49,49,49,49,49,49,49,49,49,49,49,49,49,49,49,49,49,49,49,49,49,49,49,49,49,49,49,49,49,49,49,49,49,49,49]}}})json";
     return reg;
 }
 

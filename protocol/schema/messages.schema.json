@@ -959,7 +959,7 @@
     },
     "Synth81zState": {
       "title": "Synth81zState",
-      "description": "Synth81Z の構造化状態。presetMeta はタグの語彙と導出規則（Synth81Z の webui/src/preset-browser から生成。実行中は変わらない）、mode は PresetBar の SINGLE / PERFORMANCE、voices / performances はプリセットの一覧（エディタのブラウザと同じ走査結果）、current は Voice と Performance それぞれの今の音色（Single 中の performance は保持中 = dormant のもの）、favorites / recent は全インスタンス共通の ★ と最近（種類ごと、recent は新しい順）、restore はスマホ用の復帰ポイント（作ったときのモードの種類）、fxMeta はエフェクトラックのノブ定義（Synth-80 と同じ形）。接続後はトップレベルのキー単位で部分更新が届く。",
+      "description": "Synth81Z の構造化状態。presetMeta はタグの語彙と導出規則（Synth81Z の webui/src/preset-browser から生成。実行中は変わらない）、mode は PresetBar の SINGLE / PERFORMANCE、voices / performances はプリセットの一覧（エディタのブラウザと同じ走査結果）、current は Voice と Performance それぞれの今の音色（Single 中の performance は保持中 = dormant のもの）、favorites / recent は全インスタンス共通の ★ と最近（種類ごと、recent は新しい順）、restore はスマホ用の復帰ポイント（作ったときのモードの種類）、fxMeta はエフェクトラックのノブ定義（Synth-80 と同じ形）。接続後はトップレベルのキー単位で部分更新が届く。mixer は PERFORMANCE の 8 パートのミキサーと実機用の共通設定（Performance が無いときは null）。",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -1040,6 +1040,17 @@
         },
         "fxMeta": {
           "$ref": "#/definitions/Synth80FxMeta"
+        },
+        "mixer": {
+          "description": "The live Performance's mixer; null while no Performance is active (SINGLE).",
+          "oneOf": [
+            {
+              "$ref": "#/definitions/Synth81zMixer"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       }
     },
@@ -1811,6 +1822,218 @@
         }
       }
     },
+    "Synth81zEditPartCommand": {
+      "title": "Synth81zEditPartCommand",
+      "description": "Synth81Z: one value of one mixer part (the plugin's editPerformancePart).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "instanceId",
+        "command",
+        "args"
+      ],
+      "properties": {
+        "instanceId": {
+          "$ref": "#/definitions/InstanceId"
+        },
+        "command": {
+          "type": "string",
+          "const": "synth81z.editPart"
+        },
+        "args": {
+          "title": "Synth81zEditPartArgs",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "generation",
+            "part",
+            "field",
+            "value"
+          ],
+          "properties": {
+            "generation": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 32,
+              "description": "The Performance's edit generation as last received in mixer.generation (an edit for another one is refused)."
+            },
+            "part": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 7
+            },
+            "field": {
+              "type": "string",
+              "enum": [
+                "maxNotes",
+                "receiveChannel",
+                "lowNote",
+                "highNote",
+                "detune",
+                "noteShift",
+                "volume",
+                "pan",
+                "mute",
+                "lfoSelect",
+                "lfoOwn",
+                "microTune"
+              ]
+            },
+            "value": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 200,
+              "description": "The raw value; pan is 0..200 (= pan + 100), mute / lfoOwn / microTune 0 or 1."
+            }
+          }
+        }
+      }
+    },
+    "Synth81zEditCommonCommand": {
+      "title": "Synth81zEditCommonCommand",
+      "description": "Synth81Z: one of the Performance's hardware settings or one byte of its effect data (the plugin's editPerformanceCommon).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "instanceId",
+        "command",
+        "args"
+      ],
+      "properties": {
+        "instanceId": {
+          "$ref": "#/definitions/InstanceId"
+        },
+        "command": {
+          "type": "string",
+          "const": "synth81z.editCommon"
+        },
+        "args": {
+          "title": "Synth81zEditCommonArgs",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "generation",
+            "field",
+            "value"
+          ],
+          "properties": {
+            "generation": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 32,
+              "description": "The Performance's edit generation as last received in mixer.generation (an edit for another one is refused)."
+            },
+            "field": {
+              "type": "string",
+              "enum": [
+                "microTuneTable",
+                "microTuneKey",
+                "assignMode",
+                "effectSelect",
+                "multiTimbral",
+                "effectData"
+              ]
+            },
+            "index": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 54,
+              "description": "The effect data byte (effectData only)."
+            },
+            "value": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 127
+            }
+          }
+        }
+      }
+    },
+    "Synth81zSetSoloCommand": {
+      "title": "Synth81zSetSoloCommand",
+      "description": "Synth81Z: solos one mixer part (runtime only), -1 = none.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "instanceId",
+        "command",
+        "args"
+      ],
+      "properties": {
+        "instanceId": {
+          "$ref": "#/definitions/InstanceId"
+        },
+        "command": {
+          "type": "string",
+          "const": "synth81z.setSolo"
+        },
+        "args": {
+          "title": "Synth81zSetSoloArgs",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "part"
+          ],
+          "properties": {
+            "part": {
+              "type": "integer",
+              "minimum": -1,
+              "maximum": 7
+            }
+          }
+        }
+      }
+    },
+    "Synth81zStepPartVoiceCommand": {
+      "title": "Synth81zStepPartVoiceCommand",
+      "description": "Synth81Z: loads the next / previous voice of the part's voice folder into the part (the mixer's ◀ ▶).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "instanceId",
+        "command",
+        "args"
+      ],
+      "properties": {
+        "instanceId": {
+          "$ref": "#/definitions/InstanceId"
+        },
+        "command": {
+          "type": "string",
+          "const": "synth81z.stepPartVoice"
+        },
+        "args": {
+          "title": "Synth81zStepPartVoiceArgs",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "generation",
+            "part",
+            "direction"
+          ],
+          "properties": {
+            "generation": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 32,
+              "description": "The Performance's edit generation as last received in mixer.generation (an edit for another one is refused)."
+            },
+            "part": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 7
+            },
+            "direction": {
+              "type": "integer",
+              "enum": [
+                -1,
+                1
+              ]
+            }
+          }
+        }
+      }
+    },
     "CommandInvokePayload": {
       "title": "CommandInvokePayload",
       "oneOf": [
@@ -1882,6 +2105,18 @@
         },
         {
           "$ref": "#/definitions/Synth81zSetTagsCommand"
+        },
+        {
+          "$ref": "#/definitions/Synth81zEditPartCommand"
+        },
+        {
+          "$ref": "#/definitions/Synth81zEditCommonCommand"
+        },
+        {
+          "$ref": "#/definitions/Synth81zSetSoloCommand"
+        },
+        {
+          "$ref": "#/definitions/Synth81zStepPartVoiceCommand"
         }
       ]
     },
@@ -3293,6 +3528,199 @@
           "$ref": "#/definitions/CommandResultMessage"
         }
       ]
+    },
+    "Synth81zMixerPart": {
+      "title": "Synth81zMixerPart",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "edited",
+        "maxNotes",
+        "receiveChannel",
+        "lowNote",
+        "highNote",
+        "detune",
+        "noteShift",
+        "pan",
+        "volume",
+        "mute",
+        "lfoSelect",
+        "lfoOwn",
+        "microTune"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "maxLength": 256,
+          "description": "Where the part's embedded voice came from (the .81v file stem, \"Init\", or the hardware voice name)."
+        },
+        "edited": {
+          "type": "boolean",
+          "description": "The embedded voice was edited after it was loaded (shown as *)."
+        },
+        "maxNotes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 32
+        },
+        "receiveChannel": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 16,
+          "description": "0..15 = channel 1..16, 16 = omni."
+        },
+        "lowNote": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 127
+        },
+        "highNote": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 127
+        },
+        "detune": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 14,
+          "description": "7 = 0."
+        },
+        "noteShift": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 48,
+          "description": "24 = 0."
+        },
+        "pan": {
+          "type": "integer",
+          "minimum": -100,
+          "maximum": 100,
+          "description": "-100 = I (L), 0 = I+II, +100 = II (R)."
+        },
+        "volume": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 99
+        },
+        "mute": {
+          "type": "boolean"
+        },
+        "lfoSelect": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 3,
+          "description": "Off / LFO 1 / LFO 2 / Vib (applies when lfoOwn is false)."
+        },
+        "lfoOwn": {
+          "type": "boolean",
+          "description": "The part plays its own voice's LFO (the plugin's layer extension)."
+        },
+        "microTune": {
+          "type": "boolean"
+        }
+      }
+    },
+    "Synth81zMixerCommon": {
+      "title": "Synth81zMixerCommon",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "microTuneTable",
+        "microTuneKey",
+        "assignMode",
+        "effectSelect",
+        "effectData"
+      ],
+      "properties": {
+        "microTuneTable": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 12,
+          "description": "Oct (user), Full (user), then the hardware's presets 1..11."
+        },
+        "microTuneKey": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 11,
+          "description": "C .. B (used by tables 3..6)."
+        },
+        "assignMode": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Normal / Alternate."
+        },
+        "effectSelect": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 3,
+          "description": "Off / Delay / Pan / Chord."
+        },
+        "effectData": {
+          "type": "array",
+          "minItems": 55,
+          "maxItems": 55,
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 127
+          },
+          "description": "The 55-byte effect dump: Delay 0-3 (time, pitch, feedback, level), Pan 4-6 (select, direction, range), then the chord table."
+        }
+      }
+    },
+    "Synth81zMixer": {
+      "title": "Synth81zMixer",
+      "description": "The live Performance's 8-part mixer and its hardware settings (PERFORMANCE mode). Values are the plugin's PCED raw values (the same as its own mixer).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "generation",
+        "polyphony",
+        "overCapacity",
+        "multiTimbral",
+        "solo",
+        "parts",
+        "common"
+      ],
+      "properties": {
+        "generation": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "polyphony": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 32
+        },
+        "overCapacity": {
+          "type": "boolean",
+          "description": "The parts' Max Notes add up to more than polyphony: plays nothing and cannot be saved until they fit."
+        },
+        "multiTimbral": {
+          "type": "boolean",
+          "description": "MIDI routing: true = Multi (each part its own channel), false = All."
+        },
+        "solo": {
+          "type": "integer",
+          "minimum": -1,
+          "maximum": 7,
+          "description": "The soloed part (runtime only), -1 = none."
+        },
+        "parts": {
+          "type": "array",
+          "minItems": 8,
+          "maxItems": 8,
+          "items": {
+            "$ref": "#/definitions/Synth81zMixerPart"
+          }
+        },
+        "common": {
+          "$ref": "#/definitions/Synth81zMixerCommon"
+        }
+      }
     }
   }
 }

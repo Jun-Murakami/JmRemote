@@ -898,6 +898,10 @@ pub const ALLOWED_COMMANDS: &[&str] = &[
     "synth81z.discardRestore",
     "synth81z.setNavScope",
     "synth81z.setTags",
+    "synth81z.editPart",
+    "synth81z.editCommon",
+    "synth81z.setSolo",
+    "synth81z.stepPartVoice",
 ];
 
 pub fn is_allowed_command(cmd: &str) -> bool {
@@ -1003,6 +1007,47 @@ struct Synth81zSetTagsArgs {
     kind: String,
     path: String,
     tags: Value,
+}
+
+/// The mixer commands' `generation` (`Synth81zEditPartArgs` and the others): 1..32 chars.
+fn valid_generation(s: &str) -> bool {
+    (1..=32).contains(&s.chars().count())
+}
+
+/// The mixer's parts are numbered 0..7.
+const SYNTH81Z_PARTS: i64 = 8;
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Synth81zEditPartArgs {
+    generation: String,
+    part: i64,
+    field: String,
+    value: i64,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Synth81zEditCommonArgs {
+    generation: String,
+    field: String,
+    #[serde(default)]
+    index: Option<i64>,
+    value: i64,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Synth81zSetSoloArgs {
+    part: i64,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Synth81zStepPartVoiceArgs {
+    generation: String,
+    part: i64,
+    direction: i64,
 }
 
 fn is_synth81z_kind(s: &str) -> bool {
@@ -1131,6 +1176,63 @@ impl CommandInvokePayload {
                             || string_array(&a.tags, MAX_SYNTH80_TAGS, |t| {
                                 (1..=MAX_SYNTH80_TAG_CHARS).contains(&t.chars().count())
                             })),
+                )
+            }
+            "synth81z.editPart" => {
+                let a: Synth81zEditPartArgs = args_of(&self.args)?;
+                require(
+                    valid_generation(&a.generation)
+                        && (0..SYNTH81Z_PARTS).contains(&a.part)
+                        && matches!(
+                            a.field.as_str(),
+                            "maxNotes"
+                                | "receiveChannel"
+                                | "lowNote"
+                                | "highNote"
+                                | "detune"
+                                | "noteShift"
+                                | "volume"
+                                | "pan"
+                                | "mute"
+                                | "lfoSelect"
+                                | "lfoOwn"
+                                | "microTune"
+                        )
+                        && (0..=200).contains(&a.value),
+                )
+            }
+            "synth81z.editCommon" => {
+                let a: Synth81zEditCommonArgs = args_of(&self.args)?;
+                let field_ok = matches!(
+                    a.field.as_str(),
+                    "microTuneTable"
+                        | "microTuneKey"
+                        | "assignMode"
+                        | "effectSelect"
+                        | "multiTimbral"
+                        | "effectData"
+                );
+                let index_ok = match a.index {
+                    Some(i) => (0..=54).contains(&i),
+                    None => true,
+                };
+                require(
+                    valid_generation(&a.generation)
+                        && field_ok
+                        && index_ok
+                        && (0..=127).contains(&a.value),
+                )
+            }
+            "synth81z.setSolo" => {
+                let a: Synth81zSetSoloArgs = args_of(&self.args)?;
+                require((-1..SYNTH81Z_PARTS).contains(&a.part))
+            }
+            "synth81z.stepPartVoice" => {
+                let a: Synth81zStepPartVoiceArgs = args_of(&self.args)?;
+                require(
+                    valid_generation(&a.generation)
+                        && (0..SYNTH81Z_PARTS).contains(&a.part)
+                        && matches!(a.direction, -1 | 1),
                 )
             }
             _ => Err(DecodeError::CommandForbidden),
