@@ -226,9 +226,11 @@ export function AmpEnableToggle({ op, height = 18 }: { op: PanelOp; height?: num
 
 // ---- the frequency box ---------------------------------------------------------------------------
 
-/** One step of the frequency box: a whole ratio (or 16 fixed steps) up / down, a finest step. */
-const PX_PER_STEP = 14;
-const PX_PER_FINE_STEP = 8;
+/**
+ * The drag's step: the plugin's frequency box with a modifier key held (Ctrl / Cmd / Shift), i.e.
+ * the finest step the hardware can make per 6 px (FreqReadoutBox DRAG_PX_PER_FINE_STEP).
+ */
+const PX_PER_FINE_STEP = 6;
 
 /** The operator's frequency setting, read now (outside render). */
 function readFreq(get: (id: string) => { value: number } | undefined, op: PanelOp): FreqSetting {
@@ -257,21 +259,21 @@ export function useOpFreqText(op: PanelOp): string {
 
 /**
  * Steps an operator's frequency through the values the TX81Z can make (writing COARSE and FINE
- * together) from a drag that starts on `target`: up / down by whole ratios, left / right by the
- * finest step. The drag keeps to the direction it starts in.
+ * together) from a vertical drag: up / down by the finest step, as the plugin's frequency box with
+ * a modifier key held (whole ratios are on the Coarse fader).
  */
 export function useFreqDrag(op: PanelOp) {
   const coarse = useOpParam(op, OP.FREQUENCY);
   const fine = useOpParam(op, OP.FREQUENCY_FINE);
   const access = useParamAccess();
   const { locked } = usePanelStyle();
-  const drag = useRef<{ x: number; y: number; acc: number; axis: 'x' | 'y' | null } | null>(null);
+  const drag = useRef<{ y: number; acc: number } | null>(null);
 
-  const step = (dir: 1 | -1, finest: boolean): boolean => {
+  const step = (dir: 1 | -1): boolean => {
     const s = readFreq(access.get, op);
     const cands = freqCandidates(s.fixed, s.range);
     const cur = currentCandidateIndex(cands, s);
-    const next = stepCandidateIndex(cands, cur, dir, finest, s.fixed);
+    const next = stepCandidateIndex(cands, cur, dir, true, s.fixed);
     if (next === cur) return false;
     const cand = cands[next];
     const nextCoarse = resolveCoarse(cand, s.fixed, s.coarse);
@@ -288,28 +290,20 @@ export function useFreqDrag(op: PanelOp) {
     } catch {
       // The drag still follows the pointer while it stays over the box.
     }
-    drag.current = { x: e.clientX, y: e.clientY, acc: 0, axis: null };
+    drag.current = { y: e.clientY, acc: 0 };
     coarse.begin();
     fine.begin();
   };
   const onPointerMove = (e: React.PointerEvent<HTMLElement>) => {
     const d = drag.current;
     if (!d) return;
-    const dx = e.clientX - d.x;
-    const dy = d.y - e.clientY;
-    if (d.axis === null) {
-      if (Math.max(Math.abs(dx), Math.abs(dy)) < 4) return;
-      d.axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
-    }
-    const finest = d.axis === 'x';
-    const per = finest ? PX_PER_FINE_STEP : PX_PER_STEP;
-    d.acc += finest ? dx : dy;
-    d.x = e.clientX;
+    // Up raises the frequency.
+    d.acc += d.y - e.clientY;
     d.y = e.clientY;
-    while (Math.abs(d.acc) >= per) {
+    while (Math.abs(d.acc) >= PX_PER_FINE_STEP) {
       const dir: 1 | -1 = d.acc > 0 ? 1 : -1;
-      d.acc -= dir * per;
-      if (!step(dir, finest)) {
+      d.acc -= dir * PX_PER_FINE_STEP;
+      if (!step(dir)) {
         d.acc = 0;
         break;
       }

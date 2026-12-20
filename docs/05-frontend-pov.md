@@ -42,6 +42,7 @@
    - 遷移時に `instance.subscribe`、一覧へ戻る際に `instance.unsubscribe` を確実に送信。
 3. **製品別コントロール画面 (`/instance/:id`)**
    - **ヘッダ（共通）**: 戻る、プラグイン名・ニックネーム、接続状態インジケータ、Identify、バイパス。
+   - **ページ自体はスクロールしない**: body を画面に固定し（`position: fixed`）、#root は `overflow: clip`（スクロール箱にならない）。iOS で一覧とエディタを行き来しながら縦横を切り替えると、文書が上にずれたまま戻せず、ヘッダと戻るボタンが隠れることがあったため。回転・サイズ変更のたび（すぐ、次のフレーム、0.45 秒後）と画面の切り替えのたびに、残ったスクロールを 0 に戻す（`core/pageScroll.ts`）。
    - **操作中インスタンス消失時の挙動**: DAW 終了やプラグイン削除で対象がハブの一覧から消えたら、操作子を即ロックし、少し待って（0.8 秒。`CLOSED_GRACE_MS`）まだ消えたままなら自動で一覧に戻る（購読も解除）。通知は一覧に戻ってから出す（下のスナックバー「<プラグイン名> (<トラック>) was closed in the DAW.」。6 秒で消え、× でも閉じる。別のプラグインを開くと消える）。待つ間にまた一覧に載れば画面はそのまま。スマホがつなぎ直した直後は、ハブを再起動した場合などにプラグインのつなぎ直しが遅れるので、接続から 6 秒（`RECONNECT_GRACE_MS`）までは戻らずに待つ。
    - **MixCompare ビュー**: プラグイン版のウィンドウ（MixCompare の `webui/src/App.tsx`）をほぼそのまま再現する。上から順に:
      - プレイリスト（ファイル名は拡張子を薄く、長さは等幅。選択中は `primary.dark`。タップで `mixcompare.selectTrack`）。ファイルの追加・保存・クリア・並べ替えは PC 側の操作なので出さない。
@@ -109,14 +110,14 @@
      - トグル（セレクタ・On/Off・液晶の 8 / 16 / 24 / 32 など）の角丸は、プラグインの MUI ToggleButtonGroup と同じく群の外側の角だけ 8px（`TOGGLE_RADIUS`。Synth-80 / FX と共通）。
      - 左の列（朱赤）: ALGORITHM（アルゴリズム図。各 OP の箱の右に周波数。タップで 8 つの図から選ぶ。選択画面は画面に収まるよう 4×2・8×1・2×4 のうち図がいちばん大きくなる並びを選び、スクロールしない。右に Feedback）、LFO（Wave Form・Sync・6 本のフェーダー・Amp Enable の OP1〜4）、下の段に MOD WHEEL・PORTAMENT（Mono/Poly・Porta Mode・Porta Time）・FUNCTION（Bend Range・Transpose・Hardware Params の OPEN）。OPEN はフット / ブレスの範囲、各 OP の EG Bias Sens、フットスイッチ（Sustain / Porta。`PORTAMENTO_FOOT_SWITCH` を反対に揃える）、Reverb Rate のダイアログ。
      - 右に OP1〜OP4 の行（白の操作子、OP ごとの枠と薄い地の色）と列の見出し。各行は OP 名のバー（On / Off）、波形 W1〜W8、周波数の欄と Ratio / Fixed、Fixed Range（Ratio のときは薄く表示）、Coarse、Fine、Detune、Output、Velocity Sens、EG（グラフの点をドラッグ、下に AR・D1R・D1L・D2R・RR のノブ）、EG Shift（OP1 は実機どおり Off 固定で薄く表示）、Rate / Level Scaling。行の左右にアルゴリズムの信号線（左に変調と OP4 の帰還、右にキャリアの出力）。
-     - 周波数の欄（プラグインの FreqReadoutBox）: 上下のドラッグで整数比（Fixed は 16 段）ずつ、左右のドラッグで実機が出せる次の値へ 1 つずつ動き、COARSE と FINE を一緒に書く。触れて動いた向きに固定する。
+     - 周波数の欄（プラグインの FreqReadoutBox）: 上下のドラッグで、プラグインで修飾キー（Ctrl / Cmd / Shift）を押しながらドラッグしたときと同じく、実機が出せる次の値へ 1 つずつ動く（6px ごと）。COARSE と FINE を一緒に書く。整数比ずつ大きく動かすのは Coarse のフェーダー。
      - 下段: Synth-80 と共有の LCD 行（エフェクトチェーン・スロットのノブ・EFFECT LOCK・PATCH VOLUME）の右端に MASTER TUNE（横スライダー、つまみから動く、ダブルタップで 0）と POLYPHONY（8 / 16 / 24 / 32）、右に VOLUME（-30〜+12 dB の目盛り）とメーター。
      - 操作子・フェーダー・ノブ・セレクタは Synth-80 の部品（`synth80/editor/panel.tsx`）を使い、ラベルは Synth81Z のとおり大文字にしない（`mixedCaseLabels`）。スクロール箱（`ScaledPanel`：スマホは原寸でスクロール、幅 992px 以上の画面は横幅に縮小）と LCD 行（`EffectLcdRow`）は Synth-80 と共有する。12.9 インチ iPad の横（1366px）は約 97% で全体が 1 画面に収まり、10.9 インチの横は約 83%。
      - PERFORMANCE のとき: プラグインは音色エディタの代わりに 8 パートのミキサーを出し、パネルの音色パラメータは SINGLE のものなので、スマホは音色の欄の代わりに「パートはプラグインのミキサーで編集する・音色は SINGLE で」と案内する（エフェクトと VOLUME は両モード共通なので残す）。
      - アルゴリズム・周波数・EG の形・波形の計算はプラグインの `algorithms.ts` / `algorithmLayout.ts` / `flowLanes.ts` / `freqReadout.ts` / `freqEntry.ts` / `egShape.ts` / `opzWaveform.ts` を移した。各パラメータの実機の整数範囲は `params.ts` の `OP_RANGES` / `VOICE_RANGES`。
      - Demo Mode は 161 個のパラメータをプラグインと同じ読み値で持つ（アルゴリズム 5 の FM エレピ）。
    - **Synth81Z ビュー（エディタ：各ページ）**: 朱赤のバーにページのタブ FULL / ALG / LFO / OP1〜OP4 / GLOBAL / EFFECT（幅 800px 以上はバーと同じ行で、そのとき 1100px 未満は PERFORMANCE を PERF と略す。それより狭いと 2 行目に 9 つを等分）。ページは Synth-80 と同じ仕組み（`PageLayout`：プラグインの部品を並べ替え、画面いっぱいに拡大、スクロールしない）。
-     - **ALG**（`editor/AlgPage.tsx`）: アルゴリズムを大きく描き、各 OP の箱の中に ON / OFF のスイッチと周波数のノブ（周波数の欄と同じドラッグ：上下で整数比（Fixed は 16 段）、左右で一番細かい刻み）と値。OFF の OP は薄くする。左上（縦向きは上）に ◀ ▶ と小さな図（タップで 8 つから選ぶ）、右に Feedback。ここだけ拡大せず画面の px で並べ、今のアルゴリズムで箱がいちばん大きくなる形を選ぶ（縦長の場所はノブが名前の下、横長は横、とても低い場所は 1 行）。iPhone SE の横のように低すぎてアルゴリズム 1〜4 が収まらない画面だけ、箱を最小（1 行 32px）にして縦にスクロールする（`boardMinHeight`）。タブレットでは ◀ ▶ と Feedback を 1.6 倍にする（CSS の zoom）。
+     - **ALG**（`editor/AlgPage.tsx`）: アルゴリズムを大きく描き、各 OP の箱の中に ON / OFF のスイッチと周波数のノブ（周波数の欄と同じドラッグ：上下で一番細かい刻み）と値。OFF の OP は薄くする。左上（縦向きは上）に ◀ ▶ と小さな図（タップで 8 つから選ぶ）、右に Feedback。ここだけ拡大せず画面の px で並べ、今のアルゴリズムで箱がいちばん大きくなる形を選ぶ（縦長の場所はノブが名前の下、横長は横、とても低い場所は 1 行）。iPhone SE の横のように低すぎてアルゴリズム 1〜4 が収まらない画面だけ、箱を最小（1 行 32px）にして縦にスクロールする（`boardMinHeight`）。タブレットでは ◀ ▶ と Feedback を 1.6 倍にする（CSS の zoom）。
      - **LFO**: LFO セクション。縦向きは 2 段（Wave Form・Sync・Speed・Delay・Amp Enable ／ 深さと感度の 4 本）、横向きはプラグインと同じ 1 段。
      - **OP1〜OP4**（`editor/opSections.tsx`）: 1 つの OP を OSCILLATOR（ON / OFF と SOLO、Wave Form、周波数の欄と Ratio / Fixed、Fixed Range、Coarse、Fine、Detune）・LEVEL（Output、Velocity Sens、Level Scaling）・ENVELOPE（EG のグラフと 5 つのノブ、EG Shift、Rate Scaling）の 3 つに分け、帯は OP の色。縦向きは 3 段、スマホの横向きは 1 段、タブレットの横向きは 2 段。
      - **SOLO**（`editor/solo.ts`）: プラグインの op-solo と同じ。状態を持たず ON / OFF だけで表す（その OP だけ ON で他が OFF ＝ソロ中）。ソロ中にもう一度押すと全 OP を ON に戻す（ソロ前の ON / OFF は戻さない）。別の OP を押すとソロが移る。書き込むのは変わる OP だけで、ON にする方を先に送る（全 OP が OFF の瞬間を作らない）。ソロ中は SOLO が OP の色で光る。

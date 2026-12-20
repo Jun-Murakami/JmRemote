@@ -1,6 +1,6 @@
 // ALG page: the algorithm drawn large, each operator's box holding its On / Off and a frequency
-// knob (the frequency box's drag: up / down by whole ratios, or 16 fixed steps; left / right by
-// the finest step), with the algorithm's ◀ ▶ and picker and Feedback beside it.
+// knob (the frequency box's drag: up / down by the finest step, as the plugin's with a modifier
+// key), with the algorithm's ◀ ▶ and picker and Feedback beside it.
 //
 // The boards are laid out in screen px for the space at hand (no page scaling): the boxes are as
 // large as the current algorithm allows, tall (knob under the name) when the space is tall and
