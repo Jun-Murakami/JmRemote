@@ -9,8 +9,19 @@ import {
   useParamAccess,
 } from '../../core';
 import { spectrumByteToDb } from '../../protocol/types';
-import { BANDS, bandParamId, EQ_DB_RANGES, FREQ, GAIN } from './bands';
+import {
+  BANDS,
+  bandParamId,
+  choiceIndex,
+  choiceNorm,
+  EQ_DB_RANGES,
+  FREQ,
+  GAIN,
+  Q,
+  SLOPE_VALUES_DB,
+} from './bands';
 import { sampleSingleBandDb } from './eqCurve';
+import { PINCH_DEAD_PX, PINCH_PICK_RADIUS_PX, pinchedQ, pinchedSlopeIndex } from './pinch';
 import { type BandValues, bandValues } from './useBands';
 
 // ZeroEQ's spectrum editor (SpectrumEditor.tsx) on the phone: the Pre / Post spectrum (FrameType
@@ -439,19 +450,108 @@ export const SpectrumGraph = memo(function SpectrumGraph({
     drawEqNow.current();
   }, [width, height, eqDbMax, selected]);
 
-  // ---- touch: drag a node (freq + gain), double-tap toggles the band ----
-  const dragRef = useRef<{ pointerId: number; band: number; begun: boolean } | null>(null);
+  // ---- touch: drag a node (freq + gain), double-tap toggles the band, and a second finger
+  //      pinches the node's Q (an HP / LP: its slope) ----
+  // dx / dy: the node's offset from the finger (0 for a fresh touch: the node follows the finger;
+  // the finger left after a pinch keeps the node where it is instead of pulling it over).
+  const dragRef = useRef<{
+    pointerId: number;
+    band: number;
+    begun: boolean;
+    dx: number;
+    dy: number;
+  } | null>(null);
+  const pinchRef = useRef<{
+    band: number;
+    ids: [number, number];
+    startDistance: number;
+    startQ: number;
+    startSlope: number;
+    slope: boolean;
+    begun: boolean;
+  } | null>(null);
+  /** The fingers on the graph (captured), where they are now. */
+  const pointersRef = useRef(new Map<number, { x: number; y: number }>());
   const lastTapRef = useRef<{ band: number; time: number } | null>(null);
 
-  const nodeAt = (x: number, y: number, w: number, h: number): number | null => {
+  const nodeAt = (
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    radius = HIT_RADIUS_PX,
+  ): number | null => {
     let best: { i: number; d: number } | null = null;
     for (const b of readBands(access)) {
       const nx = hzToX(b.freqHz, w);
       const ny = eqDbToY(b.gainDb, h, eqDbMax);
       const d = Math.hypot(nx - x, ny - y);
-      if (d <= HIT_RADIUS_PX && (!best || d < best.d)) best = { i: b.def.index, d };
+      if (d <= radius && (!best || d < best.d)) best = { i: b.def.index, d };
     }
     return best?.i ?? null;
+  };
+
+  const capture = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // The gesture still follows the pointer while it stays over the graph.
+    }
+  };
+
+  /** A second finger landed: the node stops moving and the two fingers set its Q (or slope). */
+  const startPinch = (band: number, ids: [number, number], startDistance: number) => {
+    const held = dragRef.current;
+    if (held?.begun) {
+      access.end(bandParamId.freq(held.band));
+      access.end(bandParamId.gain(held.band));
+    }
+    dragRef.current = null;
+    lastTapRef.current = null;
+    onSelect(band);
+    const def = BANDS.find((d) => d.index === band) ?? BANDS[0];
+    const slopes = SLOPE_VALUES_DB.length;
+    pinchRef.current = {
+      band,
+      ids,
+      startDistance,
+      startQ: Q.fromNorm(access.get(bandParamId.q(band))?.value ?? Q.toNorm(def.defaultQ)),
+      startSlope: choiceIndex(
+        access.get(bandParamId.slope(band))?.value ?? choiceNorm(def.defaultSlopeIdx, slopes),
+        slopes,
+      ),
+      slope: def.isSlopeType,
+      begun: false,
+    };
+  };
+
+  /** A finger lifted (or was lost): ends the pinch or the drag it belonged to. */
+  const release = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const pointers = pointersRef.current;
+    if (!pointers.delete(e.pointerId)) return;
+    const pinch = pinchRef.current;
+    if (pinch?.ids.includes(e.pointerId)) {
+      pinchRef.current = null;
+      if (pinch.begun) {
+        access.end(pinch.slope ? bandParamId.slope(pinch.band) : bandParamId.q(pinch.band));
+      }
+      // The finger still down goes back to moving the node, from where the node is now.
+      const otherId = pinch.ids[0] === e.pointerId ? pinch.ids[1] : pinch.ids[0];
+      const other = pointers.get(otherId);
+      const b = readBands(access).find((v) => v.def.index === pinch.band);
+      if (other && b) {
+        const p = point(e);
+        dragRef.current = {
+          pointerId: otherId,
+          band: pinch.band,
+          begun: false,
+          dx: hzToX(b.freqHz, p.w) - other.x,
+          dy: eqDbToY(b.gainDb, p.h, eqDbMax) - other.y,
+        };
+      }
+      return;
+    }
+    endDrag(e);
   };
 
   const point = (e: React.PointerEvent<HTMLCanvasElement>) => {
@@ -491,8 +591,28 @@ export const SpectrumGraph = memo(function SpectrumGraph({
         aria-label="EQ curve and spectrum"
         style={{ ...layer, touchAction: 'none' }}
         onPointerDown={(e) => {
-          if (disabled || dragRef.current) return;
+          if (disabled || pinchRef.current) return;
           const p = point(e);
+          const pointers = pointersRef.current;
+          const first = [...pointers][0];
+          if (first && first[0] !== e.pointerId) {
+            // A second finger: pinch the node the first one holds, or the node between the two.
+            const [firstId, at] = first;
+            const held = dragRef.current;
+            const band =
+              held && held.pointerId === firstId
+                ? held.band
+                : nodeAt((at.x + p.x) / 2, (at.y + p.y) / 2, p.w, p.h, PINCH_PICK_RADIUS_PX);
+            if (band === null) return;
+            capture(e);
+            pointers.set(e.pointerId, { x: p.x, y: p.y });
+            startPinch(band, [firstId, e.pointerId], Math.hypot(at.x - p.x, at.y - p.y));
+            return;
+          }
+          if (dragRef.current) return;
+          // Kept even off a node: it may be the first finger of a pinch around one.
+          capture(e);
+          pointers.set(e.pointerId, { x: p.x, y: p.y });
           const band = nodeAt(p.x, p.y, p.w, p.h);
           if (band === null) return;
           onSelect(band);
@@ -505,17 +625,38 @@ export const SpectrumGraph = memo(function SpectrumGraph({
             return;
           }
           lastTapRef.current = { band, time: now };
-          try {
-            e.currentTarget.setPointerCapture(e.pointerId);
-          } catch {
-            // The drag still follows the pointer while it stays over the graph.
-          }
-          dragRef.current = { pointerId: e.pointerId, band, begun: false };
+          dragRef.current = { pointerId: e.pointerId, band, begun: false, dx: 0, dy: 0 };
         }}
         onPointerMove={(e) => {
+          const pointers = pointersRef.current;
+          if (!pointers.has(e.pointerId)) return;
+          const p = point(e);
+          pointers.set(e.pointerId, { x: p.x, y: p.y });
+          const pinch = pinchRef.current;
+          if (pinch) {
+            const a = pointers.get(pinch.ids[0]);
+            const b = pointers.get(pinch.ids[1]);
+            if (!a || !b || !pinch.ids.includes(e.pointerId)) return;
+            const distance = Math.hypot(a.x - b.x, a.y - b.y);
+            const id = pinch.slope ? bandParamId.slope(pinch.band) : bandParamId.q(pinch.band);
+            if (!pinch.begun) {
+              if (Math.abs(distance - pinch.startDistance) < PINCH_DEAD_PX) return;
+              pinch.begun = true;
+              access.begin(id);
+            }
+            access.set(
+              id,
+              pinch.slope
+                ? choiceNorm(
+                    pinchedSlopeIndex(pinch.startSlope, pinch.startDistance, distance),
+                    SLOPE_VALUES_DB.length,
+                  )
+                : Q.toNorm(pinchedQ(pinch.startQ, pinch.startDistance, distance)),
+            );
+            return;
+          }
           const d = dragRef.current;
           if (!d || d.pointerId !== e.pointerId) return;
-          const p = point(e);
           const freqId = bandParamId.freq(d.band);
           const gainId = bandParamId.gain(d.band);
           if (!d.begun) {
@@ -524,12 +665,12 @@ export const SpectrumGraph = memo(function SpectrumGraph({
             access.begin(freqId);
             access.begin(gainId);
           }
-          access.set(freqId, FREQ.toNorm(clamp(xToHz(p.x, p.w), 20, 20000)));
-          access.set(gainId, GAIN.toNorm(yToEqDb(p.y, p.h, eqDbMax)));
+          access.set(freqId, FREQ.toNorm(clamp(xToHz(p.x + d.dx, p.w), 20, 20000)));
+          access.set(gainId, GAIN.toNorm(yToEqDb(p.y + d.dy, p.h, eqDbMax)));
         }}
-        onPointerUp={endDrag}
-        onPointerCancel={endDrag}
-        onLostPointerCapture={endDrag}
+        onPointerUp={release}
+        onPointerCancel={release}
+        onLostPointerCapture={release}
       />
       {/* ±dB span (left) */}
       <Box sx={{ position: 'absolute', left: 6, top: 5, display: 'flex', gap: '2px' }}>
