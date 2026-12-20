@@ -42,31 +42,21 @@ export function ZeroGainReductionBar({
   // One justified effect: draws imperatively on the shared rAF meter loop (external system).
   useEffect(() => {
     let lastDrawn = Number.NaN;
-    const draw = (grDb: number) => {
-      const canvas = canvasRef.current;
-      if (!canvas) return;
-      const ctx = setupMeterCanvas(canvas, width, height);
-      if (!ctx) return;
-      ctx.clearRect(0, 0, width, height);
-      ctx.fillStyle = zeroControlColors.meterBackground;
-      ctx.fillRect(0, 0, width, height);
-
-      const gradient = ctx.createLinearGradient(0, 0, 0, height);
-      gradient.addColorStop(0, '#ffab00');
-      gradient.addColorStop(1, '#ff5252');
-      ctx.fillStyle = gradient;
-      ctx.fillRect(0, 0, width, grUnit(grDb) * height);
-
+    // The marks (and their labels, measured text) do not move: drawn once into an image of the
+    // bar's size, then copied over each frame's bar. The bar's gradient is also made once.
+    let marks: HTMLCanvasElement | null = null;
+    let gradient: CanvasGradient | null = null;
+    const drawMarks = (ctx: CanvasRenderingContext2D) => {
       if (compact) {
         ctx.strokeStyle = 'rgba(255,255,255,0.22)';
         ctx.lineWidth = 0.5;
+        ctx.beginPath();
         for (const db of GR_TICKS) {
           const y = crispY(grUnit(db) * height);
-          ctx.beginPath();
           ctx.moveTo(0, y);
           ctx.lineTo(width * 0.35, y);
-          ctx.stroke();
         }
+        ctx.stroke();
         return;
       }
       const tick = 'rgba(255,255,255,0.28)';
@@ -90,6 +80,34 @@ export function ZeroGainReductionBar({
         ctx.stroke();
         ctx.fillText(text, centre, y);
       }
+    };
+    const draw = (grDb: number) => {
+      const canvas = canvasRef.current;
+      if (!canvas) return;
+      const ctx = setupMeterCanvas(canvas, width, height);
+      if (!ctx) return;
+      if (!marks || marks.width !== canvas.width || marks.height !== canvas.height) {
+        marks = document.createElement('canvas');
+        marks.width = canvas.width;
+        marks.height = canvas.height;
+        const mctx = marks.getContext('2d');
+        if (mctx) {
+          mctx.setTransform(canvas.width / width, 0, 0, canvas.height / height, 0, 0);
+          drawMarks(mctx);
+        }
+      }
+      ctx.clearRect(0, 0, width, height);
+      ctx.fillStyle = zeroControlColors.meterBackground;
+      ctx.fillRect(0, 0, width, height);
+
+      if (!gradient) {
+        gradient = ctx.createLinearGradient(0, 0, 0, height);
+        gradient.addColorStop(0, '#ffab00');
+        gradient.addColorStop(1, '#ff5252');
+      }
+      ctx.fillStyle = gradient;
+      ctx.fillRect(0, 0, width, grUnit(grDb) * height);
+      ctx.drawImage(marks, 0, 0, width, height);
     };
     draw(0);
     lastDrawn = 0;

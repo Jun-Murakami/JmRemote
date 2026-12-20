@@ -6,6 +6,7 @@ import {
   useActiveInstance,
   useLevelFieldIndex,
   useParam,
+  type WaveformFields,
   ZERO_METER_FOOTER,
   ZERO_METER_HEADER,
   ZERO_METERING_MODES,
@@ -33,19 +34,39 @@ export interface MeterCenterProps {
   height: number;
 }
 
+/** The waveform with its threshold line: the only part here that follows THRESHOLD (moving it
+ *  redraws the waveform's overlay, not the meters). */
+function ThresholdWaveform({
+  width,
+  height,
+  fields,
+}: {
+  width: number;
+  height: number;
+  fields: WaveformFields | null;
+}) {
+  const threshold = useParam('THRESHOLD');
+  return (
+    <ZeroWaveformView
+      width={width}
+      height={height}
+      thresholdDb={gainDbFromNorm(threshold.param?.value ?? 1)}
+      fields={fields}
+    />
+  );
+}
+
 export function MeterCenter({ width, height }: MeterCenterProps) {
   const { missing } = useActiveInstance();
   const fields = useLevelFieldIndex();
   const display = useParam('DISPLAY_MODE');
   const mode = useParam('METERING_MODE');
-  const threshold = useParam('THRESHOLD');
   const waveformMode = display.param ? enumIndex(display.param.value, 2) === 1 : false;
   const modeCount = ZERO_METERING_MODES.length;
   const modeIndex = mode.param ? enumIndex(mode.param.value, modeCount) : 0;
 
   const readers = useMemo(() => zeroIoReaders(fields), [fields]);
   const wfFields = useMemo(() => zeroWaveformFields(fields), [fields]);
-  const thresholdDb = gainDbFromNorm(threshold.param?.value ?? 1);
 
   if (waveformMode) {
     const waveWidth = Math.max(40, width - ZERO_THIN_BAR * 2 - GAP * 2);
@@ -60,12 +81,7 @@ export function MeterCenter({ width, height }: MeterCenterProps) {
       >
         <Box sx={{ display: 'flex', flexDirection: 'column' }}>
           <Box sx={{ height: METER_HEADER }} />
-          <ZeroWaveformView
-            width={waveWidth}
-            height={height}
-            thresholdDb={thresholdDb}
-            fields={wfFields}
-          />
+          <ThresholdWaveform width={waveWidth} height={height} fields={wfFields} />
           <Box sx={{ height: METER_FOOTER, mt: '2px' }} />
         </Box>
         <ZeroThinGrOut readers={readers} height={height} />

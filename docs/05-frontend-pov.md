@@ -58,12 +58,14 @@
    - **ZeroLimit ビュー**: プラグイン版のウィンドウ（ZeroLimit の `webui/src/App.tsx`）をほぼそのまま再現する。
      - 左に THRESHOLD、右に OUTPUT のフェーダー（-30..0 dB）、中央の上に ‹ Link ›。Link が ON のときは片方を動かすともう片方も同じだけ動く（指を置いたときの Output - Threshold を保つ。端に当たった側は止まる）。プラグインの Link はプラグインの画面（WebUI）が行っているので、スマホも同じ規則で自分で両方を動かす（1 つのジェスチャーとして送る）。プラグインの画面が開いていても、同じ値を書こうとするだけなので打ち消し合わない。
      - 中央は表示モード（`DISPLAY_MODE`）で切り替え。Metering: IN（L/R）・GR・OUT（L/R）のメーター（-30..0 dB。Momentary は -60..0 LKFS の 1 本）とホールド値（タップでリセット）、下に Peak / RMS / Momentary のボタン。Waveform: 波形（`core/zero/ZeroWaveformView`。右端が今、約 7 秒分。Threshold 超えは灰色、ゲインリダクションは点線から下へ赤）と、細い GR・OUT。Waveform に入るときはプラグインと同じくメーターを Peak に戻す。
+     - 描画の負荷: THRESHOLD・OUTPUT のフェーダーはそれぞれ自分のパラメータだけを購読する（LINK と相手のフェーダーはドラッグを始めたときに `useParamAccess` で読み、動かす）。‹ Link › のボタン、波形の閾値線（`ThresholdWaveform`）も自分の分だけ。フェーダーを動かしても画面全体・メーター・下の操作は描き直さない。デモで測った 1 回の変化あたりの React の時間（開発ビルド、PC）: THRESHOLD のドラッグ 14.1 → 2.1 ms。
      - 下の枠: Metering / Waveform、Multi-band のスイッチと Bands（3 / 4 / 5）、Release（Auto のスイッチ、値をタップして入力、0.01〜1000 ms の対数スライダー。Multi-band のときは無効）。
      - メーターとフェーダーは画面の高さに合わせて伸びる（下の枠を除いた残り。最小 120px）。375×667 でもスクロールしない。
    - **ZeroComp ビュー**: 横向き（幅 600px 以上）はプラグイン版のウィンドウ（ZeroComp の `webui/src/App.tsx`）のまま。THRESHOLD・RATIO（1:1 が上の逆向き）・カーブとメーター（Waveform では波形と細い GR / OUT）・OUTPUT、下に 2 列（左: SC HPF・Knee・Mode、右: SC LPF・Attack・Release）。メーターの行は画面の高さに収まるように縮め、下の操作は縦にスクロールする。
      - 縦向きは組み直す: 1 段目に THRESHOLD・RATIO・カーブ（または波形）と Makeup、2 段目にメーター（IN / GR / OUT と Peak / RMS / Momentary）と OUTPUT、その下に横スライダーをすべて 1 列に積む（サイドチェーン ON なら SC HPF / SC LPF、Knee、Mode、Attack、Release）。下の操作がなるべく画面に入るよう、1 段目は 90〜130px、2 段目は 80〜110px と低く抑え、見出しの行も詰める（390×844 ではサイドチェーン ON でも Release まで収まる）。
      - 上に Side-Chain（Off / On）と Metering / Waveform。カーブはプラグインと同じ静的カーブ（ソフトニー、Auto Makeup のぶん上にシフト）、点は今の入力レベル（メーター表示モードに合わせて Peak / RMS の大きい方、Momentary）。波形は ZeroComp の目盛り（-60..0 dB、-24 dB が中央）。
      - SC HPF / LPF は端で OFF（値の欄も OFF、slope の選択は無効）、互いを越えない（HPF ≤ LPF。片方が OFF なら制約なし）。slope はスマホの標準の選択（`<select>`）で選ぶ。
+     - 描画の負荷: THRESHOLD・RATIO・OUTPUT のフェーダーはそれぞれ自分のパラメータだけを購読する（前はどれも 5 つを購読していて、1 本動かすと 3 本とも描き直していた）。カーブ・波形は描く元の 4 つ（THRESHOLD・RATIO・KNEE・AUTO MAKEUP）だけ。カーブ（`CurveGraph`）はキャンバス 2 枚で、グリッド・1:1・曲線・閾値はパラメータか大きさが変わったときだけ、入力の点は自分の層だけを毎フレーム描く。デモで測った 1 回の変化あたりの React の時間（開発ビルド、PC）: THRESHOLD 7.2 → 3.4 ms（波形表示のとき 7.8 → 2.9 ms）、Attack 3.9 → 2.2 ms。
    - **ZeroEQ ビュー**: 横向き（幅 600px 以上）はプラグイン版のウィンドウのまま。上にスペクトラムのグラフとその右に出力メーター、下にバンドの列と OUTPUT。スマホの横向きは低いので、グラフを先に縮めて（最小 90px）バンドの列は削らない。
      - 縦向きは組み直す: 上段はグラフだけ（画面の残りの高さを使う。最小 150px）。下段は左に見出しの列（Gain / Freq / Q）を固定、11 バンドの列は横にスクロール、右に出力メーター（L / R、-30..0 dB）と OUTPUT を固定。
      - バンドの列は空いた幅を均等に分けて伸び、幅が足りないときは最小幅（48px）のまま横にスクロールする（横向きの 844px では 11 列がスクロールなしで並ぶ）。
@@ -180,7 +182,7 @@
       store/            WS クライアント（接続・再接続・購読）、ジェスチャー（begin → rAF 間引きの set → end）、エコー抑制と trailing reconciliation、メーター受信、Demo Mode の駆動
       hooks.ts          useParam（begin / set / end / commit）・useActiveInstance・useInstanceState・useInvokeCommand・useRequestCommand（答えを待つ）・useParamAccess（購読せずに読む・動かす）・subscribeParamChanges（React の外の描画用）
       components/       TouchFader・ParamFader・LevelMeterCanvas・ControlScreen（共通ヘッダ＋消失バナー）
-      zero/             Zero シリーズの操作子（製品ビューで共有）: ZeroVerticalFader・ZeroHorizontalSlider・ZeroMeterBar・ZeroMeterScale・useMeterHold / useMeterValue・meterScale
+      zero/             Zero シリーズの操作子（製品ビューで共有）: ZeroVerticalFader・ZeroHorizontalSlider・ZeroMeterBar・ZeroMeterScale・useMeterHold / useMeterHoldText / useMeterValue・meterScale・frameCoalescer
       views/            ペアリング・インスタンス一覧・汎用ビュー
       demo/             Demo Mode の模擬インスタンスの型と、汎用ビュー確認用の模擬インスタンス
     products/
@@ -197,6 +199,11 @@
   - 横スライダーはタップした位置へ移る。つまみは常に表示（スマホにはホバーがない）。
   - ノブは上下のドラッグで回す（触れただけでは値が飛ばない）。`touch-action: pan-x` なので、ノブの上で横に指を動かすと列のスクロールになる。ダブルタップで既定値、値の欄をタップして入力。
   - メーターは 1 本の rAF ループ（`meterTicker`）で全部描き、ページが隠れている間は止める。数値表示は 100ms 以下に間引いて再描画する。
+- **Zero シリーズの操作子の描画の負荷**（ZeroComp・ZeroLimit で見直し。同じ部品を使う製品すべてに効く）:
+  - `ZeroVerticalFader` / `ZeroHorizontalSlider`: 動く部分（つまみ・塗り）は位置をインラインの style で指定する（MUI の `sx` に値を入れると、値ごとに新しい CSS のルールが作られ、ドラッグのたびにスタイルの再計算が起きていた）。目盛り・レール・ラベルは `memo` で、値が変わっても描き直さない。ドラッグの値は 1 フレームに 1 回だけ反映する（`useFrameCoalescer`。120 Hz のタッチでも 1 フレームに 1 回の再レンダと送信）。指を離すときは残りを反映してからジェスチャーを終える。
+  - `ZeroWaveformView`: キャンバス 3 枚。下は背景とグリッド（大きさが変わったときだけ）、中は波形（新しい slice が来たフレームだけ。グラデーションは大きさごと、赤は閾値ごとに一度だけ作り、包絡線のパスは 1 フレーム 1 回作って青と灰の両方で塗る）、上は dB の文字（ぼかしの影付きで重い）と閾値の点線（大きさと閾値が変わったときだけ）。箱は `contain: strict`。波形 1 フレームの描画（JS、デモ）: 0.17〜0.26 → 0.09〜0.12 ms。
+  - `ZeroGainReductionBar`: 目盛りと文字（毎フレーム文字幅を測っていた）は大きさごとに一度だけ画像に描き、毎フレームはバーの上に重ねるだけ。グラデーションも一度だけ。
+  - ホールド値（メーターの下の数字）: React の state にせず、`useMeterHoldText`（`HoldText`）が文字の要素に直接書く（表示が変わるときだけ）。メーターの列が値の変化で再レンダしない。
 - **デザイン**: スマホ UI も `src/design/`（`zeroTheme`・`zero.css`・`Panel` / `SectionLabel` / `ProductHeader`）を使う。`src/index.css` にはスマホ固有の規則（`100dvh`・`overscroll-behavior`・タップハイライト）だけを置く。
 - **型**: プロトコルの型は `protocol/schema/` から生成し、手書きしない（ADR-06）。
 - **Lint / Format**: Biome（`bun run lint` = `biome check`、`bun run format` = `biome check --write`）。対象は `src/`（`admin/`・`design/`・生成型を除く）・`scripts/`・設定ファイル。

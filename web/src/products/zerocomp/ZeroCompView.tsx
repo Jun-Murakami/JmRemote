@@ -165,22 +165,25 @@ function Fader({
   );
 }
 
-function useComp() {
+/**
+ * What the curve and the waveform draw from. Each fader below follows its own parameter only, so
+ * moving one fader re-renders that fader and the curve, not the other faders.
+ */
+function useCurveParams() {
   const threshold = useParam('THRESHOLD');
   const ratio = useParam('RATIO');
-  const output = useParam('OUTPUT_GAIN');
   const knee = useParam('KNEE_DB');
   const makeup = useParam('AUTO_MAKEUP');
   const thresholdDb = THRESHOLD.fromNorm(threshold.param?.value ?? 1);
   const ratioValue = RATIO.fromNorm(ratio.param?.value ?? 0);
-  const outputDb = OUTPUT.fromNorm(output.param?.value ?? 0.5);
   const kneeDb = KNEE.fromNorm(knee.param?.value ?? 0.25);
   const makeupOn = isOn(makeup.param?.value ?? 0);
-  return { threshold, ratio, output, makeup, thresholdDb, ratioValue, outputDb, kneeDb, makeupOn };
+  return { makeup, thresholdDb, ratioValue, kneeDb, makeupOn };
 }
 
 function ThresholdFader({ height, header }: { height: number; header?: number }) {
-  const { threshold, thresholdDb } = useComp();
+  const threshold = useParam('THRESHOLD');
+  const thresholdDb = THRESHOLD.fromNorm(threshold.param?.value ?? 1);
   return (
     <Fader
       title="THRESHOLD"
@@ -199,7 +202,8 @@ function ThresholdFader({ height, header }: { height: number; header?: number })
 }
 
 function RatioFader({ height, header }: { height: number; header?: number }) {
-  const { ratio, ratioValue } = useComp();
+  const ratio = useParam('RATIO');
+  const ratioValue = RATIO.fromNorm(ratio.param?.value ?? 0);
   return (
     <Fader
       title="RATIO"
@@ -219,7 +223,8 @@ function RatioFader({ height, header }: { height: number; header?: number }) {
 }
 
 function OutputFader({ height, header }: { height: number; header?: number }) {
-  const { output, outputDb } = useComp();
+  const output = useParam('OUTPUT_GAIN');
+  const outputDb = OUTPUT.fromNorm(output.param?.value ?? 0.5);
   return (
     <Fader
       title="OUTPUT"
@@ -252,7 +257,7 @@ function Visual({
   header?: number;
 }) {
   const { missing } = useActiveInstance();
-  const { makeup, makeupOn, thresholdDb, ratioValue, kneeDb } = useComp();
+  const { makeup, makeupOn, thresholdDb, ratioValue, kneeDb } = useCurveParams();
   const fields = useLevelFieldIndex();
   const wfFields = useMemo(() => zeroWaveformFields(fields), [fields]);
   const makeupDb = makeupOn ? autoMakeupDb(thresholdDb, ratioValue) : 0;

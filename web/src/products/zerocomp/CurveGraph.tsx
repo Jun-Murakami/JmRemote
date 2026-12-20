@@ -1,14 +1,19 @@
 import Box from '@mui/material/Box';
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import { type MeterReader, subscribeMeterFrames } from '../../core';
 import { compressorOutputDb } from './params';
 
 // ZeroComp's CURVE (RatioGraph.tsx): input → output in dB from -60 to 0 on both axes, the 1:1 line,
 // the static curve (shifted up by the auto makeup), the threshold, and a dot where the current
-// input level sits on the curve. The dot follows the meter frames on the shared animation loop.
+// input level sits on the curve.
+//
+// Two stacked canvases: the graph (grid, 1:1 line, curve, threshold) is drawn only when the size
+// or a parameter changes; the dot has a layer of its own, redrawn on the shared animation loop
+// when the input level moves (it used to redraw the whole graph 30 times a second).
 
 const MIN_DB = -60;
 const MAX_DB = 0;
+const MAX_DPR = 2;
 
 export interface CurveGraphProps {
   width: number;
@@ -21,6 +26,19 @@ export interface CurveGraphProps {
   readInput: MeterReader;
 }
 
+function prepare(canvas: HTMLCanvasElement | null, width: number, height: number) {
+  if (!canvas) return null;
+  const dpr = Math.min(MAX_DPR, Math.max(1, window.devicePixelRatio || 1));
+  const w = Math.round(width * dpr);
+  const h = Math.round(height * dpr);
+  if (canvas.width !== w) canvas.width = w;
+  if (canvas.height !== h) canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return ctx;
+}
+
 export function CurveGraph({
   width,
   height,
@@ -30,83 +48,84 @@ export function CurveGraph({
   makeupDb,
   readInput,
 }: CurveGraphProps) {
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const graphRef = useRef<HTMLCanvasElement | null>(null);
+  const dotRef = useRef<HTMLCanvasElement | null>(null);
   const readRef = useRef(readInput);
   readRef.current = readInput;
 
-  // One justified effect: redraws on the shared animation loop when the dot or the curve changed.
+  const x = (db: number) =>
+    ((Math.max(MIN_DB, Math.min(MAX_DB, db)) - MIN_DB) / (MAX_DB - MIN_DB)) * width;
+  const y = (db: number) =>
+    height - ((Math.max(MIN_DB, Math.min(MAX_DB, db)) - MIN_DB) / (MAX_DB - MIN_DB)) * height;
+
+  // The graph: when the size or a parameter changes.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: x / y follow width and height.
+  useLayoutEffect(() => {
+    const ctx = prepare(graphRef.current, width, height);
+    if (!ctx) return;
+    ctx.fillStyle = '#1a1a1a';
+    ctx.fillRect(0, 0, width, height);
+
+    ctx.strokeStyle = '#333';
+    ctx.lineWidth = 0.5;
+    ctx.beginPath();
+    for (let db = -6; db >= MIN_DB; db -= 6) {
+      ctx.moveTo(x(db) + 0.5, 0);
+      ctx.lineTo(x(db) + 0.5, height);
+      ctx.moveTo(0, y(db) + 0.5);
+      ctx.lineTo(width, y(db) + 0.5);
+    }
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(120,120,120,0.6)';
+    ctx.setLineDash([3, 3]);
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(x(MIN_DB), y(MIN_DB));
+    ctx.lineTo(x(MAX_DB), y(MAX_DB));
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.strokeStyle = '#4fc3f7';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    const step = Math.max(1, Math.floor(width / 240));
+    for (let px = 0; px <= width; px += step) {
+      const inDb = MIN_DB + (px / width) * (MAX_DB - MIN_DB);
+      const outY = y(compressorOutputDb(inDb, thresholdDb, ratio, kneeDb) + makeupDb);
+      if (px === 0) ctx.moveTo(px, outY);
+      else ctx.lineTo(px, outY);
+    }
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(255,171,0,0.6)';
+    ctx.setLineDash([2, 3]);
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(x(thresholdDb) + 0.5, 0);
+    ctx.lineTo(x(thresholdDb) + 0.5, height);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }, [width, height, thresholdDb, ratio, kneeDb, makeupDb]);
+
+  // The dot: one justified effect, follows the input level on the shared animation loop.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: x / y follow width and height.
   useEffect(() => {
-    const x = (db: number) =>
-      ((Math.max(MIN_DB, Math.min(MAX_DB, db)) - MIN_DB) / (MAX_DB - MIN_DB)) * width;
-    const y = (db: number) =>
-      height - ((Math.max(MIN_DB, Math.min(MAX_DB, db)) - MIN_DB) / (MAX_DB - MIN_DB)) * height;
     const draw = (inputDb: number) => {
-      const canvas = canvasRef.current;
-      if (!canvas) return;
-      const dpr = Math.min(2, Math.max(1, window.devicePixelRatio || 1));
-      const w = Math.round(width * dpr);
-      const h = Math.round(height * dpr);
-      if (canvas.width !== w) canvas.width = w;
-      if (canvas.height !== h) canvas.height = h;
-      const ctx = canvas.getContext('2d');
+      const ctx = prepare(dotRef.current, width, height);
       if (!ctx) return;
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.fillStyle = '#1a1a1a';
-      ctx.fillRect(0, 0, width, height);
-
-      ctx.strokeStyle = '#333';
-      ctx.lineWidth = 0.5;
-      for (let db = -6; db >= MIN_DB; db -= 6) {
-        ctx.beginPath();
-        ctx.moveTo(x(db) + 0.5, 0);
-        ctx.lineTo(x(db) + 0.5, height);
-        ctx.moveTo(0, y(db) + 0.5);
-        ctx.lineTo(width, y(db) + 0.5);
-        ctx.stroke();
-      }
-
-      ctx.strokeStyle = 'rgba(120,120,120,0.6)';
-      ctx.setLineDash([3, 3]);
-      ctx.lineWidth = 1;
+      ctx.clearRect(0, 0, width, height);
+      if (inputDb <= MIN_DB) return;
+      const dotX = x(inputDb);
+      const dotY = y(compressorOutputDb(inputDb, thresholdDb, ratio, kneeDb) + makeupDb);
+      ctx.fillStyle = 'rgba(0,0,0,0.6)';
       ctx.beginPath();
-      ctx.moveTo(x(MIN_DB), y(MIN_DB));
-      ctx.lineTo(x(MAX_DB), y(MAX_DB));
-      ctx.stroke();
-      ctx.setLineDash([]);
-
-      ctx.strokeStyle = '#4fc3f7';
-      ctx.lineWidth = 2;
+      ctx.arc(dotX, dotY, 6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#4fc3f7';
       ctx.beginPath();
-      const step = Math.max(1, Math.floor(width / 240));
-      for (let px = 0; px <= width; px += step) {
-        const inDb = MIN_DB + (px / width) * (MAX_DB - MIN_DB);
-        const outY = y(compressorOutputDb(inDb, thresholdDb, ratio, kneeDb) + makeupDb);
-        if (px === 0) ctx.moveTo(px, outY);
-        else ctx.lineTo(px, outY);
-      }
-      ctx.stroke();
-
-      ctx.strokeStyle = 'rgba(255,171,0,0.6)';
-      ctx.setLineDash([2, 3]);
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(x(thresholdDb) + 0.5, 0);
-      ctx.lineTo(x(thresholdDb) + 0.5, height);
-      ctx.stroke();
-      ctx.setLineDash([]);
-
-      if (inputDb > MIN_DB) {
-        const dotX = x(inputDb);
-        const dotY = y(compressorOutputDb(inputDb, thresholdDb, ratio, kneeDb) + makeupDb);
-        ctx.fillStyle = 'rgba(0,0,0,0.6)';
-        ctx.beginPath();
-        ctx.arc(dotX, dotY, 6, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#4fc3f7';
-        ctx.beginPath();
-        ctx.arc(dotX, dotY, 4, 0, Math.PI * 2);
-        ctx.fill();
-      }
+      ctx.arc(dotX, dotY, 4, 0, Math.PI * 2);
+      ctx.fill();
     };
     let last = MIN_DB;
     draw(last);
@@ -119,12 +138,30 @@ export function CurveGraph({
     });
   }, [width, height, thresholdDb, ratio, kneeDb, makeupDb]);
 
+  const layer = {
+    position: 'absolute',
+    inset: 0,
+    width: '100%',
+    height: '100%',
+    display: 'block',
+  } as const;
   return (
     <Box
-      component="canvas"
-      ref={canvasRef}
       aria-label="Compressor curve"
-      sx={{ width, height, display: 'block', borderRadius: '4px', border: '1px solid #333' }}
-    />
+      role="img"
+      sx={{
+        position: 'relative',
+        width,
+        height,
+        borderRadius: '4px',
+        border: '1px solid #333',
+        overflow: 'hidden',
+        bgcolor: '#1a1a1a',
+        contain: 'strict',
+      }}
+    >
+      <canvas ref={graphRef} style={layer} />
+      <canvas ref={dotRef} style={layer} />
+    </Box>
   );
 }

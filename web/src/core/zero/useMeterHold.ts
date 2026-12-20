@@ -82,3 +82,75 @@ export function useMeterValue(read: MeterReader, floorDb: number): number {
   );
   return value;
 }
+
+/**
+ * A peak-hold read-out written straight into a text element: offer() keeps the highest value and
+ * writes its text only when the shown text changes; reset() starts afresh. No React state.
+ */
+export class HoldText {
+  private el: { textContent: string | null } | null = null;
+  private shown: string | null = null;
+  private hold: number;
+
+  constructor(
+    private readonly floorDb: number,
+    private format: (db: number) => string,
+  ) {
+    this.hold = floorDb;
+  }
+
+  attach(el: { textContent: string | null } | null): void {
+    this.el = el;
+    this.shown = null;
+    this.show();
+  }
+
+  setFormat(format: (db: number) => string): void {
+    this.format = format;
+  }
+
+  offer(value: number): void {
+    if (!(value > this.hold)) return;
+    this.hold = value;
+    this.show();
+  }
+
+  reset(): void {
+    this.hold = this.floorDb;
+    this.show();
+  }
+
+  private show(): void {
+    if (!this.el) return;
+    const text = this.format(this.hold);
+    if (text === this.shown) return;
+    this.shown = text;
+    this.el.textContent = text;
+  }
+}
+
+/**
+ * The peak-hold read-out without React state: `ref` goes on the text element and the hold is
+ * written into it (HoldText). Meter frames never re-render the column around it. `format` turns
+ * the hold into the text; `reset` starts holding afresh.
+ */
+export function useMeterHoldText(
+  read: MeterReader,
+  floorDb: number,
+  format: (db: number) => string,
+): { ref: (el: HTMLElement | null) => void; reset: () => void } {
+  const readRef = useRef(read);
+  readRef.current = read;
+  const holdRef = useRef<HoldText | null>(null);
+  holdRef.current ??= new HoldText(floorDb, format);
+  const hold = holdRef.current;
+  hold.setFormat(format);
+
+  const ref = useCallback((el: HTMLElement | null) => hold.attach(el), [hold]);
+
+  // One justified effect: subscribes to the shared meter frame loop (external system).
+  useEffect(() => subscribeMeterFrames((levels) => hold.offer(readRef.current(levels))), [hold]);
+
+  const reset = useCallback(() => hold.reset(), [hold]);
+  return { ref, reset };
+}

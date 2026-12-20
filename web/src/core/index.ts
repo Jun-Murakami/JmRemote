@@ -46,7 +46,12 @@ export {
   subscribeLevelFrames,
   subscribeMeterFrames,
 } from './zero/meterTicker';
-export { type MeterReader, useMeterHold, useMeterValue } from './zero/useMeterHold';
+export {
+  type MeterReader,
+  useMeterHold,
+  useMeterHoldText,
+  useMeterValue,
+} from './zero/useMeterHold';
 export { appendFrameSlices, type WaveformFields, WaveformRing } from './zero/waveformRing';
 export { GR_METER_MAX_DB, grUnit, ZeroGainReductionBar } from './zero/ZeroGainReductionBar';
 export { type SliderMark, ZeroHorizontalSlider } from './zero/ZeroHorizontalSlider';

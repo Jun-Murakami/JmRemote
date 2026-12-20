@@ -5,9 +5,9 @@ import { useEffect, useRef, useState } from 'react';
 import {
   ControlScreen,
   isOn,
-  type ParamControl,
   useActiveInstance,
   useParam,
+  useParamAccess,
   ZeroVerticalFader,
 } from '../../core';
 import { ControlsPanel } from './ControlsPanel';
@@ -58,19 +58,18 @@ function useSize<T extends HTMLElement>(): [React.RefObject<T | null>, { w: numb
 function GainFader({
   title,
   fader,
-  own,
-  other,
-  linked,
   height,
 }: {
   title: string;
   fader: 'threshold' | 'output';
-  own: ParamControl;
-  other: ParamControl;
-  linked: boolean;
   height: number;
 }) {
   const { missing } = useActiveInstance();
+  // This fader follows its own parameter only: moving one fader does not re-render the other,
+  // the meters or the controls. The other fader and LINK are read when a drag starts.
+  const own = useParam(fader === 'threshold' ? 'THRESHOLD' : 'OUTPUT_GAIN');
+  const otherId = fader === 'threshold' ? 'OUTPUT_GAIN' : 'THRESHOLD';
+  const access = useParamAccess();
   const gesture = useRef<{ offset: number } | null>(null);
   const db = gainDbFromNorm(own.param?.value ?? 1);
   return (
@@ -98,11 +97,13 @@ function GainFader({
         disabled={missing || own.param === undefined}
         onBegin={() => {
           own.begin();
-          if (linked && other.param) {
+          const other = access.get(otherId);
+          const linked = isOn(access.get('LINK')?.value ?? 0);
+          if (linked && other) {
             // The offset is always Output - Threshold, as in the plugin.
-            const otherDb = gainDbFromNorm(other.param.value);
+            const otherDb = gainDbFromNorm(other.value);
             gesture.current = { offset: fader === 'threshold' ? otherDb - db : db - otherDb };
-            other.begin();
+            access.begin(otherId);
           } else {
             gesture.current = null;
           }
@@ -116,11 +117,11 @@ function GainFader({
             fader === 'threshold'
               ? linkedOutputDb(ownDb, g.offset)
               : linkedThresholdDb(ownDb, g.offset);
-          other.set(gainNormFromDb(otherDb));
+          access.set(otherId, gainNormFromDb(otherDb));
         }}
         onEnd={() => {
           own.end();
-          if (gesture.current) other.end();
+          if (gesture.current) access.end(otherId);
           gesture.current = null;
         }}
       />
@@ -128,12 +129,46 @@ function GainFader({
   );
 }
 
-export function ZeroLimitView() {
+/** ‹ Link › centred on the label row, as in the plugin (follows LINK only). */
+function LinkButton() {
   const { missing } = useActiveInstance();
-  const threshold = useParam('THRESHOLD');
-  const output = useParam('OUTPUT_GAIN');
   const link = useParam('LINK');
   const linkOn = isOn(link.param?.value ?? 0);
+  return (
+    <Box
+      component="button"
+      type="button"
+      aria-pressed={linkOn}
+      aria-label="Link Threshold and Output"
+      disabled={missing || !link.param}
+      onClick={() => link.commit(linkOn ? 0 : 1)}
+      sx={{
+        position: 'absolute',
+        top: -2,
+        left: '50%',
+        transform: 'translateX(-50%)',
+        zIndex: 2,
+        px: 1.25,
+        height: 24,
+        borderRadius: 1,
+        border: '2px solid',
+        borderColor: linkOn ? 'primary.main' : 'divider',
+        bgcolor: linkOn ? 'primary.main' : 'transparent',
+        color: linkOn ? 'background.paper' : 'text.primary',
+        fontFamily: 'inherit',
+        fontSize: '0.8rem',
+        letterSpacing: 0.5,
+        cursor: 'pointer',
+        touchAction: 'manipulation',
+        '&:disabled': { opacity: 0.5 },
+      }}
+    >
+      ‹ Link ›
+    </Box>
+  );
+}
+
+export function ZeroLimitView() {
   const [areaRef, area] = useSize<HTMLDivElement>();
 
   const barHeight = Math.max(120, area.h - METER_HEADER - BELOW_BARS - METER_FOOTER);
@@ -167,54 +202,10 @@ export function ZeroLimitView() {
                   alignItems: 'flex-start',
                 }}
               >
-                {/* ‹ Link › centred on the label row, as in the plugin. */}
-                <Box
-                  component="button"
-                  type="button"
-                  aria-pressed={linkOn}
-                  aria-label="Link Threshold and Output"
-                  disabled={missing || !link.param}
-                  onClick={() => link.commit(linkOn ? 0 : 1)}
-                  sx={{
-                    position: 'absolute',
-                    top: -2,
-                    left: '50%',
-                    transform: 'translateX(-50%)',
-                    zIndex: 2,
-                    px: 1.25,
-                    height: 24,
-                    borderRadius: 1,
-                    border: '2px solid',
-                    borderColor: linkOn ? 'primary.main' : 'divider',
-                    bgcolor: linkOn ? 'primary.main' : 'transparent',
-                    color: linkOn ? 'background.paper' : 'text.primary',
-                    fontFamily: 'inherit',
-                    fontSize: '0.8rem',
-                    letterSpacing: 0.5,
-                    cursor: 'pointer',
-                    touchAction: 'manipulation',
-                    '&:disabled': { opacity: 0.5 },
-                  }}
-                >
-                  ‹ Link ›
-                </Box>
-                <GainFader
-                  title="THRESHOLD"
-                  fader="threshold"
-                  own={threshold}
-                  other={output}
-                  linked={linkOn}
-                  height={barHeight}
-                />
+                <LinkButton />
+                <GainFader title="THRESHOLD" fader="threshold" height={barHeight} />
                 <MeterCenter width={centerWidth} height={barHeight} />
-                <GainFader
-                  title="OUTPUT"
-                  fader="output"
-                  own={output}
-                  other={threshold}
-                  linked={linkOn}
-                  height={barHeight}
-                />
+                <GainFader title="OUTPUT" fader="output" height={barHeight} />
               </Box>
             )}
           </Box>

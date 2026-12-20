@@ -1,8 +1,9 @@
 import Box from '@mui/material/Box';
 import { darken, lighten } from '@mui/material/styles';
 import Typography from '@mui/material/Typography';
-import { useRef, useState } from 'react';
+import { memo, useRef, useState } from 'react';
 import { monoFontFamily, zeroColors, zeroControlColors } from '../../design';
+import { useFrameCoalescer } from './frameCoalescer';
 
 export interface FaderMark {
   /** Place on the travel, 0 = bottom, 1 = top. */
@@ -45,6 +46,96 @@ const thumbGradient = `linear-gradient(180deg, ${lighten(primary, 0.9)} 0%, ${li
 
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 
+// The parts that move are positioned with an inline style (their sx never changes, so MUI makes
+// each class once); a value in sx would make a new CSS rule for every position of a drag.
+const RAIL_SX = {
+  position: 'absolute',
+  left: '50%',
+  top: 0,
+  bottom: 0,
+  width: RAIL_WIDTH,
+  ml: `${-RAIL_WIDTH / 2}px`,
+  borderRadius: '2px',
+  bgcolor: zeroControlColors.faderRail,
+  border: `1px solid ${zeroControlColors.faderRailBorder}`,
+} as const;
+const FILL_SX = {
+  position: 'absolute',
+  left: '50%',
+  bottom: 0,
+  width: RAIL_WIDTH,
+  ml: `${-RAIL_WIDTH / 2}px`,
+  borderRadius: '2px',
+  background: trackGradient,
+} as const;
+const THUMB_SX = {
+  position: 'absolute',
+  left: '50%',
+  top: 0,
+  width: THUMB_W,
+  height: THUMB_H,
+  ml: `${-THUMB_W / 2}px`,
+  borderRadius: '4px',
+  background: thumbGradient,
+  border: '1px solid rgba(0,0,0,0.35)',
+  boxShadow:
+    '0 2px 4px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.7), inset 0 -2px 3px rgba(0,0,0,0.25)',
+  overflow: 'hidden',
+  boxSizing: 'border-box',
+  pointerEvents: 'none',
+  '&::before': {
+    content: '""',
+    position: 'absolute',
+    left: 2,
+    right: 2,
+    top: 4,
+    height: 9,
+    borderRadius: '3px',
+    background:
+      'linear-gradient(180deg, rgba(255,255,255,0.85) 0%, rgba(255,255,255,0.35) 60%, rgba(255,255,255,0) 100%)',
+  },
+  '&::after': {
+    content: '""',
+    position: 'absolute',
+    left: '20%',
+    right: '20%',
+    top: '34%',
+    bottom: '30%',
+    borderRadius: '2px',
+    background:
+      'repeating-linear-gradient(180deg, rgba(0,0,0,0.35) 0 1px, rgba(255,255,255,0.38) 1px 2px, rgba(0,0,0,0) 2px 6px)',
+    boxShadow: '0 0 0 1px rgba(0,0,0,0.08) inset',
+  },
+} as const;
+
+/** The rail and the scale labels: drawn once, not on every move (memo: same marks). */
+const FaderScale = memo(function FaderScale({ marks }: { marks: readonly FaderMark[] }) {
+  return (
+    <>
+      <Box sx={RAIL_SX} />
+      {marks.map((m) => (
+        <Typography
+          key={m.label}
+          component="span"
+          sx={{
+            position: 'absolute',
+            left: 'calc(50% + 16px)',
+            bottom: `${clamp01(m.pos) * 100}%`,
+            transform: 'translateY(50%)',
+            fontSize: '9px',
+            lineHeight: 1,
+            color: 'text.primary',
+            pointerEvents: 'none',
+            userSelect: 'none',
+          }}
+        >
+          {m.label}
+        </Typography>
+      ))}
+    </>
+  );
+});
+
 /**
  * Vertical fader of the Zero series for touch:
  * - relative drag (a touch never makes the value jump; the distance moved changes it),
@@ -75,12 +166,15 @@ export function ZeroVerticalFader({
 
   const pos = clamp01(position);
   const thumbCenter = height - pos * height;
+  // A drag applies its latest position once per frame.
+  const moves = useFrameCoalescer(onChange);
 
   const finish = (e: React.PointerEvent<HTMLDivElement>) => {
     if (pointerRef.current !== e.pointerId) return;
     pointerRef.current = null;
     if (e.currentTarget.hasPointerCapture(e.pointerId))
       e.currentTarget.releasePointerCapture(e.pointerId);
+    moves.flush();
     const d = dragRef.current;
     if (!d.moved && e.type === 'pointerup') {
       const last = lastTapRef.current;
@@ -154,7 +248,7 @@ export function ZeroVerticalFader({
           }
           let next = clamp01(d.startPos + (d.startY - e.clientY) / height);
           if (next <= snapBottom) next = 0;
-          onChange(next);
+          moves.set(next);
         }}
         onPointerUp={finish}
         onPointerCancel={finish}
@@ -169,95 +263,11 @@ export function ZeroVerticalFader({
           cursor: disabled ? 'default' : 'ns-resize',
         }}
       >
-        {/* Rail */}
-        <Box
-          sx={{
-            position: 'absolute',
-            left: '50%',
-            top: 0,
-            bottom: 0,
-            width: RAIL_WIDTH,
-            ml: `${-RAIL_WIDTH / 2}px`,
-            borderRadius: '2px',
-            bgcolor: zeroControlColors.faderRail,
-            border: `1px solid ${zeroControlColors.faderRailBorder}`,
-          }}
-        />
+        <FaderScale marks={marks} />
         {/* Filled part */}
-        <Box
-          sx={{
-            position: 'absolute',
-            left: '50%',
-            bottom: 0,
-            width: RAIL_WIDTH,
-            ml: `${-RAIL_WIDTH / 2}px`,
-            height: pos * height,
-            borderRadius: '2px',
-            background: trackGradient,
-          }}
-        />
+        <Box sx={FILL_SX} style={{ height: pos * height }} />
         {/* Thumb */}
-        <Box
-          sx={{
-            position: 'absolute',
-            left: '50%',
-            top: thumbCenter - THUMB_H / 2,
-            width: THUMB_W,
-            height: THUMB_H,
-            ml: `${-THUMB_W / 2}px`,
-            borderRadius: '4px',
-            background: thumbGradient,
-            border: '1px solid rgba(0,0,0,0.35)',
-            boxShadow:
-              '0 2px 4px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.7), inset 0 -2px 3px rgba(0,0,0,0.25)',
-            overflow: 'hidden',
-            boxSizing: 'border-box',
-            pointerEvents: 'none',
-            '&::before': {
-              content: '""',
-              position: 'absolute',
-              left: 2,
-              right: 2,
-              top: 4,
-              height: 9,
-              borderRadius: '3px',
-              background:
-                'linear-gradient(180deg, rgba(255,255,255,0.85) 0%, rgba(255,255,255,0.35) 60%, rgba(255,255,255,0) 100%)',
-            },
-            '&::after': {
-              content: '""',
-              position: 'absolute',
-              left: '20%',
-              right: '20%',
-              top: '34%',
-              bottom: '30%',
-              borderRadius: '2px',
-              background:
-                'repeating-linear-gradient(180deg, rgba(0,0,0,0.35) 0 1px, rgba(255,255,255,0.38) 1px 2px, rgba(0,0,0,0) 2px 6px)',
-              boxShadow: '0 0 0 1px rgba(0,0,0,0.08) inset',
-            },
-          }}
-        />
-        {/* Scale labels right of the rail */}
-        {marks.map((m) => (
-          <Typography
-            key={m.label}
-            component="span"
-            sx={{
-              position: 'absolute',
-              left: 'calc(50% + 16px)',
-              bottom: `${clamp01(m.pos) * 100}%`,
-              transform: 'translateY(50%)',
-              fontSize: '9px',
-              lineHeight: 1,
-              color: 'text.primary',
-              pointerEvents: 'none',
-              userSelect: 'none',
-            }}
-          >
-            {m.label}
-          </Typography>
-        ))}
+        <Box sx={THUMB_SX} style={{ top: thumbCenter - THUMB_H / 2 }} />
       </Box>
       {/* Value box (as the plugin's number field) */}
       <Box

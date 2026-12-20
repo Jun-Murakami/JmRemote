@@ -2,7 +2,7 @@ import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import { formatMeterDb, type MeterScale } from './meterScale';
 import type { LevelFrame } from './meterTicker';
-import { type MeterReader, useMeterHold } from './useMeterHold';
+import { type MeterReader, useMeterHoldText } from './useMeterHold';
 import type { WaveformFields } from './waveformRing';
 import { ZeroGainReductionBar } from './ZeroGainReductionBar';
 import { ZeroMeterBar } from './ZeroMeterBar';
@@ -87,16 +87,26 @@ function HoldButton({
   );
 }
 
-function HoldText({ text, width }: { text: string; width: number }) {
+/** A hold read-out: its text is written by useMeterHoldText (no React render per change). */
+function HoldText({
+  textRef,
+  width,
+}: {
+  textRef: (el: HTMLElement | null) => void;
+  width: number;
+}) {
   return (
     <Typography
+      ref={textRef}
       variant="caption"
       sx={{ fontSize: '10px', lineHeight: 1, width, textAlign: 'center', whiteSpace: 'nowrap' }}
-    >
-      {text}
-    </Typography>
+    />
   );
 }
+
+const levelText = (db: number) => formatMeterDb(db, LEVEL_SCALE.minDb);
+const lkfsText = (db: number) => formatMeterDb(db, LKFS_SCALE.minDb);
+const grText = (db: number) => `-${Math.max(0, db).toFixed(1)}`;
 
 /**
  * IN or OUT: L / R bars (Peak or RMS) or one LKFS bar (Momentary), with hold read-outs. Keyed by
@@ -120,8 +130,12 @@ function LevelColumn({
   header?: number;
 }) {
   const barWidth = Math.max(4, Math.floor((width - GAP) / 2));
-  const holdL = useMeterHold(momentary ?? left, momentary ? LKFS_SCALE.minDb : LEVEL_SCALE.minDb);
-  const holdR = useMeterHold(right, LEVEL_SCALE.minDb);
+  const holdL = useMeterHoldText(
+    momentary ?? left,
+    momentary ? LKFS_SCALE.minDb : LEVEL_SCALE.minDb,
+    momentary ? lkfsText : levelText,
+  );
+  const holdR = useMeterHoldText(right, LEVEL_SCALE.minDb, levelText);
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', width }}>
       <Box
@@ -183,11 +197,11 @@ function LevelColumn({
         }}
       >
         {momentary ? (
-          <HoldText text={formatMeterDb(holdL.hold, LKFS_SCALE.minDb)} width={width} />
+          <HoldText textRef={holdL.ref} width={width} />
         ) : (
           <>
-            <HoldText text={formatMeterDb(holdL.hold, LEVEL_SCALE.minDb)} width={barWidth} />
-            <HoldText text={formatMeterDb(holdR.hold, LEVEL_SCALE.minDb)} width={barWidth} />
+            <HoldText textRef={holdL.ref} width={barWidth} />
+            <HoldText textRef={holdR.ref} width={barWidth} />
           </>
         )}
       </HoldButton>
@@ -208,7 +222,7 @@ function GrColumn({
   compact: boolean;
   header?: number;
 }) {
-  const hold = useMeterHold(read, 0);
+  const hold = useMeterHoldText(read, 0, grText);
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', width }}>
       <Box sx={{ height: header, display: 'flex', alignItems: 'flex-end', pb: '3px' }}>
@@ -216,14 +230,14 @@ function GrColumn({
       </Box>
       <ZeroGainReductionBar read={read} width={width} height={height} compact={compact} />
       <HoldButton label="Reset gain reduction hold" onReset={hold.reset}>
-        <HoldText text={`-${Math.max(0, hold.hold).toFixed(1)}`} width={width} />
+        <HoldText textRef={hold.ref} width={width} />
       </HoldButton>
     </Box>
   );
 }
 
 function ThinOutColumn({ read, height }: { read: MeterReader; height: number }) {
-  const hold = useMeterHold(read, LEVEL_SCALE.minDb);
+  const hold = useMeterHoldText(read, LEVEL_SCALE.minDb, levelText);
   return (
     <Box
       sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', width: ZERO_THIN_BAR }}
@@ -239,7 +253,7 @@ function ThinOutColumn({ read, height }: { read: MeterReader; height: number }) 
         height={height}
       />
       <HoldButton label="Reset OUT hold" onReset={hold.reset}>
-        <HoldText text={formatMeterDb(hold.hold, LEVEL_SCALE.minDb)} width={ZERO_THIN_BAR + 8} />
+        <HoldText textRef={hold.ref} width={ZERO_THIN_BAR + 8} />
       </HoldButton>
     </Box>
   );
