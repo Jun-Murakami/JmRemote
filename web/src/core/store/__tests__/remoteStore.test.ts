@@ -392,6 +392,69 @@ describe('remoteStore on the wire', () => {
     }
   });
 
+  it("waits for a command's result (the value box asks the plugin to read text)", async () => {
+    const store = useRemoteStore;
+    store.getState().connectWithPairToken(PAIR_TOKEN);
+    let sock = lastSocket();
+    sock.serverOpen();
+    sock.serverSend(fixture('auth.challenge.json'));
+    sock.serverSend(fixture('auth.pending.device.json'));
+    sock.serverSend(fixture('auth.ok.json'));
+    sock.serverSend(fixture('instances.list.json'));
+    store.getState().selectInstance(INSTANCE_ID);
+    const ask = () =>
+      store.getState().requestCommand({
+        command: 'param.parseText',
+        args: { paramId: 'MASTER_VOLUME', text: '-6 dB' },
+      });
+    const lastInvokeId = () => {
+      const msg = JSON.parse(sock.sent.at(-1) as string) as { type: string; id: string };
+      expect(msg.type).toBe('command.invoke');
+      return msg.id;
+    };
+
+    // Answered.
+    const answered = ask();
+    const id = lastInvokeId();
+    sock.serverSend(
+      JSON.stringify({
+        v: 1,
+        type: 'command.result',
+        id,
+        payload: { ok: true, data: { value: 0.8 } },
+      }),
+    );
+    expect(await answered).toEqual({ ok: true, data: { value: 0.8 } });
+
+    // Refused by the plugin.
+    const refused = ask();
+    sock.serverSend(
+      JSON.stringify({
+        v: 1,
+        type: 'command.result',
+        id: lastInvokeId(),
+        payload: { ok: false, error: 'INVALID_PAYLOAD' },
+      }),
+    );
+    expect(await refused).toEqual({ ok: false, error: 'INVALID_PAYLOAD', data: undefined });
+
+    // No answer.
+    const silent = ask();
+    vi.advanceTimersByTime(5000);
+    expect(await silent).toEqual({ ok: false, error: 'TIMEOUT' });
+
+    // The connection drops while waiting.
+    const dropped = ask();
+    sock.serverDrop();
+    expect(await dropped).toEqual({ ok: false, error: 'DISCONNECTED' });
+    vi.advanceTimersByTime(500);
+    sock = lastSocket();
+    sock.serverOpen();
+    sock.serverSend(fixture('auth.challenge.json'));
+    sock.serverSend(fixture('auth.ok.json'));
+    store.getState().leaveInstance();
+  });
+
   it('sent only valid ClientToHubMessages', () => {
     const sent = allSent();
     expect(sent.length).toBeGreaterThan(0);

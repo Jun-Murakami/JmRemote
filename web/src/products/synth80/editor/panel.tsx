@@ -5,13 +5,23 @@
 //    scrolls the panel, so a pass over the panel never changes a value (a mouse may still click
 //    the rail to jump there);
 //  - a knob turns with a vertical drag that starts on it;
-//  - a double tap on a cap or a knob returns it to the plugin's default.
+//  - a double tap on a cap or a knob returns it to the plugin's default;
+//  - tapping the value under it, or holding the cap / knob, opens the value box (the plugin's
+//    ValueInputPopper): the plugin reads the typed text as its readouts are written
+//    (param.parseText), Synth-80 also takes the MKS-80 panel's 0-100.
 // The value under a fader or knob is the plugin's own readout (displayText).
 import Box from '@mui/material/Box';
 import ButtonBase from '@mui/material/ButtonBase';
 import { alpha, darken, lighten } from '@mui/material/styles';
 import { type CSSProperties, createContext, memo, type ReactNode, useContext, useRef } from 'react';
-import type { ParamControl } from '../../../core';
+import {
+  openValueEntry,
+  type ParamControl,
+  parseEntryNumber,
+  useLongPress,
+  useRequestCommand,
+  type ValueEntryMode,
+} from '../../../core';
 import { monoFontFamily } from '../../../design';
 import { type ParamRef, splitReadout, useParamRef } from './model';
 
@@ -78,6 +88,122 @@ function capture(e: React.PointerEvent<Element>) {
 function resetToDefault(control: ParamControl) {
   const p = control.param;
   if (p) control.commit(p.defaultNorm);
+}
+
+// ---- value box ----------------------------------------------------------------------------------
+
+/**
+ * What the value box offers. Synth-80 (panelValues) also takes the MKS-80 panel's 0-100 (the
+ * plugin's default entry mode), Synth81Z only the readout's own units.
+ */
+export const ValueEntryOptionsContext = createContext<{ panelValues: boolean }>({
+  panelValues: false,
+});
+
+const ENTRY_MODE_KEY = 'jmremote.synth80.valueEntryMode';
+
+function storedEntryMode(): string {
+  try {
+    return localStorage.getItem(ENTRY_MODE_KEY) === 'raw' ? 'raw' : 'panel';
+  } catch {
+    return 'panel';
+  }
+}
+
+function storeEntryMode(id: string) {
+  try {
+    localStorage.setItem(ENTRY_MODE_KEY, id);
+  } catch {
+    // Not remembered (private browsing): the box starts in 0-100 next time.
+  }
+}
+
+/** A readout's value that is a plain non-negative number (digits and a point on the keyboard). */
+const isPlainNumber = (v: string) => /^\d*\.?\d+$/.test(v);
+
+export const COULD_NOT_READ = (text: string) => `Could not read "${text}".`;
+export const NO_ANSWER = 'No answer from the plugin. Try again.';
+
+/**
+ * Opens the value box for a parameter control: the readout's units, read by the plugin
+ * (param.parseText), and with panelValues the 0-100 of the MKS-80 panel. The value is then set
+ * like a tap (control.commit), so a linked control (Whole mode) moves both tones.
+ */
+export function useParamEntry(
+  control: ParamControl,
+  label: string,
+  opts: { invert?: boolean; signed?: boolean; readout?: string; hint?: string },
+): (anchor?: Element | null) => void {
+  const { panelValues } = useContext(ValueEntryOptionsContext);
+  const requestCommand = useRequestCommand();
+  const latest = useRef({ control, opts });
+  latest.current = { control, opts };
+  return (anchor) => {
+    const { control: c, opts: o } = latest.current;
+    const p = c.param;
+    if (!p) return;
+    const shown = o.readout ?? (o.invert ? invertedReadout(p) : p.displayText);
+    const { value: shownValue, unit } = splitReadout(shown);
+    const displayNorm = o.invert ? 1 - p.value : p.value;
+    const raw: ValueEntryMode = {
+      id: 'raw',
+      label: unit || 'Value',
+      initialText: shownValue,
+      hint: o.hint ?? (unit ? `In ${unit}` : 'As shown under the control'),
+      keyboard: o.signed || !isPlainNumber(shownValue) ? 'text' : 'decimal',
+    };
+    const modes: ValueEntryMode[] = panelValues
+      ? [
+          {
+            id: 'panel',
+            label: '0-100',
+            initialText: String(Math.round(displayNorm * 100)),
+            hint: '0-100, as on the MKS-80 panel',
+            keyboard: 'numeric',
+          },
+          raw,
+        ]
+      : [raw];
+    openValueEntry({
+      anchor,
+      title: label.replace('\n', ' '),
+      modes,
+      mode: panelValues ? storedEntryMode() : 'raw',
+      onModeChange: storeEntryMode,
+      commit: async (text, mode) => {
+        const { control: cc, opts: oo } = latest.current;
+        const cp = cc.param;
+        if (!cp) return 'This control is not available now.';
+        if (mode === 'panel') {
+          const n = /^\d+$/.test(text) ? Number(text) : Number.NaN;
+          if (!(n >= 0 && n <= 100)) return 'Enter a whole number from 0 to 100.';
+          cc.commit(oo.invert ? 1 - n / 100 : n / 100);
+          return null;
+        }
+        let typed = text;
+        if (oo.invert) {
+          // The readout is mirrored inside the range: back to the plugin's own value.
+          const n = parseEntryNumber(text);
+          if (n === null || cp.minReal === undefined || cp.maxReal === undefined) {
+            return COULD_NOT_READ(text);
+          }
+          typed = String(cp.minReal + cp.maxReal - n);
+        }
+        const r = await requestCommand({
+          command: 'param.parseText',
+          args: { paramId: cp.id, text: typed },
+        });
+        const value = r.data?.value;
+        if (r.ok && typeof value === 'number' && Number.isFinite(value)) {
+          cc.commit(clamp01(value));
+          return null;
+        }
+        return r.error === 'DISCONNECTED' || r.error === 'TIMEOUT'
+          ? NO_ANSWER
+          : COULD_NOT_READ(text);
+      },
+    });
+  };
 }
 
 // ---- Section ------------------------------------------------------------------------------------
@@ -200,31 +326,64 @@ const READOUT_W = 56;
  * placed (it never sizes the control) and fully contained (`contain: strict`), so the browser lays
  * out and repaints that box only. It is centred on the control and may be wider than it.
  */
-function Readout({ text, minHeight = 23 }: { text: string | undefined; minHeight?: number }) {
+function Readout({
+  text,
+  minHeight = 23,
+  onTap,
+  label,
+}: {
+  text: string | undefined;
+  minHeight?: number;
+  /** Tapping the value opens the value box. */
+  onTap?: (anchor: HTMLElement) => void;
+  label?: string;
+}) {
   const { value, unit } = splitReadout(text);
+  const box: CSSProperties = { position: 'relative', width: '100%', height: minHeight };
+  const content = (
+    <span
+      style={{
+        display: 'block',
+        position: 'absolute',
+        left: '50%',
+        top: 0,
+        width: READOUT_W,
+        height: minHeight,
+        marginLeft: -READOUT_W / 2,
+        contain: 'strict',
+        fontSize: 9,
+        color: TEXT,
+        fontFamily: monoFontFamily,
+        lineHeight: 1.1,
+        textAlign: 'center',
+        whiteSpace: 'nowrap',
+      }}
+    >
+      <span style={{ display: 'block' }}>{value || '\u00a0'}</span>
+      {unit && <span style={{ display: 'block' }}>{unit}</span>}
+    </span>
+  );
+  if (!onTap) return <div style={box}>{content}</div>;
   return (
-    <div style={{ position: 'relative', width: '100%', height: minHeight }}>
-      <div
-        style={{
-          position: 'absolute',
-          left: '50%',
-          top: 0,
-          width: READOUT_W,
-          height: minHeight,
-          marginLeft: -READOUT_W / 2,
-          contain: 'strict',
-          fontSize: 9,
-          color: TEXT,
-          fontFamily: monoFontFamily,
-          lineHeight: 1.1,
-          textAlign: 'center',
-          whiteSpace: 'nowrap',
-        }}
-      >
-        <span style={{ display: 'block' }}>{value || '\u00a0'}</span>
-        {unit && <span style={{ display: 'block' }}>{unit}</span>}
-      </div>
-    </div>
+    <button
+      type="button"
+      aria-label={label ? `${label.replace('\n', ' ')} value` : undefined}
+      onClick={(e) => onTap(e.currentTarget)}
+      style={{
+        ...box,
+        display: 'block',
+        padding: 0,
+        margin: 0,
+        border: 'none',
+        background: 'none',
+        font: 'inherit',
+        color: 'inherit',
+        cursor: 'pointer',
+        touchAction: 'manipulation',
+      }}
+    >
+      {content}
+    </button>
   );
 }
 
@@ -494,11 +653,27 @@ export function Fader({
   const { accent, locked } = usePanelStyle();
   const frame = useFrameSetter(control);
   const railRef = useRef<HTMLDivElement | null>(null);
-  const drag = useRef<{ y0: number; v0: number; h: number; moved: boolean } | null>(null);
+  const drag = useRef<{
+    y0: number;
+    v0: number;
+    h: number;
+    moved: boolean;
+    el: HTMLElement;
+  } | null>(null);
   const doubleTap = useDoubleTap(() => resetToDefault(control));
   const p = control.param;
   const value = p?.value ?? 0;
   const disabled = locked || p === undefined;
+  const openEntry = useParamEntry(control, label, { signed: bipolar, readout });
+  // Holding the cap: the gesture ends (nothing moved) and the value box opens.
+  const longPress = useLongPress(() => {
+    const d = drag.current;
+    if (!d || d.moved) return;
+    drag.current = null;
+    frame.flush();
+    control.end();
+    openEntry(d.el);
+  });
 
   const quantize = (v: number) =>
     steps && steps > 1 ? Math.round(clamp01(v) * (steps - 1)) / (steps - 1) : clamp01(v);
@@ -514,18 +689,22 @@ export function Fader({
       v0,
       h: Math.max(1, rail.getBoundingClientRect().height),
       moved: false,
+      el: e.currentTarget,
     };
     control.begin();
+    longPress.start();
   };
   const move = (e: React.PointerEvent<HTMLElement>) => {
     const d = drag.current;
     if (!d) return;
     const dy = e.clientY - d.y0;
     if (!d.moved && Math.abs(dy) < 2) return;
+    if (!d.moved) longPress.cancel();
     d.moved = true;
     frame.set(quantize(d.v0 - dy / d.h));
   };
   const end = () => {
+    if (longPress.consumeFired()) return;
     const d = drag.current;
     if (!d) return;
     drag.current = null;
@@ -600,7 +779,11 @@ export function Fader({
         </div>
       </div>
       <div style={READOUT_GAP}>
-        <Readout text={readout ?? p?.displayText} />
+        <Readout
+          text={readout ?? p?.displayText}
+          label={label}
+          onTap={disabled ? undefined : openEntry}
+        />
       </div>
     </div>
   );
@@ -732,7 +915,7 @@ export function Knob({
   const control = controlProp ?? own;
   const { accent, locked } = usePanelStyle();
   const frame = useFrameSetter(control);
-  const drag = useRef<{ y0: number; v0: number; moved: boolean } | null>(null);
+  const drag = useRef<{ y0: number; v0: number; moved: boolean; el: HTMLElement } | null>(null);
   const doubleTap = useDoubleTap(() => resetToDefault(control));
   const p = control.param;
   const value = invert ? 1 - (p?.value ?? 0) : (p?.value ?? 0);
@@ -740,24 +923,37 @@ export function Knob({
   const disabled = locked || p === undefined;
   const quantize = (v: number) =>
     steps && steps > 1 ? Math.round(clamp01(v) * (steps - 1)) / (steps - 1) : clamp01(v);
+  const openEntry = useParamEntry(control, label, { invert, signed: bipolar, readout });
+  // Holding the knob: the gesture ends (nothing moved) and the value box opens.
+  const longPress = useLongPress(() => {
+    const d = drag.current;
+    if (!d || d.moved) return;
+    drag.current = null;
+    frame.flush();
+    control.end();
+    openEntry(d.el);
+  });
 
   const down = (e: React.PointerEvent<HTMLDivElement>) => {
     if (disabled) return;
     e.stopPropagation();
     capture(e);
-    drag.current = { y0: e.clientY, v0: value, moved: false };
+    drag.current = { y0: e.clientY, v0: value, moved: false, el: e.currentTarget };
     control.begin();
+    longPress.start();
   };
   const move = (e: React.PointerEvent<HTMLDivElement>) => {
     const d = drag.current;
     if (!d) return;
     const dy = e.clientY - d.y0;
     if (!d.moved && Math.abs(dy) < 3) return;
+    if (!d.moved) longPress.cancel();
     d.moved = true;
     const v = quantize(d.v0 - dy / PX_PER_FULL_RANGE);
     frame.set(invert ? 1 - v : v);
   };
   const up = () => {
+    if (longPress.consumeFired()) return;
     const d = drag.current;
     if (!d) return;
     drag.current = null;
@@ -800,7 +996,12 @@ export function Knob({
             zIndex: 1,
           }}
         >
-          <Readout text={text} minHeight={20} />
+          <Readout
+            text={text}
+            minHeight={20}
+            label={label}
+            onTap={disabled ? undefined : openEntry}
+          />
         </div>
       </div>
     </div>

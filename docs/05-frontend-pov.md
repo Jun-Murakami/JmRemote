@@ -91,7 +91,8 @@
        - **GLOBAL**: MASTER〜MOD & AFTER TOUCH と、液晶の OVERSAMPLING / POLYPHONY。水色の帯で、Lower の暗転はしない（演奏系は編集中のトーン）。縦向きは 4 段（液晶は MOD & AFTER TOUCH の横で 2 つを縦に積む）、横向きはプラグインの演奏系の段を 2 段に。
        - 倍率の目安（ブラウザで確認）: 390×844 は MOD 1.35・VCO 1.18・VCF 1.32・VCA 1.18・GLOBAL 0.97、844×390 は 1.0〜1.13（GLOBAL 0.79）、1180×820 は 1.4〜2、820×1180 は 1.6〜2。
      - **フルモード**: プラグインのパネルをほぼそのまま並べ、指でスクロールしながら操作する（`products/synth80/editor/`）。行と列の比率はプラグインの `ToneEditorRows` と App.tsx の演奏系の段と同じで、上から LFO-1〜MIXER（VCO-1 と VCO-2 の境目に SYNC）、HPF〜ENV-2、MASTER〜MOD & AFTER TOUCH、液晶の段（エフェクトチェーン・選んだスロットのノブ・EFFECT LOCK・PATCH VOLUME・OVERSAMPLING・POLYPHONY）と金属の上の VOLUME とメーター。部品（セクションの帯、目盛り付きのフェーダー、240° のノブ、縦のセレクタ、波形の絵、SYNC / KNOB の切り替え、ADSR のグラフ）はプラグインの全サイズ時の見た目に合わせた。パネルの設計幅はプラグインの全サイズの窓と同じ 1240px（操作子をその大きさで描くため）。プラグインの grid と同じく、どのセクションも中身より狭くならない（1fr = minmax(auto, 1fr)）。それより広い画面（12.9 インチの iPad の横など）は全幅が見える。幅が 992px（設計幅の 8 割）以上 1240px 未満の画面（10 インチ級の iPad の横：10.9 インチで約 93 %、10.2 インチで約 85 %）はパネル全体を CSS の `transform: scale` で幅に合わせて縮め、横にはスクロールしない。それより狭い画面（スマホ、タブレットの縦）は全サイズのまま縦横にスクロールする。縮めたときも指の動きと操作子がずれないよう、フェーダー・ADSR・白い VOLUME フェーダーの計算は画面上の大きさ（`getBoundingClientRect`）で行い、エフェクトチェーンの並べ替え（dnd-kit）は移動量を縮小率で割り戻す。液晶の段は Synth-80 FX ビューの部品（`synth80fx/rack.tsx`）を共有する。
-     - 指での操作: フェーダーはつまみ（周りの 40×44px）からだけ動き、レールの他の場所に触れるとパネルがスクロールする（なぞっただけで値が変わらない。マウスはレールをクリックしてそこへ飛べる）。ノブはその上から縦にドラッグ（200px で全範囲）。つまみ・ノブのダブルタップで既定値。ADSR のグラフは点の周り 34px からドラッグ。操作子のつかむところはどれも `touch-action: none` の HTML 要素で、操作中はパネルがスクロールしない（iOS Safari は SVG の図形の `touch-action` を見ないので、ADSR の点も HTML の箱でつかむ）。値の直接入力（プラグインの数値入力）はまだ無い。
+     - 指での操作: フェーダーはつまみ（周りの 40×44px）からだけ動き、レールの他の場所に触れるとパネルがスクロールする（なぞっただけで値が変わらない。マウスはレールをクリックしてそこへ飛べる）。ノブはその上から縦にドラッグ（200px で全範囲）。つまみ・ノブのダブルタップで既定値。ADSR のグラフは点の周り 34px からドラッグ。操作子のつかむところはどれも `touch-action: none` の HTML 要素で、操作中はパネルがスクロールしない（iOS Safari は SVG の図形の `touch-action` を見ないので、ADSR の点も HTML の箱でつかむ）。
+     - 数値入力（プラグインの `ValueInputPopper`）: フェーダー・ノブの下の値をタップするか、つまみ・ノブを動かさずに 0.45 秒押し続けると、数値入力ボックスが開く（§3「数値入力ボックス」）。読み値と同じ書き方で打つと、プラグインが読んで（`param.parseText`）、スマホがその値を 1 回の操作として設定する（Whole モードでは上下の音色が一緒に動く。BALANCE のように向きが逆のノブは、表示どおりの値で打てばよい）。Synth-80 は右下の切り替えで MKS-80 のパネルの 0-100（整数。プラグインの既定と同じく最初はこちら。最後に選んだ方を覚える）と読み値の単位を選べる。
      - 読み値はプラグインの `displayText`（画面と同じ書き方。[02](02-protocol.md)）を最後の空白で値と単位に分けて出す。BALANCE は Upper が左（プラグインの既定のタブ順）なので、ノブと読み値を反転して出す。
      - Upper / Lower の同期はプラグインの画面（`toneMirror.ts`）と同じ: KEY MODE Whole のとき、演奏系（OCT SHIFT〜MOD & AFTER TOUCH の 13 個）の操作は両方のトーンに書き、Whole に切り替えると Upper の値を Lower に写す。トーンの LINK（エディタだけが知る状態）はスマホでは扱わない。Whole では Lower のトーンの段を暗くする（演奏系の段は暗くしない）。
      - 効かない設定は薄く出す（SPLIT POINT は Split-1 以外、BALANCE は Whole、UNISON DETUNE は Solo / Poly-1、LFO-2 RATE は SELECT が VCF）。
@@ -111,7 +112,8 @@
      - 左の列（朱赤）: ALGORITHM（アルゴリズム図。各 OP の箱の右に周波数。タップで 8 つの図から選ぶ。選択画面は画面に収まるよう 4×2・8×1・2×4 のうち図がいちばん大きくなる並びを選び、スクロールしない。右に Feedback）、LFO（Wave Form・Sync・6 本のフェーダー・Amp Enable の OP1〜4）、下の段に MOD WHEEL・PORTAMENT（Mono/Poly・Porta Mode・Porta Time）・FUNCTION（Bend Range・Transpose・Hardware Params の OPEN）。OPEN はフット / ブレスの範囲、各 OP の EG Bias Sens、フットスイッチ（Sustain / Porta。`PORTAMENTO_FOOT_SWITCH` を反対に揃える）、Reverb Rate のダイアログ。
      - 右に OP1〜OP4 の行（白の操作子、OP ごとの枠と薄い地の色）と列の見出し。各行は OP 名のバー（On / Off）、波形 W1〜W8、周波数の欄と Ratio / Fixed、Fixed Range（Ratio のときは薄く表示）、Coarse、Fine、Detune、Output、Velocity Sens、EG（グラフの点をドラッグ、下に AR・D1R・D1L・D2R・RR のノブ）、EG Shift（OP1 は実機どおり Off 固定で薄く表示）、Rate / Level Scaling。行の左右にアルゴリズムの信号線（左に変調と OP4 の帰還、右にキャリアの出力）。
      - 周波数の欄（プラグインの FreqReadoutBox）: 上下のドラッグで、プラグインで修飾キー（Ctrl / Cmd / Shift）を押しながらドラッグしたときと同じく、実機が出せる次の値へ 1 つずつ動く（6px ごと）。COARSE と FINE を一緒に書く。整数比ずつ大きく動かすのは Coarse のフェーダー。
-     - 下段: Synth-80 と共有の LCD 行（エフェクトチェーン・スロットのノブ・EFFECT LOCK・PATCH VOLUME）の右端に MASTER TUNE（横スライダー、つまみから動く、ダブルタップで 0）と POLYPHONY（8 / 16 / 24 / 32）、右に VOLUME（-30〜+12 dB の目盛り）とメーター。
+     - 下段: Synth-80 と共有の LCD 行（エフェクトチェーン・スロットのノブ・EFFECT LOCK・PATCH VOLUME）の右端に MASTER TUNE（横スライダー、つまみから動く、ダブルタップで 0、値のタップか長押しで数値入力。整数 -64..+63）と POLYPHONY（8 / 16 / 24 / 32）、右に VOLUME（-30〜+12 dB の目盛り）とメーター。
+     - 数値入力: Synth-80 と同じ（フェーダー・ノブの値のタップか長押し。読み値の単位だけで、0-100 の切り替えは無い。プラグインと同じ）。周波数の欄（FULL・OP ページ）はタップか長押し、ALG ページはノブの下の値のタップかノブの長押しで、比（Fixed のときは Hz。`1.76k` = 1760）を打つと、実機が出せるいちばん近い値に COARSE と FINE を書く（プラグインの `parseFreqEntry`）。ミキサーの値はプラグインにも数値入力が無いので無い。
      - 操作子・フェーダー・ノブ・セレクタは Synth-80 の部品（`synth80/editor/panel.tsx`）を使い、ラベルは Synth81Z のとおり大文字にしない（`mixedCaseLabels`）。スクロール箱（`ScaledPanel`：スマホは原寸でスクロール、幅 992px 以上の画面は横幅に縮小）と LCD 行（`EffectLcdRow`）は Synth-80 と共有する。12.9 インチ iPad の横（1366px）は約 97% で全体が 1 画面に収まり、10.9 インチの横は約 83%。
      - PERFORMANCE のとき: プラグインは音色エディタの代わりに 8 パートのミキサーを出し、パネルの音色パラメータは SINGLE のものなので、スマホは音色の欄の代わりに「パートはプラグインのミキサーで編集する・音色は SINGLE で」と案内する（エフェクトと VOLUME は両モード共通なので残す）。
      - アルゴリズム・周波数・EG の形・波形の計算はプラグインの `algorithms.ts` / `algorithmLayout.ts` / `flowLanes.ts` / `freqReadout.ts` / `freqEntry.ts` / `egShape.ts` / `opzWaveform.ts` を移した。各パラメータの実機の整数範囲は `params.ts` の `OP_RANGES` / `VOICE_RANGES`。
@@ -140,6 +142,12 @@
 - **誤ジェスチャー防止**:
   - ドラッグ操作子に `touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;`、ボタンに `touch-action: manipulation;` を適用。
   - Pointer Events（`setPointerCapture`）で統一し、開始時の **`activePointerId` を厳密照合**（マルチタッチ時の別指 `pointerup` 誤終了防止。鍵盤は `Map<pointerId, note>` で管理）。
+- **数値入力ボックス**（`core/components/ValueEntryBox.tsx`。Synth-80・Synth-80 FX・Synth81Z）:
+  - 画面全体で 1 つ。プラグインの `ValueInputPopper` と同じく、タップした値（長押しなら押さえた操作子）のすぐ下に出し、下に入らなければ上、どちらにも入らなければ入るいちばん下に置く。左右は画面の内側に収める。「画面」は visual viewport（キーボードが出ている間はその上の見えている部分）で、キーボードの出入り・回転のたびに置き直す。外側をタップすると何も変えずに閉じる。SET か Enter で確定し、読めない文字はボックスを閉じずに赤で知らせる。
+  - 開き方: 値のタップ（ハンドラの中でボックスを描いて入力欄にフォーカスするので、iOS でもキーボードが出る）か、操作子を動かさずに 0.45 秒押し続ける（`useLongPress`。その時点でドラッグの操作を閉じ、指を離したときに入力欄にフォーカスする：iOS はタッチのイベントの中のフォーカスでないとキーボードを出さない）。押し続けたときはダブルタップに数えない。
+  - 文字の読み方: パラメータの読み値はプラグインが読む（`param.parseText`、[02](02-protocol.md)）。スマホが自分で値にするもの（エフェクトのノブは fxMeta、PATCH VOLUME・VOLUME は dB、Synth-80 の 0-100、Synth81Z の周波数）は `parseEntryNumber`（数値、`k` = ×1000、後ろに単位を付けてもよい。プラグイン側の読み方と同じ規則）。Demo Mode は `param.parseText` に、デモの読み値を範囲全体で見て答える（`parseTextByReadout`。打った数値を表示する値の範囲の真ん中）。
+  - キーボード: 0-100 は数字だけ、符号やラベルが無い値は数字と小数点、それ以外（負の値、ラベル）は文字も打てるキーボード。入力欄は 16px（iOS は小さい入力欄にフォーカスするとページを拡大する）。
+  - コマンドの答えを待つ `requestCommand`（`command.result` を 5 秒まで待つ。切断・時間切れは `ok: false` で返し、例外は投げない）。
 - **ダブルタップリセット（誤爆防止）**:
   - `dblclick` に頼らず、カスタム Pointer 判定で「**300ms 以内かつ移動量 10px 未満**」のときのみ `param.begin` → `param.set(defaultNorm)` → `param.end` を送信。
 - **`param.end` 送信漏れ防止 & 最終値フラッシュ**:
@@ -179,7 +187,7 @@
 - **製品の追加**: `src/products/<pluginType>/` にビュー（任意で Demo 用の `DemoInstance`）を作り、`registry.ts` の `PRODUCTS` に加える。製品側は WebSocket と store に直接触れない（Biome の `noRestrictedGlobals` / `noRestrictedImports` で禁止）。
 - **汎用ビュー**: `instance.snapshot` のパラメータ記述から、宣言順に操作子を並べる。`float` → フェーダー（`displayText` を表示）、`bool` → トグル（0.5 以上で ON）、ラベルが 2 個以上の `enum` → ラベルごとのボタン（正規化値 = index / (個数 − 1)）、ラベルのない `enum` と未知の `kind` → フェーダー。操作は製品ビューと同じ core の begin / set / end を通る。
 - **Zero シリーズの操作子（`core/zero/`）**: ZeroLimit で `ZeroGainReductionBar`（上から伸びる GR メーター、0〜30 dB）と `ZeroWaveformView`（波形、slice のリング `waveformRing.ts`。目盛りと範囲は引数）を追加し、ZeroComp で IN / GR / OUT のメーター一式を `ZeroIoMeterBlock` / `ZeroThinGrOut`（`ZeroIoMeters.tsx`）として共通化した（ZeroLimit と ZeroComp は同じ名前のメーター項目を送る）。ZeroEQ で回転ノブ `ZeroKnob`（プラグインと同じ 240° の円弧）と、スペクトラムを読む `latestSpectrum()`（`meterTicker.ts`）を足した。波形のように毎フレームのデータを漏らさず使う部品は `subscribeLevelFrames`（届いたフレームごと）で受け、描画は共通の rAF ループ（`subscribeMeterFrames`）で変化があったときだけ行う。 ZeroEQ / ZeroComp / ZeroLimit / MixCompare の WebUI は同じ部品の系統（縦フェーダーの見た目、横スライダー、キャンバスのメーター）なので、製品ビューはここから組む。範囲・カーブ・目盛りは引数で渡す（MixCompare のメーターは -60..0dB で -24dB を中央、ZeroComp / Limit は -30..0dB で -15dB）。色は `zeroControlColors`（`design/tokens.ts`）。スマホ向けに操作だけ変えている:
-  - 縦フェーダーは**相対ドラッグ**（触れただけでは値が飛ばない）、**ダブルタップで既定値**（プラグインの Ctrl+クリックの代わり）、値の欄をタップして入力。指が動くまで DAW のジェスチャーを始めないので、触れただけで空のオートメーションが残らない。
+  - 縦フェーダーは**相対ドラッグ**（触れただけでは値が飛ばない）、**ダブルタップで既定値**（プラグインの Ctrl+クリックの代わり）、値の欄をタップして入力（Synth-80 系の白いフェーダーと LCD のノブは、値のタップか長押しで数値入力ボックス。§3）。指が動くまで DAW のジェスチャーを始めないので、触れただけで空のオートメーションが残らない。
   - 横スライダーはタップした位置へ移る。つまみは常に表示（スマホにはホバーがない）。
   - ノブは上下のドラッグで回す（触れただけでは値が飛ばない）。`touch-action: pan-x` なので、ノブの上で横に指を動かすと列のスクロールになる。ダブルタップで既定値、値の欄をタップして入力。
   - メーターは 1 本の rAF ループ（`meterTicker`）で全部描き、ページが隠れている間は止める。数値表示は 100ms 以下に間引いて再描画する。

@@ -60,6 +60,13 @@ describe('knob values (as synth80-effects.ts)', () => {
     expect(formatKnob(k, 0.5)).toBe('Hall');
     expect(parseKnob(k, 'plate')).toBe(1);
     expect(parseKnob(k, 'nope')).toBeNull();
+    // Numbers as the readout writes them, with or without the unit ("k" = x1000, "," = ".").
+    const rate = knob({ min: 0, max: 10, unit: 'Hz', precision: 2 });
+    expect(parseKnob(rate, '2.5')).toBe(0.25);
+    expect(parseKnob(rate, '2.5 Hz')).toBe(0.25);
+    expect(parseKnob(rate, '2,5')).toBe(0.25);
+    expect(parseKnob(rate, '0.005k')).toBe(0.5);
+    expect(parseKnob(rate, '1/2')).toBeNull();
     expect(snapKnob(k, 0.4)).toBe(0.5);
     expect(formatKnob(knob({ min: 0, max: 100, unit: '%', precision: 0 }), 0.5)).toBe('50 %');
     expect(formatKnob(knob({ min: 0, max: 1 }), 0.25)).toBe('0.25');

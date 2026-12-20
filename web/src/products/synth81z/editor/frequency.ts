@@ -2,6 +2,7 @@
 // components/tx81z/freqReadout.ts and freqEntry.ts): a ratio ("1.00", from COARSE and FINE) or,
 // in Fixed mode, a frequency in Hz (from RANGE, COARSE's upper bits and FINE). The frequency box
 // steps through the values the hardware can make and writes COARSE and FINE together.
+import { parseEntryNumber } from '../../../core';
 
 /** COARSE 0..63 → [the multiple field, the coarse detune] (OPZ register layout). */
 const COARSE_TABLE: readonly (readonly [number, number])[] = [
@@ -165,6 +166,15 @@ export function freqCandidates(fixed: boolean, range: number): readonly FreqCand
   if (fixed) return fixedCandidates(range);
   ratioCache ??= buildRatioCandidates();
   return ratioCache;
+}
+
+/**
+ * Typed text → the candidate closest to it (the plugin's parseFreqEntry): a ratio, or Hz when
+ * fixed ("440", "1.76k", "440 Hz"). null when it is not a number.
+ */
+export function parseFreqEntry(cands: readonly FreqCandidate[], text: string): number | null {
+  const v = parseEntryNumber(text);
+  return v === null ? null : nearestIndex(cands, v);
 }
 
 function nearestIndex(cands: readonly FreqCandidate[], target: number): number {

@@ -9,7 +9,7 @@ import type {
   ParamDescriptor,
   PublicInstanceInfo,
 } from '../protocol/types';
-import { type ConnectionPhase, useRemoteStore } from './store/remoteStore';
+import { type CommandOutcome, type ConnectionPhase, useRemoteStore } from './store/remoteStore';
 
 export interface ParamControl {
   /** Current definition and value; undefined until the snapshot lists the parameter. */
@@ -133,6 +133,15 @@ export function useLevelFieldIndex(): Readonly<Record<string, number>> {
 export function useInvokeCommand(): (request: CommandRequest) => void {
   const invokeCommand = useRemoteStore((s) => s.invokeCommand);
   return useMemo(() => (request: CommandRequest) => invokeCommand(request), [invokeCommand]);
+}
+
+/**
+ * Sends a command and waits for its answer (remoteStore.requestCommand): never rejects, a lost
+ * connection or no answer comes back as ok: false.
+ */
+export function useRequestCommand(): (request: CommandRequest) => Promise<CommandOutcome> {
+  const requestCommand = useRemoteStore((s) => s.requestCommand);
+  return useMemo(() => (request: CommandRequest) => requestCommand(request), [requestCommand]);
 }
 
 export function useConnectionPhase(): ConnectionPhase {

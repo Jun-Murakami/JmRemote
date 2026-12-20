@@ -6,15 +6,18 @@ import Box from '@mui/material/Box';
 import ButtonBase from '@mui/material/ButtonBase';
 import { alpha, darken, lighten } from '@mui/material/styles';
 import { useRef } from 'react';
-import { useParam, useParamAccess } from '../../../core';
+import { openValueEntry, useLongPress, useParam, useParamAccess } from '../../../core';
 import { monoFontFamily } from '../../../design';
-import { usePanelStyle, verticalGroupRadius } from '../../synth80/editor/panel';
+import { COULD_NOT_READ, usePanelStyle, verticalGroupRadius } from '../../synth80/editor/panel';
 import { normOf, OP, OP_RANGES, type OpParam, opId, type PanelOp, rawOf } from '../params';
 import {
   currentCandidateIndex,
   type FreqSetting,
+  fixedFrequencyHz,
   formatFreq,
   freqCandidates,
+  parseFreqEntry,
+  ratioForCoarseFine,
   resolveCoarse,
   stepCandidateIndex,
 } from './frequency';
@@ -258,16 +261,78 @@ export function useOpFreqText(op: PanelOp): string {
 }
 
 /**
+ * The value box for an operator's frequency (the plugin's FreqReadoutBox entry): a ratio, or Hz
+ * when fixed; the closest value the TX81Z can make is written (COARSE and FINE in one gesture).
+ */
+export function useFreqEntry(op: PanelOp): (anchor?: Element | null) => void {
+  const coarse = useOpParam(op, OP.FREQUENCY);
+  const fine = useOpParam(op, OP.FREQUENCY_FINE);
+  const access = useParamAccess();
+  const latest = useRef({ coarse, fine, access });
+  latest.current = { coarse, fine, access };
+  return (anchor) => {
+    const s = readFreq(latest.current.access.get, op);
+    openValueEntry({
+      anchor,
+      title: `OP${op} Frequency`,
+      modes: [
+        {
+          id: 'freq',
+          label: s.fixed ? 'Hz' : 'Ratio',
+          initialText: s.fixed
+            ? String(fixedFrequencyHz(s.range, s.coarse, s.fine))
+            : ratioForCoarseFine(s.coarse, s.fine).toFixed(2),
+          hint: s.fixed ? 'Fixed frequency in Hz (1.76k = 1760)' : 'Ratio (the closest one is set)',
+          keyboard: 'decimal',
+        },
+      ],
+      commit: (text) => {
+        const { coarse: c, fine: f, access: a } = latest.current;
+        const now = readFreq(a.get, op);
+        const cands = freqCandidates(now.fixed, now.range);
+        const i = parseFreqEntry(cands, text);
+        if (i === null) return COULD_NOT_READ(text);
+        const cand = cands[i];
+        const nextCoarse = resolveCoarse(cand, now.fixed, now.coarse);
+        c.begin();
+        f.begin();
+        if (nextCoarse !== now.coarse) c.set(normOf(OP_RANGES.FREQUENCY, nextCoarse));
+        if (cand.fine !== now.fine) f.set(normOf(OP_RANGES.FREQUENCY_FINE, cand.fine));
+        c.end();
+        f.end();
+        return null;
+      },
+    });
+  };
+}
+
+/**
  * Steps an operator's frequency through the values the TX81Z can make (writing COARSE and FINE
  * together) from a vertical drag: up / down by the finest step, as the plugin's frequency box with
- * a modifier key held (whole ratios are on the Coarse fader).
+ * a modifier key held (whole ratios are on the Coarse fader). Holding it opens the value box, and
+ * with tapOpens (the readout box itself) so does a tap.
  */
-export function useFreqDrag(op: PanelOp) {
+export function useFreqDrag(op: PanelOp, { tapOpens = false }: { tapOpens?: boolean } = {}) {
   const coarse = useOpParam(op, OP.FREQUENCY);
   const fine = useOpParam(op, OP.FREQUENCY_FINE);
   const access = useParamAccess();
   const { locked } = usePanelStyle();
-  const drag = useRef<{ y: number; acc: number } | null>(null);
+  const drag = useRef<{
+    y: number;
+    y0: number;
+    acc: number;
+    moved: boolean;
+    el: HTMLElement;
+  } | null>(null);
+  const openEntry = useFreqEntry(op);
+  const longPress = useLongPress(() => {
+    const d = drag.current;
+    if (!d || d.moved) return;
+    drag.current = null;
+    coarse.end();
+    fine.end();
+    openEntry(d.el);
+  });
 
   const step = (dir: 1 | -1): boolean => {
     const s = readFreq(access.get, op);
@@ -290,13 +355,18 @@ export function useFreqDrag(op: PanelOp) {
     } catch {
       // The drag still follows the pointer while it stays over the box.
     }
-    drag.current = { y: e.clientY, acc: 0 };
+    drag.current = { y: e.clientY, y0: e.clientY, acc: 0, moved: false, el: e.currentTarget };
     coarse.begin();
     fine.begin();
+    longPress.start();
   };
   const onPointerMove = (e: React.PointerEvent<HTMLElement>) => {
     const d = drag.current;
     if (!d) return;
+    if (!d.moved && Math.abs(e.clientY - d.y0) >= 3) {
+      d.moved = true;
+      longPress.cancel();
+    }
     // Up raises the frequency.
     d.acc += d.y - e.clientY;
     d.y = e.clientY;
@@ -309,11 +379,14 @@ export function useFreqDrag(op: PanelOp) {
       }
     }
   };
-  const onPointerUp = () => {
-    if (!drag.current) return;
+  const onPointerUp = (e: React.PointerEvent<HTMLElement>) => {
+    if (longPress.consumeFired()) return;
+    const d = drag.current;
+    if (!d) return;
     drag.current = null;
     coarse.end();
     fine.end();
+    if (tapOpens && !d.moved && e.type === 'pointerup') openEntry(e.currentTarget);
   };
   return {
     onPointerDown,
@@ -327,7 +400,7 @@ export function useFreqDrag(op: PanelOp) {
 /** The frequency readout box over the Ratio / Fixed switch (the plugin's FreqReadoutBox). */
 export function FreqReadout({ op }: { op: PanelOp }) {
   const text = useOpFreqText(op);
-  const handlers = useFreqDrag(op);
+  const handlers = useFreqDrag(op, { tapOpens: true });
   const { disabled, ...events } = handlers;
   return (
     <Box

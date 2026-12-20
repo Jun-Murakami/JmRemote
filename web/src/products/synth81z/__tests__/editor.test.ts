@@ -17,6 +17,7 @@ import {
   fixedFrequencyHz,
   formatFreq,
   freqCandidates,
+  parseFreqEntry,
   ratioForCoarseFine,
   resolveCoarse,
   stepCandidateIndex,
@@ -24,6 +25,11 @@ import {
 import { opzWaveformSample } from '../editor/waveforms';
 import { formatSynth81zText, synth81zDemoParams } from '../editorDemo';
 import { allParamIds, normOf, OP_RANGES, rawOf, VOICE_RANGES } from '../params';
+
+function fixedFixedNearest(cands: readonly { value: number }[], target: number): number {
+  return cands.reduce((a, b) => (Math.abs(b.value - target) < Math.abs(a.value - target) ? b : a))
+    .value;
+}
 
 describe('algorithms (the plugin algorithmLayout.ts)', () => {
   it('places every operator once, carriers at the bottom, modulators above their targets', () => {
@@ -67,6 +73,26 @@ describe('algorithms (the plugin algorithmLayout.ts)', () => {
 });
 
 describe('frequency (the plugin freqReadout.ts / freqEntry.ts)', () => {
+  it('reads a typed frequency as the closest value the TX81Z can make', () => {
+    const ratios = freqCandidates(false, 0);
+    const at = (text: string) => {
+      const i = parseFreqEntry(ratios, text);
+      return i === null ? null : ratios[i].value;
+    };
+    expect(at('1')).toBe(1);
+    expect(at('3.14')).toBeCloseTo(3.14, 2);
+    expect(at('0.3')).toBe(0.5);
+    expect(at('fast')).toBeNull();
+    const fixed = freqCandidates(true, 0);
+    const hz = (text: string) => {
+      const i = parseFreqEntry(fixed, text);
+      return i === null ? null : fixed[i].value;
+    };
+    expect(hz('440')).toBe(fixedFixedNearest(fixed, 440));
+    expect(hz('440 Hz')).toBe(hz('440'));
+    expect(hz('0.44k')).toBe(hz('440'));
+  });
+
   it('reads ratios and fixed frequencies as the TX81Z shows them', () => {
     expect(ratioForCoarseFine(0, 0)).toBeCloseTo(0.5, 6);
     expect(ratioForCoarseFine(4, 0)).toBeCloseTo(1.0, 6);

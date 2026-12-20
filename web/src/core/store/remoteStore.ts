@@ -40,6 +40,7 @@ import {
 import { describeDevice } from '../homeScreen';
 import { instanceLabel } from '../instanceLabel';
 import { orderInstances } from '../instanceOrder';
+import { parseTextByReadout } from '../valueEntry';
 
 export type ConnectionPhase =
   'idle' | 'connecting' | 'pending_approval' | 'connected' | 'reconnecting' | 'fatal_auth' | 'demo';
@@ -108,6 +109,12 @@ interface RemoteStoreState {
   flushAllGestures: () => void;
   /** Sends `command.invoke` to `instanceId` (default: the active instance). */
   invokeCommand: (request: CommandRequest, instanceId?: string) => void;
+  /**
+   * Sends `command.invoke` and waits for its `command.result` (at most 5 s). Never rejects: a lost
+   * connection, a timeout or no instance come back as `ok: false`. Demo Mode answers
+   * `param.parseText` from the demo's readouts and runs other commands like invokeCommand.
+   */
+  requestCommand: (request: CommandRequest, instanceId?: string) => Promise<CommandOutcome>;
   /**
    * Puts the instance list in this order (the ids after a drag). Shown at once; the hub keeps the
    * order and sends every phone the reordered list (Demo Mode: this phone only).
@@ -184,6 +191,43 @@ let demoInstances: readonly DemoInstance[] = [];
 /** The simulated instance that is open in Demo Mode (null on the instance list). */
 let activeDemo: DemoInstance | null = null;
 
+/** What a command came back with (requestCommand). */
+export interface CommandOutcome {
+  ok: boolean;
+  data?: Record<string, unknown>;
+  /** The result's error code, or DISCONNECTED / TIMEOUT / NO_INSTANCE from this phone. */
+  error?: string;
+}
+
+const COMMAND_RESULT_TIMEOUT_MS = 5000;
+/** command.invoke ids waiting for their command.result (requestCommand). */
+const pendingResults = new Map<
+  string,
+  { resolve: (outcome: CommandOutcome) => void; timer: number }
+>();
+
+function settleCommand(id: string, outcome: CommandOutcome) {
+  const pending = pendingResults.get(id);
+  if (!pending) return;
+  pendingResults.delete(id);
+  window.clearTimeout(pending.timer);
+  pending.resolve(outcome);
+}
+
+/** The connection is gone: nothing will answer the commands still waiting. */
+function failPendingCommands() {
+  for (const id of [...pendingResults.keys()])
+    settleCommand(id, { ok: false, error: 'DISCONNECTED' });
+}
+
+/** Demo Mode's `param.parseText`: read the text from the demo's own readouts. */
+function demoParseText(demo: DemoInstance, paramId: string, text: string): CommandOutcome {
+  const param = useRemoteStore.getState().params[paramId];
+  if (!param) return { ok: false, error: 'INVALID_PAYLOAD' };
+  const value = parseTextByReadout(text, (norm) => demo.formatDisplayText(paramId, norm));
+  return value === null ? { ok: false, error: 'INVALID_PAYLOAD' } : { ok: true, data: { value } };
+}
+
 const activeGestures = new Set<string>();
 const suppressEchoUntil = new Map<string, number>();
 const pendingReconcile = new Map<string, { value: number; displayText?: string; timer: number }>();
@@ -191,6 +235,7 @@ const rafPendingSets = new Map<string, number>();
 let rafHandle: number | null = null;
 
 function clearTimers() {
+  failPendingCommands();
   if (reconnectTimer !== null) {
     window.clearTimeout(reconnectTimer);
     reconnectTimer = null;
@@ -504,8 +549,15 @@ function handleHubMessage(msg: HubToClientMessage) {
       }
       break;
     }
+    case 'command.result':
+      settleCommand(msg.id, {
+        ok: msg.payload.ok,
+        data: msg.payload.data,
+        error: msg.payload.error,
+      });
+      break;
     default:
-      // command.result (nothing waits for it yet) and types this build does not know.
+      // Types this build does not know.
       break;
   }
 }
@@ -934,6 +986,34 @@ export const useRemoteStore = create<RemoteStoreState>((set, get) => ({
         payload,
       });
     }
+  },
+
+  requestCommand: (request: CommandRequest, instanceId?: string) => {
+    const st = get();
+    const targetId = instanceId ?? st.activeInstanceId;
+    if (!targetId) return Promise.resolve({ ok: false, error: 'NO_INSTANCE' });
+    if (st.phase === 'demo') {
+      const demo = activeDemo;
+      if (!demo || targetId !== demo.info.instanceId) {
+        return Promise.resolve({ ok: false, error: 'NO_INSTANCE' });
+      }
+      if (request.command === 'param.parseText') {
+        return Promise.resolve(demoParseText(demo, request.args.paramId, request.args.text));
+      }
+      get().invokeCommand(request, targetId);
+      return Promise.resolve({ ok: true });
+    }
+    if (st.phase !== 'connected') return Promise.resolve({ ok: false, error: 'DISCONNECTED' });
+    const id = nextCommandId();
+    return new Promise<CommandOutcome>((resolve) => {
+      const timer = window.setTimeout(
+        () => settleCommand(id, { ok: false, error: 'TIMEOUT' }),
+        COMMAND_RESULT_TIMEOUT_MS,
+      );
+      pendingResults.set(id, { resolve, timer });
+      const payload: CommandInvokePayload = { ...request, instanceId: targetId };
+      sendJson({ v: PROTOCOL_VERSION, type: 'command.invoke', id, payload });
+    });
   },
 
   reorderInstances: (instanceIds: readonly string[]) => {

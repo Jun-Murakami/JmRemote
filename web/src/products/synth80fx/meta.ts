@@ -4,6 +4,7 @@
 // and friends, EffectsRack.tsx handleSelectType / reorderEffectSlots), so the phone and the PC
 // window leave the plugin in the same state.
 
+import { parseEntryNumber } from '../../core';
 import type {
   JsonObject,
   Synth80FxEffectType,
@@ -131,8 +132,9 @@ export function parseKnob(knob: Synth80FxKnob, text: string): number | null {
     if (byName >= 0) return knobNormFromValue(knob, byName);
     return null;
   }
-  const n = Number.parseFloat(t.replace(/,/g, '.'));
-  return Number.isFinite(n) ? knobNormFromValue(knob, n) : null;
+  // A number in the unit, as the readout writes it ("1.5", "1.5 Hz", "1,5", "2k").
+  const n = parseEntryNumber(t.replace(/,/g, '.'));
+  return n !== null ? knobNormFromValue(knob, n) : null;
 }
 
 /** Snaps a dragged position to the knob's steps (enum knobs only). */

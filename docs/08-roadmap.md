@@ -17,7 +17,7 @@ PoV（[07](07-pov-report.md)）を受けて本開発へ移行する。メンテ�
 | 1 | 土台：プロトコル単一ソース・ハブの Tauri 化・ハブ統合テスト・ローカルの検証手順 | JmRemote | 1-A・1-B・1-C 完了、1-D はローカルで実施（GitHub Actions は使わない） |
 | 2 | MixCompare の製品化（JUCE） | MixCompare / JmRemote | 2-A〜2-D 実装済み、2-E（実機確認・配布）中。トラック名・色の表示を追加（2-C 追補） |
 | 3 | Zero シリーズ統合（ZeroEQ / ZeroComp / ZeroLimit、JUCE） | 各製品 / JmRemote | ZeroLimit・ZeroComp・ZeroEQ 実装済み（実機確認待ち） |
-| 4 | Synth-80 / Synth81Z 統合（iPlug2） | 各製品 / JmRemote | Synth-80 FX・Synth-80 のプリセットブラウザとエディタ（フルモードと各ページ）実装済み（実機確認待ち）。Synth81Z もプリセットブラウザとエディタ（フルモードと各ページ）、PERFORMANCE のミキサー（MIXER・OPTION・EFFECT）実装済み（実機確認待ち） |
+| 4 | Synth-80 / Synth81Z 統合（iPlug2） | 各製品 / JmRemote | Synth-80 FX・Synth-80 のプリセットブラウザとエディタ（フルモードと各ページ）実装済み（実機確認待ち）。Synth81Z もプリセットブラウザとエディタ（フルモードと各ページ）、PERFORMANCE のミキサー（MIXER・OPTION・EFFECT）実装済み（実機確認待ち）。3 製品とも数値入力ボックス実装済み（実機確認待ち） |
 | 5（任意） | Capacitor アプリ化（mDNS・証明書ピニング `wss://`） | JmRemote | 未定 |
 
 ---
@@ -144,13 +144,16 @@ PoV（[07](07-pov-report.md)）を受けて本開発へ移行する。メンテ�
 - **Synth-80 のエディタ（フルモード）** — 実装済み（実機確認待ち）。エディタの全パラメータ（196 個）を公開し、読み値はプラグインの画面と同じ書き方で送る（iPlug2 アダプタの `displayText` フック）。スマホはプラグインのパネルをほぼそのまま並べてスクロールしながら操作する（[05](05-frontend-pov.md)）。パッチ名のタップでプリセットブラウザへ。残り:
   - 実機での確認（指でのスクロールとフェーダー・ノブの両立、読み値、Whole の同期、エディタとの同時操作）。
   - ~~ページ分け~~ 実装済み: MOD（LFO-1・VCO MOD・PWM）、VCO（KEY FOLLOW・VCO-1/2・MIXER・SYNC）、VCF（HPF・VCF）、VCA（VCA・DYNAMICS・ENV-1/2）、EFFECT（FX・PATCH VOLUME・MASTER VOLUME・EFFECT LOCK）、GLOBAL（MASTER〜MOD & AFTER TOUCH・OVERSAMPLING・POLYPHONY）。マクロモードは作らない。
-  - 値の直接入力、トーンの読み込み（PresetBar のトーンの ◀▶）、トーンの LINK はまだ無い。
+  - ~~値の直接入力~~ 実装済み: 値のタップか操作子の長押しで数値入力ボックス（0-100 と読み値の単位。プラグインが読む `param.parseText`。[02](02-protocol.md)、[05](05-frontend-pov.md)）。エフェクトのノブ・PATCH VOLUME・VOLUME も同じボックス（Synth-80 FX も）。
+  - トーンの読み込み（PresetBar のトーンの ◀▶）、トーンの LINK はまだ無い。
 - **Synth81Z のプリセットブラウザ** — 実装中。Voice / Performance の 2 系統と SINGLE / PERFORMANCE の切り替えを持つ `Synth81zState` とコマンド 9 つ（[02](02-protocol.md)）。スマホのブラウザは Synth-80 と共有（`products/presetBrowser/`。[05](05-frontend-pov.md)）。プラグイン側は Synth81Z の `jmremote` ブランチ（作業用ツリー `Synth81Z-remote`）。パラメータ 161 個も同時に公開する（エディタは次の段階）。残り:
   - ~~エディタの FULL~~ 実装済み（プラグインの画面をほぼそのまま。[05](05-frontend-pov.md)）。PERFORMANCE のときは音色の欄の代わりに案内を出す（パートのミキサーはスマホに無い）。
   - ~~エディタのページ~~ 実装済み: ALG（図の各 OP の箱に ON / OFF と Freq のノブ）・LFO・OP1〜OP4（ON / OFF と SOLO を重ねて置く）・GLOBAL・EFFECT（[05](05-frontend-pov.md)）。
   - ~~PERFORMANCE のミキサー~~ 実装済み: MIXER（8 パート。LFO・Rcv Ch・µTune は ＞ で右に表示）・OPTION（実機用の設定と効果）・EFFECT。`mixer` の状態とコマンド 4 つ（[02](02-protocol.md)）。パートの音色の選択（Open Browser / From Single / Edit in Single）も実装済み。残り: user 調律表・Chord 表・PC テーブルの編集、パートの音色の書き出し。
   - 実機での確認（指でのスクロールとフェーダー・ノブ・EG の点・周波数の欄の両立、読み値、アルゴリズムの選択、Hardware Params）。
-  - 周波数の値の直接入力（プラグインはダブルクリックで入力欄）と、MIDI のホイール（BEND / MOD / VOL）はまだ無い。
+  - ~~値の直接入力~~ 実装済み: Synth-80 と同じ数値入力ボックス（読み値の単位）。周波数の欄も（比か Hz、いちばん近い値）。MASTER TUNE も。
+  - MIDI のホイール（BEND / MOD / VOL）はまだ無い。
+  - `param.parseText` に JUCE アダプタも答えるか（JUCE の製品に数値入力ボックスを付けるとき）。
   - 実機での確認（モード切り替えと実機 TX81Z へのミラー、読み込み・★・最近・Restore・タグ編集・◀▶ の範囲）。
 - Performance View（主要ノブ・プリセット切替・簡易鍵盤 / XY パッド）。`synth.noteOn` / `noteOff` は切断・タイムアウト時の自動 Note-Off を必須にする。
 - `scan-native-licenses.ts` を通ることを確認する。

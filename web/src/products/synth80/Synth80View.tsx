@@ -9,12 +9,16 @@ import { FullEditor } from './editor/FullEditor';
 import { ModPage } from './editor/ModPage';
 import type { EditorMode } from './editor/modes';
 import { EffectPage, GlobalPage, VcaPage, VcfPage, VcoPage } from './editor/pages';
+import { ValueEntryOptionsContext } from './editor/panel';
 import type { ToneSlot } from './params';
 import { readSynth80State } from './state';
 
 // Synth-80 on the phone: the editor (its patch name always on top; a tap opens the preset browser)
 // and the preset browser as a screen of its own (the shared browser of presetBrowser/, with LOAD TO
 // and the MODE chips).
+
+/** The value box also takes the MKS-80 panel's 0-100 (the plugin's default entry mode). */
+const SYNTH80_ENTRY = { panelValues: true };
 
 function Synth80Browser({ onBack }: { onBack: () => void }) {
   const b = useSynth80Browser();
@@ -68,7 +72,9 @@ function EditorScreen({
         mode={mode}
         onMode={onMode}
       />
-      <EditorPage mode={mode} slot={slot} />
+      <ValueEntryOptionsContext.Provider value={SYNTH80_ENTRY}>
+        <EditorPage mode={mode} slot={slot} />
+      </ValueEntryOptionsContext.Provider>
     </Box>
   );
 }

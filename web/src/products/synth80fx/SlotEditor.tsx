@@ -3,7 +3,7 @@ import type { ParamControl } from '../../core';
 import type { Synth80FxEffectType, Synth80FxKnob } from '../../protocol/types';
 import { LcdKnob } from './LcdKnob';
 import { LCD_INK_FAINT } from './lcd';
-import { formatKnob, parseKnob, snapKnob, visibleKnobs } from './meta';
+import { formatKnob, formatKnobNumber, parseKnob, snapKnob, visibleKnobs } from './meta';
 
 // The selected slot's edit page on the LCD: its knobs on a grid that fills the width (as many
 // columns as fit, the knobs growing with the cell), like the plugin's row of effect knobs. An
@@ -44,7 +44,10 @@ function KnobCell({
       size={size}
       compact={compact}
       valueText={formatKnob(knob, v)}
-      parseValue={(t) => parseKnob(knob, t.replace(knob.unit ?? '\u0000', ''))}
+      entryText={formatKnobNumber(knob, v)}
+      unit={knob.unit}
+      signed={knob.enumOptions !== undefined || (knob.min ?? 0) < 0}
+      parseValue={(t) => parseKnob(knob, t)}
       disabled={disabled || control.param === undefined}
       onBegin={control.begin}
       onChange={(p) => control.set(snapKnob(knob, p))}

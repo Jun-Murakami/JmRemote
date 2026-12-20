@@ -1,12 +1,14 @@
 import Box from '@mui/material/Box';
-import { useRef, useState } from 'react';
+import { useRef } from 'react';
+import { openValueEntry, useLongPress } from '../../core';
 import { monoFontFamily } from '../../design';
 import { LCD_FILL, LCD_INK } from './lcd';
 
 // Synth-80's effect knob (webui/src/components/EffectKnob.tsx + Knob.tsx) for the phone: the same
 // drawing on the LCD (a 240° arc, a recessed track, the value in the active-tab blue, a ▼ marker on
 // bipolar knobs), the uppercase label above and the value in Red Hat Mono over its lower gap.
-// Drag up / down to turn it; double-tap for the default; tap the value to type one.
+// Drag up / down to turn it; double-tap for the default; tap the value, or hold the knob, to type
+// one (the value box, core/components/ValueEntryBox).
 
 const START_CLOCK = 240;
 const TOTAL_SWEEP = 240;
@@ -88,8 +90,14 @@ export interface LcdKnobProps {
   bipolar?: boolean;
   size: number;
   valueText: string;
-  /** Typed text → position, or null to ignore it. */
+  /** Typed text → position, or null when it cannot be read. */
   parseValue?: (text: string) => number | null;
+  /** The value as the box starts with it (default: valueText). */
+  entryText?: string;
+  /** The value's unit (a note in the box). */
+  unit?: string;
+  /** The value may be negative, or a name: the keyboard has letters and signs. */
+  signed?: boolean;
   disabled?: boolean;
   /** Narrow cells (eight knobs in one row): the plugin's 10 px label and value. */
   compact?: boolean;
@@ -106,6 +114,9 @@ export function LcdKnob({
   size,
   valueText,
   parseValue,
+  entryText,
+  unit,
+  signed = false,
   disabled = false,
   compact = false,
   onBegin,
@@ -115,12 +126,46 @@ export function LcdKnob({
   const pointerRef = useRef<number | null>(null);
   const dragRef = useRef({ startY: 0, startX: 0, startPos: 0, moved: false });
   const lastTapRef = useRef<{ time: number; x: number; y: number } | null>(null);
-  const [editing, setEditing] = useState<string | null>(null);
   const lines = label.split('\n');
+  const canType = parseValue !== undefined && !disabled;
+  /** The knob being held (the box opens by it). */
+  const heldRef = useRef<HTMLElement | null>(null);
+
+  const openEntry = (anchor: Element | null) => {
+    if (!parseValue) return;
+    openValueEntry({
+      anchor,
+      title: lines.join(' '),
+      modes: [
+        {
+          id: 'value',
+          label: unit || 'Value',
+          initialText: entryText ?? valueText,
+          hint: unit ? `In ${unit}` : undefined,
+          keyboard: signed || !/^\d*\.?\d+$/.test(entryText ?? valueText) ? 'text' : 'decimal',
+        },
+      ],
+      commit: (text) => {
+        const next = parseValue(text);
+        if (next === null || !Number.isFinite(next)) return `Could not read "${text}".`;
+        onBegin();
+        onChange(clamp01(next));
+        onEnd();
+        return null;
+      },
+    });
+  };
+  // Holding the knob without moving it opens the value box (nothing has begun: a turn begins on
+  // the first move).
+  const longPress = useLongPress(() => {
+    if (pointerRef.current === null || dragRef.current.moved) return;
+    openEntry(heldRef.current);
+  });
 
   const finish = (e: React.PointerEvent<HTMLDivElement>) => {
     if (pointerRef.current !== e.pointerId) return;
     pointerRef.current = null;
+    if (longPress.consumeFired()) return;
     const d = dragRef.current;
     if (d.moved) {
       onEnd();
@@ -142,16 +187,6 @@ export function LcdKnob({
       return;
     }
     lastTapRef.current = { time: now, x: e.clientX, y: e.clientY };
-  };
-
-  const commitTyped = () => {
-    if (editing === null) return;
-    const next = parseValue?.(editing.trim());
-    setEditing(null);
-    if (next === null || next === undefined || !Number.isFinite(next)) return;
-    onBegin();
-    onChange(clamp01(next));
-    onEnd();
   };
 
   return (
@@ -202,13 +237,19 @@ export function LcdKnob({
           const held = pointerRef.current;
           if (held !== null && e.currentTarget.hasPointerCapture(held)) return;
           pointerRef.current = e.pointerId;
-          e.currentTarget.setPointerCapture(e.pointerId);
+          try {
+            e.currentTarget.setPointerCapture(e.pointerId);
+          } catch {
+            // The drag still follows the pointer while it stays over the control.
+          }
           dragRef.current = {
             startY: e.clientY,
             startX: e.clientX,
             startPos: clamp01(position),
             moved: false,
           };
+          heldRef.current = e.currentTarget;
+          if (canType) longPress.start();
         }}
         onPointerMove={(e) => {
           if (pointerRef.current !== e.pointerId) return;
@@ -217,6 +258,7 @@ export function LcdKnob({
           if (!d.moved && Math.abs(dy) < MOVE_THRESHOLD_PX) return;
           if (!d.moved) {
             d.moved = true;
+            longPress.cancel();
             onBegin();
           }
           onChange(clamp01(d.startPos + dy / PX_PER_FULL_RANGE));
@@ -229,25 +271,12 @@ export function LcdKnob({
         <KnobArc value={position} size={size} bipolar={bipolar} />
       </Box>
       <Box
-        component="input"
-        type="text"
-        aria-label={`${lines.join(' ')} value`}
-        readOnly={!parseValue || disabled}
-        value={editing ?? valueText}
-        onFocus={(e: React.FocusEvent<HTMLInputElement>) => {
-          if (!parseValue || disabled) return;
-          setEditing(valueText);
-          e.currentTarget.select();
-        }}
-        onChange={(e: React.ChangeEvent<HTMLInputElement>) => setEditing(e.target.value)}
-        onBlur={commitTyped}
-        onKeyDown={(e: React.KeyboardEvent<HTMLInputElement>) => {
-          if (e.key === 'Enter') e.currentTarget.blur();
-          if (e.key === 'Escape') {
-            setEditing(null);
-            e.currentTarget.blur();
-          }
-        }}
+        component={canType ? 'button' : 'div'}
+        type={canType ? 'button' : undefined}
+        aria-label={canType ? `${lines.join(' ')} value` : undefined}
+        onClick={
+          canType ? (e: React.MouseEvent<HTMLElement>) => openEntry(e.currentTarget) : undefined
+        }
         sx={{
           position: 'relative',
           zIndex: 1,
@@ -266,10 +295,14 @@ export function LcdKnob({
           bgcolor: 'transparent',
           border: '1px solid transparent',
           borderRadius: '2px',
-          outline: 'none',
-          '&:focus': { bgcolor: 'rgba(255,255,255,0.55)', borderColor: LCD_INK },
+          whiteSpace: 'nowrap',
+          overflow: 'hidden',
+          cursor: canType ? 'pointer' : undefined,
+          touchAction: 'manipulation',
         }}
-      />
+      >
+        {valueText}
+      </Box>
     </Box>
   );
 }

@@ -1,12 +1,13 @@
 import Box from '@mui/material/Box';
-import { useRef, useState } from 'react';
+import { useRef } from 'react';
+import { openValueEntry, useLongPress } from '../../core';
 import { monoFontFamily } from '../../design';
 
 // Synth-80's white master fader (webui/src/components/ParamFader.tsx, color="white"): a grey rail
 // with a white track, the dark fader cap with a white centre line, ticks on both sides of the rail
 // with the dB labels on the left, "VOLUME" above and the value with its unit below. Sized up a
 // little for a finger. Relative drag (a touch never makes the value jump), double tap for the
-// default, tap the value to type one.
+// default, tap the value or hold the fader to type one (the value box).
 
 export interface WhiteFaderMark {
   /** Place on the travel, 0 = bottom, 1 = top. */
@@ -71,14 +72,47 @@ export function WhiteFader({
     scale: 1,
   });
   const lastTapRef = useRef<{ time: number; x: number; y: number } | null>(null);
-  const [editing, setEditing] = useState<string | null>(null);
   const pos = clamp01(position);
+  const canType = parseValue !== undefined && !disabled;
+  /** The fader being held (the box opens by it). */
+  const heldRef = useRef<HTMLElement | null>(null);
+
+  const openEntry = (anchor: Element | null) => {
+    if (!parseValue) return;
+    openValueEntry({
+      anchor,
+      title: label,
+      modes: [
+        {
+          id: 'value',
+          label: unit || 'Value',
+          initialText: value,
+          hint: unit ? `In ${unit}` : undefined,
+          keyboard: 'text',
+        },
+      ],
+      commit: (text) => {
+        const next = parseValue(text);
+        if (next === null || !Number.isFinite(next)) return `Could not read "${text}".`;
+        onBegin();
+        onChange(clamp01(next));
+        onEnd();
+        return null;
+      },
+    });
+  };
+  // Holding the fader without moving it opens the value box (a drag begins on the first move).
+  const longPress = useLongPress(() => {
+    if (pointerRef.current === null || dragRef.current.moved) return;
+    openEntry(heldRef.current);
+  });
 
   const finish = (e: React.PointerEvent<HTMLDivElement>) => {
     if (pointerRef.current !== e.pointerId) return;
     pointerRef.current = null;
     if (e.currentTarget.hasPointerCapture(e.pointerId))
       e.currentTarget.releasePointerCapture(e.pointerId);
+    if (longPress.consumeFired()) return;
     const d = dragRef.current;
     if (!d.moved && e.type === 'pointerup') {
       const last = lastTapRef.current;
@@ -98,16 +132,6 @@ export function WhiteFader({
       lastTapRef.current = { time: now, x: e.clientX, y: e.clientY };
     }
     if (d.begun) onEnd();
-  };
-
-  const commitTyped = () => {
-    if (editing === null) return;
-    const next = parseValue?.(editing.trim());
-    setEditing(null);
-    if (next === null || next === undefined || !Number.isFinite(next)) return;
-    onBegin();
-    onChange(clamp01(next));
-    onEnd();
   };
 
   const tickSx = {
@@ -154,7 +178,11 @@ export function WhiteFader({
         onPointerDown={(e) => {
           if (disabled || pointerRef.current !== null) return;
           pointerRef.current = e.pointerId;
-          e.currentTarget.setPointerCapture(e.pointerId);
+          try {
+            e.currentTarget.setPointerCapture(e.pointerId);
+          } catch {
+            // The drag still follows the pointer while it stays over the control.
+          }
           const el = e.currentTarget;
           dragRef.current = {
             startY: e.clientY,
@@ -164,12 +192,15 @@ export function WhiteFader({
             begun: false,
             scale: el.offsetHeight > 0 ? el.getBoundingClientRect().height / el.offsetHeight : 1,
           };
+          heldRef.current = e.currentTarget;
+          if (canType) longPress.start();
         }}
         onPointerMove={(e) => {
           if (pointerRef.current !== e.pointerId) return;
           const d = dragRef.current;
           if (!d.moved && Math.abs(e.clientY - d.startY) < 3 && Math.abs(e.clientX - d.startX) < 3)
             return;
+          if (!d.moved) longPress.cancel();
           d.moved = true;
           if (!d.begun) {
             d.begun = true;
@@ -286,26 +317,14 @@ export function WhiteFader({
         />
       </Box>
       <Box
-        component="input"
-        type="text"
-        aria-label={`${label} value`}
-        readOnly={!parseValue || disabled}
-        value={editing ?? (unit ? `${value} ${unit}` : value)}
-        onFocus={(e: React.FocusEvent<HTMLInputElement>) => {
-          if (!parseValue || disabled) return;
-          setEditing(value);
-          e.currentTarget.select();
-        }}
-        onChange={(e: React.ChangeEvent<HTMLInputElement>) => setEditing(e.target.value)}
-        onBlur={commitTyped}
-        onKeyDown={(e: React.KeyboardEvent<HTMLInputElement>) => {
-          if (e.key === 'Enter') e.currentTarget.blur();
-          if (e.key === 'Escape') {
-            setEditing(null);
-            e.currentTarget.blur();
-          }
-        }}
+        component={canType ? 'button' : 'div'}
+        type={canType ? 'button' : undefined}
+        aria-label={canType ? `${label} value` : undefined}
+        onClick={
+          canType ? (e: React.MouseEvent<HTMLElement>) => openEntry(e.currentTarget) : undefined
+        }
         sx={{
+          display: 'block',
           mt: 0.5,
           width: COLUMN_W,
           height: 18,
@@ -319,10 +338,13 @@ export function WhiteFader({
           bgcolor: 'transparent',
           border: '1px solid transparent',
           borderRadius: '2px',
-          outline: 'none',
-          '&:focus': { bgcolor: 'rgba(0,0,0,0.45)', borderColor: 'rgba(255,255,255,0.4)' },
+          whiteSpace: 'nowrap',
+          cursor: canType ? 'pointer' : undefined,
+          touchAction: 'manipulation',
         }}
-      />
+      >
+        {unit ? `${value} ${unit}` : value}
+      </Box>
     </Box>
   );
 }

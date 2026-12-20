@@ -4,6 +4,7 @@
 import CssBaseline from '@mui/material/CssBaseline';
 import { ThemeProvider } from '@mui/material/styles';
 import { useEffect, useLayoutEffect } from 'react';
+import { closeValueEntry, ValueEntryHost } from './core/components/ValueEntryBox';
 import { resetPageScroll } from './core/pageScroll';
 import { useRemoteStore } from './core/store/remoteStore';
 import { InstanceListView } from './core/views/InstanceListView';
@@ -41,6 +42,10 @@ export function App() {
   useLayoutEffect(() => {
     if (isAuthenticated || activeInstanceId !== undefined) resetPageScroll();
   }, [isAuthenticated, activeInstanceId]);
+  // A value box belongs to the screen it was opened on.
+  useEffect(() => {
+    if (activeInstanceId !== undefined || !isAuthenticated) closeValueEntry();
+  }, [isAuthenticated, activeInstanceId]);
 
   return (
     <ThemeProvider theme={zeroTheme}>
@@ -52,6 +57,7 @@ export function App() {
       ) : (
         <InstanceListView />
       )}
+      <ValueEntryHost />
     </ThemeProvider>
   );
 }

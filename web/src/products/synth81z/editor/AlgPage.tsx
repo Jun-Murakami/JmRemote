@@ -35,7 +35,7 @@ import {
 import { currentCandidateIndex, freqCandidates } from './frequency';
 import { useElementSize } from './hooks';
 import { OP_BOX_FILL_ALPHA, OP_COLORS, VOICE_STRIP } from './labels';
-import { useFreqDrag, useOpFreqText, useOpParam } from './parts';
+import { useFreqDrag, useFreqEntry, useOpFreqText, useOpParam } from './parts';
 import { VoicePanel } from './sections';
 
 const TEXT = '#e0e0e0';
@@ -204,16 +204,33 @@ function FreqKnob({ op, size }: { op: PanelOp; size: number }) {
   );
 }
 
+/** The frequency under the knob: tapping it opens the value box. */
 function FreqText({ op, fontSize }: { op: PanelOp; fontSize: number }) {
   const text = useOpFreqText(op);
+  const openEntry = useFreqEntry(op);
+  const { locked } = usePanelStyle();
   return (
     <Box
+      component="button"
+      type="button"
+      aria-label={`OP${op} frequency value`}
+      disabled={locked}
+      onClick={(e: React.MouseEvent<HTMLElement>) => openEntry(e.currentTarget)}
       sx={{
+        p: 0,
+        m: 0,
+        border: 'none',
+        bgcolor: 'transparent',
         fontFamily: monoFontFamily,
         fontSize,
         lineHeight: 1.1,
         color: TEXT,
         whiteSpace: 'nowrap',
+        cursor: locked ? 'default' : 'pointer',
+        touchAction: 'manipulation',
+        position: 'relative',
+        // A finger-sized target around the short text.
+        '&::after': { content: '""', position: 'absolute', inset: '-8px -6px' },
       }}
     >
       {text}

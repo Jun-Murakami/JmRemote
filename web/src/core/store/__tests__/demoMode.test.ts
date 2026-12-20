@@ -78,6 +78,28 @@ describe('Demo Mode', () => {
     expect(useRemoteStore.getState().snapshot?.state).toEqual({ selected: 'b' });
   });
 
+  it('reads typed text from the demo readouts (the value box)', async () => {
+    const { requestCommand } = useRemoteStore.getState();
+    const read = (text: string) =>
+      requestCommand({ command: 'param.parseText', args: { paramId: 'GAIN', text } });
+    // The middle of the values that show "25%".
+    for (const text of ['25', '25 %']) {
+      const r = await read(text);
+      expect(r.ok).toBe(true);
+      expect(r.data?.value as number).toBeCloseTo(0.25, 6);
+    }
+    expect((await read('loud')).ok).toBe(false);
+    expect(
+      (await requestCommand({ command: 'param.parseText', args: { paramId: 'NOPE', text: '1' } }))
+        .ok,
+    ).toBe(false);
+    // Other commands run as invokeCommand does.
+    expect(
+      await requestCommand({ command: 'mixcompare.selectTrack', args: { trackId: 'a' } }),
+    ).toEqual({ ok: true });
+    expect(useRemoteStore.getState().snapshot?.state).toEqual({ selected: 'a' });
+  });
+
   it('opens another instance from the list, and the first one again', () => {
     const store = useRemoteStore;
     store.getState().leaveInstance();

@@ -1,11 +1,12 @@
 // MASTER TUNE in the LCD (the plugin's MasterTuneRow): a horizontal slider with the value beside
 // it, -64..+63 (the TX81Z's SYS TUNE). A finger moves it from its thumb, so a pass over the LCD
-// never changes it; a double tap returns it to 0.
+// never changes it; a double tap returns it to 0; tapping the value or holding the thumb opens the
+// value box.
 import Box from '@mui/material/Box';
 import { useRef } from 'react';
-import { useActiveInstance, useParam } from '../../../core';
+import { useActiveInstance, useLongPress, useParam } from '../../../core';
 import { monoFontFamily } from '../../../design';
-import { useDoubleTap } from '../../synth80/editor/panel';
+import { useDoubleTap, useParamEntry } from '../../synth80/editor/panel';
 import { LCD_FILL, LCD_INK } from '../../synth80fx/lcd';
 import { GLOBAL } from '../params';
 
@@ -22,9 +23,23 @@ export function MasterTune() {
   const value = p?.value ?? 0.5;
   const disabled = missing || p === undefined;
   const track = useRef<HTMLDivElement | null>(null);
-  const drag = useRef<{ x0: number; v0: number; w: number; moved: boolean } | null>(null);
+  const drag = useRef<{
+    x0: number;
+    v0: number;
+    w: number;
+    moved: boolean;
+    el: HTMLElement;
+  } | null>(null);
   const doubleTap = useDoubleTap(() => {
     if (p) control.commit(p.defaultNorm);
+  });
+  const openEntry = useParamEntry(control, 'Master Tune', { signed: true, hint: '-64..+63' });
+  const longPress = useLongPress(() => {
+    const d = drag.current;
+    if (!d || d.moved) return;
+    drag.current = null;
+    control.end();
+    openEntry(d.el);
   });
 
   const down = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -37,18 +52,21 @@ export function MasterTune() {
     }
     // On-screen width: the panel may be scaled to fit a tablet.
     const w = Math.max(1, track.current.getBoundingClientRect().width - THUMB_W);
-    drag.current = { x0: e.clientX, v0: value, w, moved: false };
+    drag.current = { x0: e.clientX, v0: value, w, moved: false, el: e.currentTarget };
     control.begin();
+    longPress.start();
   };
   const move = (e: React.PointerEvent<HTMLDivElement>) => {
     const d = drag.current;
     if (!d) return;
     const dx = e.clientX - d.x0;
     if (!d.moved && Math.abs(dx) < 2) return;
+    if (!d.moved) longPress.cancel();
     d.moved = true;
     control.set(clamp01(d.v0 + dx / d.w));
   };
   const up = () => {
+    if (longPress.consumeFired()) return;
     const d = drag.current;
     if (!d) return;
     drag.current = null;
@@ -124,12 +142,19 @@ export function MasterTune() {
           </div>
         </Box>
         <Box
+          component="button"
+          type="button"
+          aria-label="Master tune value"
+          disabled={disabled}
+          onClick={(e: React.MouseEvent<HTMLElement>) => openEntry(e.currentTarget)}
           sx={{
             minWidth: 34,
             height: 20,
             px: 0.5,
+            m: 0,
             borderRadius: '4px',
             border: `1px solid ${LCD_INK}`,
+            bgcolor: 'transparent',
             fontFamily: monoFontFamily,
             fontSize: 11,
             fontWeight: 600,
@@ -137,6 +162,8 @@ export function MasterTune() {
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
+            cursor: disabled ? 'default' : 'pointer',
+            touchAction: 'manipulation',
           }}
         >
           {p?.displayText ?? '0'}

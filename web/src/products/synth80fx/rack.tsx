@@ -9,6 +9,7 @@ import {
   type MeterBarColors,
   meterUnit,
   type ParamControl,
+  parseEntryNumber,
   useInstanceState,
   useLevelFieldIndex,
   useParam,
@@ -156,9 +157,12 @@ export function PatchVolume({ disabled, size = 52 }: { disabled: boolean; size?:
       bipolar
       size={size}
       valueText={`${db >= 0 ? '+' : ''}${db.toFixed(1)} dB`}
+      entryText={`${db >= 0 ? '+' : ''}${db.toFixed(1)}`}
+      unit="dB"
+      signed
       parseValue={(t) => {
-        const n = Number.parseFloat(t.replace(/db/i, ''));
-        return Number.isFinite(n) ? Math.min(1, Math.max(0, (n - min) / (max - min))) : null;
+        const n = parseEntryNumber(t);
+        return n !== null ? Math.min(1, Math.max(0, (n - min) / (max - min))) : null;
       }}
       disabled={disabled || patch.param === undefined}
       onBegin={patch.begin}
@@ -196,8 +200,8 @@ export function MasterVolume({
         value={withoutUnit(master.param?.displayText, 'dB')}
         unit="dB"
         parseValue={(t) => {
-          const n = Number.parseFloat(t.replace(/db/i, ''));
-          return Number.isFinite(n)
+          const n = parseEntryNumber(t);
+          return n !== null
             ? Math.min(1, Math.max(0, (n - MASTER_MIN_DB) / (range.maxDb - MASTER_MIN_DB)))
             : null;
         }}

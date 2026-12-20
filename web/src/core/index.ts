@@ -7,6 +7,14 @@ export { LevelMeterCanvas, type MeterBar } from './components/LevelMeterCanvas';
 export { ParamFader } from './components/ParamFader';
 export { insetSurface, insetTrackBorder } from './components/surfaces';
 export { TouchFader } from './components/TouchFader';
+export {
+  closeValueEntry,
+  focusValueEntry,
+  openValueEntry,
+  useLongPress,
+  type ValueEntryMode,
+  type ValueEntrySpec,
+} from './components/ValueEntryBox';
 export { formatGenericDisplayText, genericDemoInstance } from './demo/genericDemo';
 export type { DemoInstance, DemoTickInput, DemoTickOutput } from './demo/types';
 export {
@@ -22,9 +30,12 @@ export {
   useParam,
   useParamAccess,
   useParamIds,
+  useRequestCommand,
 } from './hooks';
 export { type InstanceLabel, instanceLabel } from './instanceLabel';
 export { enumIndex, enumNorm, isOn } from './params';
+export type { CommandOutcome } from './store/remoteStore';
+export { parseEntryNumber, readoutNumber } from './valueEntry';
 export { GenericView } from './views/GenericView';
 // Zero series controls (faders, sliders, meters) shared by every product view.
 export { formatMeterDb, gainToDb, type MeterScale, meterUnit } from './zero/meterScale';
