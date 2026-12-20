@@ -3,7 +3,8 @@
 
 import CssBaseline from '@mui/material/CssBaseline';
 import { ThemeProvider } from '@mui/material/styles';
-import { useEffect } from 'react';
+import { useEffect, useLayoutEffect } from 'react';
+import { resetPageScroll } from './core/pageScroll';
 import { useRemoteStore } from './core/store/remoteStore';
 import { InstanceListView } from './core/views/InstanceListView';
 import { PairingView } from './core/views/PairingView';
@@ -34,6 +35,12 @@ export function App() {
 
   const isAuthenticated = phase === 'connected' || phase === 'demo';
   const ProductView = resolveProductView(pluginType);
+
+  // One justified effect: a new screen (list <-> a plugin) starts with the page at the top, before
+  // it is painted, even if iOS had moved the page (core/pageScroll.ts).
+  useLayoutEffect(() => {
+    if (isAuthenticated || activeInstanceId !== undefined) resetPageScroll();
+  }, [isAuthenticated, activeInstanceId]);
 
   return (
     <ThemeProvider theme={zeroTheme}>

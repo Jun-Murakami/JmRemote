@@ -6,11 +6,13 @@ import '@fontsource/red-hat-mono/600.css';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
+import { keepPageInPlace } from './core/pageScroll';
 import './design/zero.css';
 import './index.css';
 
 const root = document.getElementById('root');
 if (!root) throw new Error('#root is missing from index.html');
+keepPageInPlace();
 
 createRoot(root).render(
   <StrictMode>

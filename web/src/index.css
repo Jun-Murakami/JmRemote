@@ -16,4 +16,16 @@ html {
 /* No pull-to-refresh on the root either (a reload ends the memory-only session). */
 #root {
   overscroll-behavior: none;
+  /* Clips without being a scroll box: nothing can scroll #root itself (core/pageScroll.ts). */
+  overflow: clip;
+}
+
+/*
+ * The page never scrolls: the body is pinned to the viewport. iOS could otherwise leave the
+ * document scrolled after a rotation (the header and Back out of sight, overflow hidden giving no
+ * way back); core/pageScroll.ts resets anything left over.
+ */
+body {
+  position: fixed;
+  inset: 0;
 }
