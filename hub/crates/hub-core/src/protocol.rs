@@ -902,6 +902,9 @@ pub const ALLOWED_COMMANDS: &[&str] = &[
     "synth81z.editCommon",
     "synth81z.setSolo",
     "synth81z.stepPartVoice",
+    "synth81z.loadPartVoice",
+    "synth81z.capturePartVoice",
+    "synth81z.editPartVoiceInSingle",
 ];
 
 pub fn is_allowed_command(cmd: &str) -> bool {
@@ -1048,6 +1051,27 @@ struct Synth81zStepPartVoiceArgs {
     generation: String,
     part: i64,
     direction: i64,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Synth81zLoadPartVoiceArgs {
+    generation: String,
+    part: i64,
+    path: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Synth81zCapturePartVoiceArgs {
+    generation: String,
+    part: i64,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Synth81zPartArgs {
+    part: i64,
 }
 
 fn is_synth81z_kind(s: &str) -> bool {
@@ -1234,6 +1258,22 @@ impl CommandInvokePayload {
                         && (0..SYNTH81Z_PARTS).contains(&a.part)
                         && matches!(a.direction, -1 | 1),
                 )
+            }
+            "synth81z.loadPartVoice" => {
+                let a: Synth81zLoadPartVoiceArgs = args_of(&self.args)?;
+                require(
+                    valid_generation(&a.generation)
+                        && (0..SYNTH81Z_PARTS).contains(&a.part)
+                        && valid_synth80_path(&a.path),
+                )
+            }
+            "synth81z.capturePartVoice" => {
+                let a: Synth81zCapturePartVoiceArgs = args_of(&self.args)?;
+                require(valid_generation(&a.generation) && (0..SYNTH81Z_PARTS).contains(&a.part))
+            }
+            "synth81z.editPartVoiceInSingle" => {
+                let a: Synth81zPartArgs = args_of(&self.args)?;
+                require((0..SYNTH81Z_PARTS).contains(&a.part))
             }
             _ => Err(DecodeError::CommandForbidden),
         }

@@ -110,7 +110,10 @@ export type CommandInvokePayload =
   | Synth81ZEditPartCommand
   | Synth81ZEditCommonCommand
   | Synth81ZSetSoloCommand
-  | Synth81ZStepPartVoiceCommand;
+  | Synth81ZStepPartVoiceCommand
+  | Synth81ZLoadPartVoiceCommand
+  | Synth81ZCapturePartVoiceCommand
+  | Synth81ZEditPartVoiceInSingleCommand;
 /**
  * Synth-80 のプリセットのライブラリ相対パス（例 "- valsound/Bass/BS_Big01.80p"）。組み込み Init は "builtin:init"。プラグインがライブラリの外を指すパスを拒む。
  */
@@ -790,6 +793,48 @@ export interface Synth81ZStepPartVoiceArgs {
   direction: -1 | 1;
 }
 /**
+ * Synth81Z: loads a voice of the Voice library into a mixer part (the plugin's loadPartVoice: the voice is embedded in the Performance).
+ */
+export interface Synth81ZLoadPartVoiceCommand {
+  instanceId: InstanceId;
+  command: 'synth81z.loadPartVoice';
+  args: Synth81ZLoadPartVoiceArgs;
+}
+export interface Synth81ZLoadPartVoiceArgs {
+  /**
+   * The Performance's edit generation as last received in mixer.generation (an edit for another one is refused).
+   */
+  generation: string;
+  part: number;
+  path: Synth81ZPresetPath;
+}
+/**
+ * Synth81Z: takes the SINGLE voice being edited into a mixer part (the plugin's capturePartVoice).
+ */
+export interface Synth81ZCapturePartVoiceCommand {
+  instanceId: InstanceId;
+  command: 'synth81z.capturePartVoice';
+  args: Synth81ZCapturePartVoiceArgs;
+}
+export interface Synth81ZCapturePartVoiceArgs {
+  /**
+   * The Performance's edit generation as last received in mixer.generation (an edit for another one is refused).
+   */
+  generation: string;
+  part: number;
+}
+/**
+ * Synth81Z: switches to SINGLE with a mixer part's voice in the editor (replaces the SINGLE voice; the Performance is kept).
+ */
+export interface Synth81ZEditPartVoiceInSingleCommand {
+  instanceId: InstanceId;
+  command: 'synth81z.editPartVoiceInSingle';
+  args: Synth81ZEditPartVoiceInSingleArgs;
+}
+export interface Synth81ZEditPartVoiceInSingleArgs {
+  part: number;
+}
+/**
  * sys.ping への応答。id は ping と同じ。
  */
 export interface SysPongMessage {
@@ -1340,6 +1385,10 @@ export interface Synth81ZMixerPart {
    * The embedded voice was edited after it was loaded (shown as *).
    */
   edited: boolean;
+  /**
+   * The part's voice in the Voice library (the browser's path, builtin:init for Init); null when it did not come from the library (the hardware, a bank). Absent from older plugins.
+   */
+  path?: Synth81ZPresetPath | null;
   maxNotes: number;
   /**
    * 0..15 = channel 1..16, 16 = omni.

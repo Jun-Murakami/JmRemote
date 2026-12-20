@@ -2034,6 +2034,129 @@
         }
       }
     },
+    "Synth81zLoadPartVoiceCommand": {
+      "title": "Synth81zLoadPartVoiceCommand",
+      "description": "Synth81Z: loads a voice of the Voice library into a mixer part (the plugin's loadPartVoice: the voice is embedded in the Performance).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "instanceId",
+        "command",
+        "args"
+      ],
+      "properties": {
+        "instanceId": {
+          "$ref": "#/definitions/InstanceId"
+        },
+        "command": {
+          "type": "string",
+          "const": "synth81z.loadPartVoice"
+        },
+        "args": {
+          "title": "Synth81zLoadPartVoiceArgs",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "generation",
+            "part",
+            "path"
+          ],
+          "properties": {
+            "generation": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 32,
+              "description": "The Performance's edit generation as last received in mixer.generation (an edit for another one is refused)."
+            },
+            "part": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 7
+            },
+            "path": {
+              "$ref": "#/definitions/Synth81zPresetPath"
+            }
+          }
+        }
+      }
+    },
+    "Synth81zCapturePartVoiceCommand": {
+      "title": "Synth81zCapturePartVoiceCommand",
+      "description": "Synth81Z: takes the SINGLE voice being edited into a mixer part (the plugin's capturePartVoice).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "instanceId",
+        "command",
+        "args"
+      ],
+      "properties": {
+        "instanceId": {
+          "$ref": "#/definitions/InstanceId"
+        },
+        "command": {
+          "type": "string",
+          "const": "synth81z.capturePartVoice"
+        },
+        "args": {
+          "title": "Synth81zCapturePartVoiceArgs",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "generation",
+            "part"
+          ],
+          "properties": {
+            "generation": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 32,
+              "description": "The Performance's edit generation as last received in mixer.generation (an edit for another one is refused)."
+            },
+            "part": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 7
+            }
+          }
+        }
+      }
+    },
+    "Synth81zEditPartVoiceInSingleCommand": {
+      "title": "Synth81zEditPartVoiceInSingleCommand",
+      "description": "Synth81Z: switches to SINGLE with a mixer part's voice in the editor (replaces the SINGLE voice; the Performance is kept).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "instanceId",
+        "command",
+        "args"
+      ],
+      "properties": {
+        "instanceId": {
+          "$ref": "#/definitions/InstanceId"
+        },
+        "command": {
+          "type": "string",
+          "const": "synth81z.editPartVoiceInSingle"
+        },
+        "args": {
+          "title": "Synth81zEditPartVoiceInSingleArgs",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "part"
+          ],
+          "properties": {
+            "part": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 7
+            }
+          }
+        }
+      }
+    },
     "CommandInvokePayload": {
       "title": "CommandInvokePayload",
       "oneOf": [
@@ -2117,6 +2240,15 @@
         },
         {
           "$ref": "#/definitions/Synth81zStepPartVoiceCommand"
+        },
+        {
+          "$ref": "#/definitions/Synth81zLoadPartVoiceCommand"
+        },
+        {
+          "$ref": "#/definitions/Synth81zCapturePartVoiceCommand"
+        },
+        {
+          "$ref": "#/definitions/Synth81zEditPartVoiceInSingleCommand"
         }
       ]
     },
@@ -3558,6 +3690,17 @@
         "edited": {
           "type": "boolean",
           "description": "The embedded voice was edited after it was loaded (shown as *)."
+        },
+        "path": {
+          "description": "The part's voice in the Voice library (the browser's path, builtin:init for Init); null when it did not come from the library (the hardware, a bank). Absent from older plugins.",
+          "oneOf": [
+            {
+              "$ref": "#/definitions/Synth81zPresetPath"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "maxNotes": {
           "type": "integer",
