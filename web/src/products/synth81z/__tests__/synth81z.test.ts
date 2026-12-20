@@ -123,7 +123,10 @@ describe('demo commands', () => {
     const voice = run('synth81z.loadPreset', { kind: 'voice', path: 'Bass/Solid Bass.81v' }, s);
     expect(voice?.mode).toBe('single');
     expect(run('synth81z.loadPreset', { kind: 'voice', path: 'nope.81v' }, s)).toBeNull();
-    expect(run('synth81z.selectMode', { mode: 'performance' }, s)).toEqual({ mode: 'performance' });
+    // PERFORMANCE brings the kept Performance's mixer along.
+    const toPerf = run('synth81z.selectMode', { mode: 'performance' }, s);
+    expect(toPerf).toMatchObject({ mode: 'performance' });
+    expect(toPerf?.mixer).not.toBeNull();
   });
 
   it('★ and Recent are per kind', () => {

@@ -8,7 +8,7 @@ import { monoFontFamily } from '../../../design';
 import { Icon } from '../../presetBrowser/icons';
 import type { SynthMode } from '../state';
 import { VOICE_STRIP } from './labels';
-import { EDITOR_PAGES, type EditorPage } from './modes';
+import { EDITOR_PAGES, type EditorPage, PERFORMANCE_PAGES } from './modes';
 
 /** The plugin's PATCH_DARK: the bar's text and the name. */
 const INK = '#1a2126';
@@ -27,10 +27,12 @@ const SHORT_MODES = '@media (max-width: 479px), (min-width: 800px) and (max-widt
 
 /** FULL / ALG / ...: which view of the panel the editor shows. */
 function PageTabs({
+  pages,
   page,
   onPage,
   sx,
 }: {
+  pages: readonly { page: EditorPage; label: string }[];
   page: EditorPage;
   onPage: (page: EditorPage) => void;
   sx?: object;
@@ -48,7 +50,7 @@ function PageTabs({
         ...sx,
       }}
     >
-      {EDITOR_PAGES.map((t, i) => {
+      {pages.map((t, i) => {
         const on = t.page === page;
         return (
           <ButtonBase
@@ -161,6 +163,8 @@ export function EditorHeader({
   onPage: (page: EditorPage) => void;
 }) {
   const caption = mode === 'performance' ? 'PERF' : 'VOICE';
+  // SINGLE edits the voice on its pages; PERFORMANCE shows the mixer's.
+  const pages = mode === 'performance' ? PERFORMANCE_PAGES : EDITOR_PAGES;
   return (
     <Box
       sx={{
@@ -219,13 +223,19 @@ export function EditorHeader({
         </ButtonBase>
         <ModeTabs mode={mode} disabled={disabled} onSelect={onMode} />
         <PageTabs
+          pages={pages}
           page={page}
           onPage={onPage}
           sx={{ display: 'none', [INLINE_PAGES]: { display: 'flex' } }}
         />
       </Box>
       {/* A phone in portrait: the page tabs on a row of their own. */}
-      <PageTabs page={page} onPage={onPage} sx={{ [INLINE_PAGES]: { display: 'none' } }} />
+      <PageTabs
+        pages={pages}
+        page={page}
+        onPage={onPage}
+        sx={{ [INLINE_PAGES]: { display: 'none' } }}
+      />
     </Box>
   );
 }

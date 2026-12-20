@@ -8,6 +8,7 @@ import type {
   Synth81ZState,
 } from '../../protocol/types';
 import { DEMO_FX_TYPES, formatSynth81zText, synth81zDemoParams } from './editorDemo';
+import { applyDemoMixerCommand, createDemoMixer } from './mixer/demoMixer';
 import { kindOfMode, type PresetKind } from './state';
 
 // Demo Mode instance for Synth81Z: the editor's parameters (editorDemo.ts) and the preset browser
@@ -122,6 +123,7 @@ export function createDemoSnapshot(): InstanceSnapshot {
     recent: { voice: ['Keyboard/Tine Piano.81v', 'Bass/Solid Bass.81v'], performance: [] },
     restore: null,
     fxMeta: { types: DEMO_FX_TYPES },
+    mixer: null,
   };
   return {
     instanceId: DEMO_INSTANCE_ID,
@@ -152,8 +154,10 @@ export function demoInvokeCommand(
   const patch = (p: Partial<Synth81ZState>) => p as unknown as JsonObject;
   switch (request.command) {
     case 'synth81z.selectMode':
-      return args.mode === 'single' || args.mode === 'performance'
-        ? patch({ mode: args.mode })
+      // PERFORMANCE brings back the Performance the plugin keeps (its mixer); SINGLE has none.
+      if (args.mode === 'single') return patch({ mode: 'single', mixer: null });
+      return args.mode === 'performance'
+        ? patch({ mode: 'performance', mixer: state.mixer ?? createDemoMixer() })
         : null;
     case 'synth81z.loadPreset': {
       const entry = library.find((e) => e.path === path);
@@ -162,6 +166,7 @@ export function demoInvokeCommand(
       return patch({
         mode: kind === 'performance' ? 'performance' : 'single',
         current: byKind(state.current, { path, name: entry.name }),
+        mixer: kind === 'performance' ? createDemoMixer() : null,
       });
     }
     case 'synth81z.setFavorite': {
@@ -202,9 +207,15 @@ export function demoInvokeCommand(
       });
       return patch({ [LIBRARY_KEY[kind]]: { ...state[LIBRARY_KEY[kind]], presets: next } });
     }
-    default:
-      // setNavScope changes ◀▶ only.
-      return null;
+    default: {
+      // The mixer's commands (setNavScope changes ◀▶ only).
+      const mixer = applyDemoMixerCommand(
+        state.mixer ?? null,
+        request,
+        state.voices?.presets ?? [],
+      );
+      return mixer ? patch({ mixer }) : null;
+    }
   }
 }
 

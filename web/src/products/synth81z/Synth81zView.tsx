@@ -7,8 +7,10 @@ import { SYNTH81Z_BROWSER_THEME, useSynth81zBrowser } from './browser';
 import { AlgPage } from './editor/AlgPage';
 import { EditorHeader } from './editor/EditorHeader';
 import { FullEditor, PerformanceNotice } from './editor/FullEditor';
-import { type EditorPage, isVoicePage, opOfPage } from './editor/modes';
+import { type EditorPage, opOfPage } from './editor/modes';
 import { EffectPage, GlobalPage, LfoPage, OpPage } from './editor/pages';
+import { MixerPage, useMixerState } from './mixer/MixerPage';
+import { OptionPage } from './mixer/OptionPage';
 import { kindOfMode, readSynth81zState, type SynthMode } from './state';
 
 // Synth81Z on the phone: the editor (the loaded voice's or performance's name on top; a tap opens
@@ -107,12 +109,21 @@ function Synth81zBrowser({ onBack }: { onBack: () => void }) {
   );
 }
 
+/** PERFORMANCE: the mixer, its options or the effects. */
+function PerformancePageView({ page }: { page: EditorPage }) {
+  const mixer = useMixerState();
+  if (page === 'effect') return <EffectPage />;
+  if (!mixer) {
+    return (
+      <PerformanceNotice shared="the plugin has not sent its mixer yet (an older plugin version?)." />
+    );
+  }
+  return page === 'option' ? <OptionPage mixer={mixer} /> : <MixerPage mixer={mixer} />;
+}
+
 /** The panel in Full mode or one of the pages. */
 function EditorPageView({ page, performance }: { page: EditorPage; performance: boolean }) {
-  // PERFORMANCE: the voice's pages have nothing to edit (the plugin shows its mixer).
-  if (performance && isVoicePage(page)) {
-    return <PerformanceNotice shared="the EFFECT page works in both modes." />;
-  }
+  if (performance) return <PerformancePageView page={page} />;
   const op = opOfPage(page);
   if (op !== null) return <OpPage op={op} />;
   switch (page) {
@@ -121,14 +132,7 @@ function EditorPageView({ page, performance }: { page: EditorPage; performance: 
     case 'lfo':
       return <LfoPage />;
     case 'global':
-      return (
-        <>
-          {performance && (
-            <PerformanceNotice shared="MASTER TUNE and POLYPHONY below work in both modes." />
-          )}
-          <GlobalPage performance={performance} />
-        </>
-      );
+      return <GlobalPage />;
     case 'effect':
       return <EffectPage />;
     default:
@@ -139,14 +143,21 @@ function EditorPageView({ page, performance }: { page: EditorPage; performance: 
 /** The editor: the bar with the loaded preset's name, the mode and page tabs over the panel. */
 function EditorScreen({
   onBrowse,
-  page,
-  onPage,
+  singlePage,
+  performancePage,
+  onSinglePage,
+  onPerformancePage,
 }: {
   onBrowse: () => void;
-  page: EditorPage;
-  onPage: (page: EditorPage) => void;
+  singlePage: EditorPage;
+  performancePage: EditorPage;
+  onSinglePage: (page: EditorPage) => void;
+  onPerformancePage: (page: EditorPage) => void;
 }) {
   const view = readSynth81zState(useInstanceState());
+  const performance = view.mode === 'performance';
+  const page = performance ? performancePage : singlePage;
+  const onPage = performance ? onPerformancePage : onSinglePage;
   const { missing } = useActiveInstance();
   const invoke = useInvokeCommand();
   return (
@@ -162,21 +173,28 @@ function EditorScreen({
         page={page}
         onPage={onPage}
       />
-      <EditorPageView page={page} performance={view.mode === 'performance'} />
+      <EditorPageView page={page} performance={performance} />
     </Box>
   );
 }
 
 export function Synth81zView() {
   const [screen, setScreen] = useState<'editor' | 'browser'>('editor');
-  // The page stays as it was while the browser is open.
-  const [page, setPage] = useState<EditorPage>('full');
+  // The pages stay as they were while the browser is open, one for each mode.
+  const [singlePage, setSinglePage] = useState<EditorPage>('full');
+  const [performancePage, setPerformancePage] = useState<EditorPage>('mixer');
   return (
     <ControlScreen title="Synth81Z">
       {screen === 'browser' ? (
         <Synth81zBrowser onBack={() => setScreen('editor')} />
       ) : (
-        <EditorScreen onBrowse={() => setScreen('browser')} page={page} onPage={setPage} />
+        <EditorScreen
+          onBrowse={() => setScreen('browser')}
+          singlePage={singlePage}
+          performancePage={performancePage}
+          onSinglePage={setSinglePage}
+          onPerformancePage={setPerformancePage}
+        />
       )}
     </ControlScreen>
   );

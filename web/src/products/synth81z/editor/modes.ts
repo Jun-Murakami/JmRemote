@@ -1,10 +1,11 @@
-// The editor's views of Synth81Z's panel: Full mode (the plugin's layout) and the pages, which lay
-// out a few sections for the screen (ALG: the algorithm with each operator's On / Off and
-// frequency; OP1..OP4: one operator each).
+// The editor's views of Synth81Z's panel. SINGLE: Full mode (the plugin's layout) and the pages,
+// which lay out a few sections for the screen (ALG: the algorithm with each operator's On / Off
+// and frequency; OP1..OP4: one operator each). PERFORMANCE: the 8-part mixer, its hardware
+// options and the effects.
 import type { PanelOp } from '../params';
 
 export type EditorPage =
-  'full' | 'alg' | 'lfo' | 'op1' | 'op2' | 'op3' | 'op4' | 'global' | 'effect';
+  'full' | 'alg' | 'lfo' | 'op1' | 'op2' | 'op3' | 'op4' | 'global' | 'effect' | 'mixer' | 'option';
 
 export const EDITOR_PAGES: readonly { page: EditorPage; label: string }[] = [
   { page: 'full', label: 'FULL' },
@@ -15,6 +16,13 @@ export const EDITOR_PAGES: readonly { page: EditorPage; label: string }[] = [
   { page: 'op3', label: 'OP3' },
   { page: 'op4', label: 'OP4' },
   { page: 'global', label: 'GLOBAL' },
+  { page: 'effect', label: 'EFFECT' },
+];
+
+/** PERFORMANCE's pages (the plugin shows its mixer in place of the voice editor). */
+export const PERFORMANCE_PAGES: readonly { page: EditorPage; label: string }[] = [
+  { page: 'mixer', label: 'MIXER' },
+  { page: 'option', label: 'OPTION' },
   { page: 'effect', label: 'EFFECT' },
 ];
 

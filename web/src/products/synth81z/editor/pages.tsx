@@ -7,8 +7,7 @@
 //    POLYPHONY on a piece of LCD;
 //  - EFFECT: the effect rack (Synth-80 FX's faceplate), PATCH VOLUME, EFFECT LOCK and VOLUME.
 //
-// PERFORMANCE mode: the voice's pages say why there is nothing to edit (the plugin shows its
-// mixer); GLOBAL keeps MASTER TUNE and POLYPHONY, EFFECT stays as it is.
+// PERFORMANCE mode has pages of its own (mixer/: MIXER, OPTION) and shares EFFECT.
 import Box from '@mui/material/Box';
 import type { ReactNode } from 'react';
 import { useActiveInstance } from '../../../core';
@@ -133,7 +132,6 @@ function SettingsLcd({ stacked = false }: { stacked?: boolean }) {
 const MOD_WHEEL = item('mod-wheel', <ModWheelSection page />, 0.8, 104);
 const PORTAMENT = item('portament', <PortamentoSection page />, 1.1, 130);
 const FUNCTION = item('function', <FunctionSection page />, 1.4, 160);
-const SETTINGS = item('settings', <SettingsLcd />, 1.6, 330);
 const SETTINGS_STACKED = item('settings', <SettingsLcd stacked />, 1.1, 175);
 
 /** Portrait: MOD WHEEL beside PORTAMENT, then FUNCTION beside the LCD settings. */
@@ -148,19 +146,10 @@ export const GLOBAL_LANDSCAPE: PageArrangement = {
   rows: [{ items: [MOD_WHEEL, PORTAMENT, FUNCTION, SETTINGS_STACKED] }],
 };
 
-/** PERFORMANCE: only the settings shared by both modes. */
-const GLOBAL_SHARED: PageArrangement = { minRowH: 120, rows: [{ items: [SETTINGS] }] };
-
-export function GlobalPage({ performance }: { performance: boolean }) {
+export function GlobalPage() {
   return (
     <VoicePanel>
-      {performance ? (
-        <Box sx={{ flex: '0 0 auto', height: 180, display: 'flex' }}>
-          <PageLayout portrait={GLOBAL_SHARED} landscape={GLOBAL_SHARED} maxScale={1.5} />
-        </Box>
-      ) : (
-        <PageLayout portrait={GLOBAL_PORTRAIT} landscape={GLOBAL_LANDSCAPE} />
-      )}
+      <PageLayout portrait={GLOBAL_PORTRAIT} landscape={GLOBAL_LANDSCAPE} />
     </VoicePanel>
   );
 }

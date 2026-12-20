@@ -124,6 +124,11 @@
      - **GLOBAL**: MOD WHEEL・PORTAMENT・FUNCTION（Hardware Params を含む）と、液晶に MASTER TUNE と POLYPHONY。縦向きは 2 段、横向きは 1 段。
      - **EFFECT**: Synth-80 FX の金属パネル（`FxPanel`）に EFFECT LOCK と Synth81Z の VOLUME の範囲（-30〜+12 dB）。
      - PERFORMANCE のとき: ALG・LFO・OP のページは編集するものが無いので案内だけ（EFFECT ページは両方のモードで使える）。GLOBAL は案内と MASTER TUNE・POLYPHONY だけ。EFFECT はそのまま。
+   - **Synth81Z ビュー（PERFORMANCE：ミキサー）**（`products/synth81z/mixer/`）: PERFORMANCE のときは、ページのタブが MIXER / OPTION / EFFECT に替わる（SINGLE のページとは別に、開いていたページを覚える）。値はプラグインから届く `mixer`（[02](02-protocol.md)）、編集は `synth81z.editPart` / `editCommon` / `setSolo` / `stepPartVoice`（Performance の generation 付き）。ドラッグ中の送信は 40ms に間引き、送った値はプラグインの状態が追いつくまで（最長 1.5 秒）表示する（プラグインのミキサーと同じ）。
+     - **MIXER**: プラグインの 8 パートのミキサー。各行に # ・M / S（Mute は琥珀、Solo は赤）・Voice（◀ 名前 ▶。編集済みは `*`）・Voices（Max Notes。polyphony を超えない、超過中は減らす方向だけ、超過は見出しとともにオレンジ）・Key Lo / Hi・Detune・Shift（上下ドラッグの読み出し箱。ダブルタップで既定値）・Pan / Volume（横フェーダー。ドラッグした分だけ動く）。幅 680px 未満は 1 パートを 2 行（# M S Voice Volume ／ Voices Key Lo Key Hi Detune Shift Pan）。Max Notes が 0 のパートは薄くする。行は余った高さを分け合う（タブレット）。
+     - 実機の列（LFO・Rcv Ch・µTune）はふだん隠し、見出しの一番上の「LFO · RCV CH · µTUNE ＞」で表示する。表示すると、ミキサーは画面の幅のまま、その右に列が増えて横スクロールで操作する（開いたときは右へスクロールして見せる）。＜ で隠す。LFO は Own / Off / LFO 1 / LFO 2 / Vib（実機の値を選ぶと先に Own を外す。プラグインと同じ）。
+     - **OPTION**: プラグインの HARDWARE PARAMETERS。µ TUNE（Table、Key は Table 2〜5 のときだけ）・ASSIGN（Normal / Alternate）・MIDI（All / Multi）・EFFECT（Off / Delay / Pan / Chord と ↻（Retrigger）。Delay は Time・Pitch・Feedback・Level、Pan は Direction・Select・Range）。user 調律表・Chord 表・PC テーブルの編集はプラグインで行う（スマホは案内だけ）。
+     - **EFFECT**: SINGLE と同じエフェクトのページ。
    - **Synth-80 / Synth81Z Performance View（Phase 3）**
 
 ---
