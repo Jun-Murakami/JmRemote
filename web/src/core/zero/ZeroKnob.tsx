@@ -49,6 +49,11 @@ export interface ZeroKnobProps {
   valueWidth?: number;
   /** Unit drawn faintly just right of the value box ('dB', 'Hz'), outside it. */
   suffix?: string;
+  /**
+   * How far (px) the value box moves up into the space under the knob, where the 240° arc is
+   * open. 0 puts it right below the knob's box.
+   */
+  readoutRise?: number;
   /** Vertical drag in px that turns the knob from end to end. */
   dragRange?: number;
   disabled?: boolean;
@@ -69,6 +74,7 @@ export function ZeroKnob({
   size = 34,
   valueWidth = 46,
   suffix,
+  readoutRise = 0,
   dragRange = 180,
   disabled = false,
   dimmed = false,
@@ -192,7 +198,7 @@ export function ZeroKnob({
           <circle cx={tip.x} cy={tip.y} r={1.6} fill="rgba(255,255,255,0.85)" />
         </svg>
       </Box>
-      <Box sx={{ position: 'relative', mt: '1px' }}>
+      <Box sx={{ position: 'relative' }} style={{ marginTop: 1 - readoutRise }}>
         <Box
           component="input"
           type="text"

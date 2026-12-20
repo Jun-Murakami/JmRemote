@@ -340,6 +340,9 @@ interface SpectrumGraphProps {
   /** The band whose node was touched (the strip below scrolls to it). */
   selected: number | null;
   onSelect: (index: number) => void;
+  /** Whether the knob rows below are shown; the ∧ / ∨ button above 20k opens and closes them. */
+  bandsOpen: boolean;
+  onToggleBands: () => void;
   disabled?: boolean;
 }
 
@@ -355,6 +358,8 @@ export const SpectrumGraph = memo(function SpectrumGraph({
   onResetAll,
   selected,
   onSelect,
+  bandsOpen,
+  onToggleBands,
   disabled = false,
 }: SpectrumGraphProps) {
   const gridRef = useRef<HTMLCanvasElement | null>(null);
@@ -543,6 +548,32 @@ export const SpectrumGraph = memo(function SpectrumGraph({
           Spectrum
         </OverlayButton>
       </Box>
+      {/* Open / close the knob rows (bottom right, just above the 20k label). */}
+      <Box sx={{ position: 'absolute', right: 6, bottom: 16 }}>
+        <OverlayButton
+          toggle={false}
+          onClick={onToggleBands}
+          ariaLabel={bandsOpen ? 'Hide the band knobs' : 'Show the band knobs'}
+          expanded={bandsOpen}
+        >
+          <svg
+            width="12"
+            height="8"
+            viewBox="0 0 12 8"
+            aria-hidden="true"
+            style={{ display: 'block' }}
+          >
+            <polyline
+              points={bandsOpen ? '1.5,1.5 6,6.5 10.5,1.5' : '1.5,6.5 6,1.5 10.5,6.5'}
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.6"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+        </OverlayButton>
+      </Box>
     </Box>
   );
 });
@@ -551,6 +582,8 @@ function OverlayButton({
   active = false,
   toggle = true,
   disabled = false,
+  ariaLabel,
+  expanded,
   onClick,
   children,
 }: {
@@ -558,6 +591,10 @@ function OverlayButton({
   /** A toggle reports its state to assistive tech; a plain action (Reset All) does not. */
   toggle?: boolean;
   disabled?: boolean;
+  /** For a button whose content is an icon. */
+  ariaLabel?: string;
+  /** For a button that shows and hides something (aria-expanded). */
+  expanded?: boolean;
   onClick: () => void;
   children: React.ReactNode;
 }) {
@@ -565,6 +602,8 @@ function OverlayButton({
     <ButtonBase
       onClick={onClick}
       disabled={disabled}
+      aria-label={ariaLabel}
+      aria-expanded={expanded}
       aria-pressed={toggle ? active : undefined}
       sx={{
         px: '6px',

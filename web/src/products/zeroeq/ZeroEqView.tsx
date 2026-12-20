@@ -16,6 +16,8 @@ import { SpectrumGraph } from './SpectrumGraph';
 // band strip: a fixed header column, the eleven band columns scrolling sideways, and the output
 // meter and fader fixed on the right. Landscape (600 px and wider): the plugin window as is: the
 // graph with the output meter beside it, the band columns and the OUTPUT fader below.
+// The ∨ / ∧ button on the graph (above 20k) closes and opens the row below the graph, which then
+// takes the whole height.
 
 const WIDE_LAYOUT = 600;
 const GAP = 8;
@@ -32,6 +34,25 @@ const FIT_SLACK = 2;
 /** Landscape on a phone is low: the graph gives way first, so the band strip stays whole (its
  *  knobs take vertical drags, so scrolling the screen there would be awkward). */
 const MIN_GRAPH_H_WIDE = 90;
+
+/** Where the phone remembers whether ZeroEQ's knob rows are open. */
+const BANDS_OPEN_KEY = 'jmremote.zeroeq.bandsOpen';
+
+function readBandsOpen(): boolean {
+  try {
+    return localStorage.getItem(BANDS_OPEN_KEY) !== '0';
+  } catch {
+    return true;
+  }
+}
+
+function storeBandsOpen(open: boolean): void {
+  try {
+    localStorage.setItem(BANDS_OPEN_KEY, open ? '1' : '0');
+  } catch {
+    // Private mode or storage off: the choice lasts until the page reloads.
+  }
+}
 
 /** The size of an element, through a callback ref (the measured element may mount later or be
  *  swapped when the layout changes). */
@@ -62,6 +83,14 @@ export function ZeroEqView() {
   const invoke = useInvokeCommand();
   const { missing } = useActiveInstance();
   const [selected, setSelected] = useState<number | null>(null);
+  // The knob rows can be closed (∧ / ∨ on the graph) to give the graph the whole screen.
+  const [bandsOpen, setBandsOpen] = useState(readBandsOpen);
+  const toggleBands = () => {
+    setBandsOpen((open) => {
+      storeBandsOpen(!open);
+      return !open;
+    });
+  };
   const [areaRef, area] = useSize<HTMLDivElement>();
   // The band strip as laid out (its rows can come out a little taller than planned on some
   // browsers): the graph takes what is left.
@@ -81,7 +110,9 @@ export function ZeroEqView() {
   const wide = area.w >= WIDE_LAYOUT;
   const graphW = Math.max(0, wide ? area.w - METER_W - GAP : area.w);
   const stripH = Math.max(STRIP_HEIGHT, strip.h);
-  const graphH = Math.max(wide ? MIN_GRAPH_H_WIDE : MIN_GRAPH_H, area.h - stripH - GAP - FIT_SLACK);
+  const graphH = bandsOpen
+    ? Math.max(wide ? MIN_GRAPH_H_WIDE : MIN_GRAPH_H, area.h - stripH - GAP - FIT_SLACK)
+    : Math.max(MIN_GRAPH_H_WIDE, area.h - FIT_SLACK);
 
   const graph = (
     <SpectrumGraph
@@ -96,6 +127,8 @@ export function ZeroEqView() {
       onResetAll={() => invoke({ command: 'zeroeq.resetAll', args: {} })}
       selected={selected}
       onSelect={setSelected}
+      bandsOpen={bandsOpen}
+      onToggleBands={toggleBands}
       disabled={disabled}
     />
   );
@@ -129,35 +162,39 @@ export function ZeroEqView() {
                   {graph}
                   <OutputMeters height={graphH - 12} />
                 </Box>
-                <Box
-                  ref={stripRef}
-                  sx={{
-                    display: 'flex',
-                    gap: `${GAP}px`,
-                    alignItems: 'flex-start',
-                    flexShrink: 0,
-                  }}
-                >
-                  <BandColumns selected={selected} disabled={disabled} />
-                  <Box sx={{ width: FADER_W, flexShrink: 0 }}>{fader}</Box>
-                </Box>
+                {bandsOpen && (
+                  <Box
+                    ref={stripRef}
+                    sx={{
+                      display: 'flex',
+                      gap: `${GAP}px`,
+                      alignItems: 'flex-start',
+                      flexShrink: 0,
+                    }}
+                  >
+                    <BandColumns selected={selected} disabled={disabled} />
+                    <Box sx={{ width: FADER_W, flexShrink: 0 }}>{fader}</Box>
+                  </Box>
+                )}
               </>
             ) : (
               <>
                 {graph}
-                <Box
-                  ref={stripRef}
-                  sx={{ display: 'flex', gap: '6px', alignItems: 'flex-start', flexShrink: 0 }}
-                >
-                  <BandColumns selected={selected} disabled={disabled} />
-                  <Box sx={{ display: 'flex', alignItems: 'flex-start', flexShrink: 0 }}>
-                    <Box sx={{ pt: '10px' }}>
-                      <OutputMeters height={STRIP_HEIGHT - 40} />
+                {bandsOpen && (
+                  <Box
+                    ref={stripRef}
+                    sx={{ display: 'flex', gap: '6px', alignItems: 'flex-start', flexShrink: 0 }}
+                  >
+                    <BandColumns selected={selected} disabled={disabled} />
+                    <Box sx={{ display: 'flex', alignItems: 'flex-start', flexShrink: 0 }}>
+                      <Box sx={{ pt: '10px' }}>
+                        <OutputMeters height={STRIP_HEIGHT - 40} />
+                      </Box>
+                      {/* The fader column keeps room left of its rail: pull it in towards the meter. */}
+                      <Box sx={{ width: FADER_W, ml: `${-FADER_PULL}px` }}>{fader}</Box>
                     </Box>
-                    {/* The fader column keeps room left of its rail: pull it in towards the meter. */}
-                    <Box sx={{ width: FADER_W, ml: `${-FADER_PULL}px` }}>{fader}</Box>
                   </Box>
-                </Box>
+                )}
               </>
             ))}
         </Box>

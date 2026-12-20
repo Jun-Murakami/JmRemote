@@ -47,8 +47,11 @@ const UNIT_MIN_COLUMN_W = 58;
 const KNOB = 34;
 const TOGGLE_H = 24;
 const ROW_GAP = 4;
-/** A knob row: the knob, a 1 px gap and its value box. */
-const KNOB_ROW_H = KNOB + 1 + ZERO_KNOB_VALUE_BOX_H;
+/** How far each value box sits up in the open bottom of its knob's arc (the arc ends ~8 px above
+ *  the knob box's bottom, so the number reads as part of the knob, not a row of its own). */
+const READOUT_RISE = 8;
+/** A knob row: the knob and its value box, risen into the knob's open bottom. */
+const KNOB_ROW_H = KNOB + 1 - READOUT_RISE + ZERO_KNOB_VALUE_BOX_H;
 export const STRIP_HEIGHT = TOGGLE_H + ROW_GAP * 3 + KNOB_ROW_H * 3;
 const HEADER_W = 34;
 const METER_SCALE = { minDb: -30, maxDb: 0, midDb: -15 };
@@ -132,6 +135,7 @@ const GainKnob = memo(function GainKnob({ def, disabled, dimmed }: BandPartProps
       defaultPosition={GAIN.toNorm(0)}
       color={def.color}
       size={KNOB}
+      readoutRise={READOUT_RISE}
       valueText={formatGain(gainDb)}
       suffix="dB"
       parseValue={(t) => {
@@ -155,6 +159,7 @@ const FreqKnob = memo(function FreqKnob({ def, disabled, dimmed }: BandPartProps
       defaultPosition={FREQ.toNorm(def.defaultHz)}
       color={def.color}
       size={KNOB}
+      readoutRise={READOUT_RISE}
       valueText={formatHz(freqHz)}
       suffix="Hz"
       parseValue={(t) => {
@@ -178,6 +183,7 @@ const QKnob = memo(function QKnob({ def, disabled, dimmed }: BandPartProps) {
       defaultPosition={Q.toNorm(def.defaultQ)}
       color={def.color}
       size={KNOB}
+      readoutRise={READOUT_RISE}
       valueText={formatQ(q)}
       parseValue={(t) => {
         const v = parseNumber(t);
