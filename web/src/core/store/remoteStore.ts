@@ -38,6 +38,7 @@ import {
   signChallenge,
 } from '../deviceAuth';
 import { describeDevice } from '../homeScreen';
+import { instanceLabel } from '../instanceLabel';
 import { orderInstances } from '../instanceOrder';
 
 export type ConnectionPhase =
@@ -77,6 +78,11 @@ interface RemoteStoreState {
    */
   activeInstance: PublicInstanceInfo | null;
   activeInstanceMissing: boolean;
+  /**
+   * The plugin that was open when it was closed in the DAW: the phone went back to the list and
+   * says so there (until dismissed or another plugin is opened).
+   */
+  closedNotice: ClosedNotice | null;
   snapshot: InstanceSnapshot | null;
   params: Record<string, ParamDescriptor>;
 
@@ -95,6 +101,7 @@ interface RemoteStoreState {
   exitDemoMode: () => void;
   selectInstance: (instanceId: string) => void;
   leaveInstance: () => void;
+  dismissClosedNotice: () => void;
   beginParam: (paramId: string) => void;
   setParam: (paramId: string, normValue: number) => void;
   endParam: (paramId: string) => void;
@@ -126,6 +133,52 @@ let reconnectBackoffMs = 500;
 let pingTimer: number | null = null;
 let pongTimeoutTimer: number | null = null;
 let demoTimer: number | null = null;
+
+/** The open plugin's name and track, for the notice on the list after it was closed. */
+export interface ClosedNotice {
+  pluginName: string;
+  track: string;
+}
+
+/**
+ * When the open instance leaves the hub's list, the phone waits this long before going back to
+ * the plugin list (the controls are locked meanwhile), so an instance that is listed again at once
+ * keeps its screen.
+ */
+export const CLOSED_GRACE_MS = 800;
+/**
+ * Right after the phone (re)connects, the plugins may still be reconnecting to a restarted hub:
+ * a missing instance gets until this long after the connection before the phone leaves it.
+ */
+export const RECONNECT_GRACE_MS = 6000;
+let closedTimer: number | null = null;
+let connectedAtMs = 0;
+
+function cancelClosedCheck() {
+  if (closedTimer !== null) {
+    window.clearTimeout(closedTimer);
+    closedTimer = null;
+  }
+}
+
+/** The open instance is missing: go back to the list after the grace, if it stays missing. */
+function scheduleClosedCheck() {
+  if (closedTimer !== null) return;
+  const delay = Math.max(CLOSED_GRACE_MS, connectedAtMs + RECONNECT_GRACE_MS - Date.now());
+  closedTimer = window.setTimeout(() => {
+    closedTimer = null;
+    const st = useRemoteStore.getState();
+    if (st.phase !== 'connected' || !st.activeInstanceId || !st.activeInstanceMissing) return;
+    const info = st.activeInstance;
+    st.leaveInstance();
+    if (info) {
+      const label = instanceLabel(info);
+      useRemoteStore.setState({
+        closedNotice: { pluginName: label.pluginName, track: label.track },
+      });
+    }
+  }, delay);
+}
 let demoSeq = 0;
 let demoInstances: readonly DemoInstance[] = [];
 /** The simulated instance that is open in Demo Mode (null on the instance list). */
@@ -324,6 +377,7 @@ function handleHubMessage(msg: HubToClientMessage) {
     }
     case 'auth.ok': {
       memorySessionToken = msg.payload.sessionToken;
+      connectedAtMs = Date.now();
       if (pendingPair && msg.payload.deviceId) {
         saveStoredDevice({
           hubId: msg.payload.hubId,
@@ -360,11 +414,14 @@ function handleHubMessage(msg: HubToClientMessage) {
       const listed = st.activeInstanceId
         ? list.find((i) => i.instanceId === st.activeInstanceId)
         : undefined;
+      const missing = st.activeInstanceId ? listed === undefined : false;
       useRemoteStore.setState({
         instances: list,
         activeInstance: listed ?? st.activeInstance,
-        activeInstanceMissing: st.activeInstanceId ? listed === undefined : false,
+        activeInstanceMissing: missing,
       });
+      if (missing) scheduleClosedCheck();
+      else cancelClosedCheck();
       break;
     }
     case 'instance.snapshot': {
@@ -618,6 +675,7 @@ export const useRemoteStore = create<RemoteStoreState>((set, get) => ({
   activeInstanceId: null,
   activeInstance: null,
   activeInstanceMissing: false,
+  closedNotice: null,
   snapshot: null,
   params: {},
 
@@ -726,6 +784,8 @@ export const useRemoteStore = create<RemoteStoreState>((set, get) => ({
 
   selectInstance: (instanceId: string) => {
     const st = get();
+    cancelClosedCheck();
+    if (st.closedNotice) set({ closedNotice: null });
     if (st.phase === 'demo') {
       const demo = demoInstances.find((d) => d.info.instanceId === instanceId);
       if (!demo) return;
@@ -751,6 +811,7 @@ export const useRemoteStore = create<RemoteStoreState>((set, get) => ({
 
   leaveInstance: () => {
     const st = get();
+    cancelClosedCheck();
     get().flushAllGestures();
     if (st.activeInstanceId && st.phase === 'connected') {
       sendJson({
@@ -769,6 +830,8 @@ export const useRemoteStore = create<RemoteStoreState>((set, get) => ({
       params: {},
     });
   },
+
+  dismissClosedNotice: () => set({ closedNotice: null }),
 
   beginParam: (paramId: string) => {
     const st = get();

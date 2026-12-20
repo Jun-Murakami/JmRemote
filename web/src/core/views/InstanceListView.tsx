@@ -16,9 +16,11 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
+import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Paper from '@mui/material/Paper';
+import Snackbar from '@mui/material/Snackbar';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import { ProductHeader } from '../../design';
@@ -36,6 +38,8 @@ export function InstanceListView() {
   const invokeCommand = useRemoteStore((s) => s.invokeCommand);
   const exitDemoMode = useRemoteStore((s) => s.exitDemoMode);
   const reorderInstances = useRemoteStore((s) => s.reorderInstances);
+  const closedNotice = useRemoteStore((s) => s.closedNotice);
+  const dismissClosedNotice = useRemoteStore((s) => s.dismissClosedNotice);
   const demo = phase === 'demo';
   const ids = instances.map((i) => i.instanceId);
 
@@ -117,6 +121,31 @@ export function InstanceListView() {
           </DndContext>
         )}
       </Box>
+
+      {/* The open plugin was closed in the DAW: the phone came back here and says so. */}
+      <Snackbar
+        open={closedNotice !== null}
+        autoHideDuration={6000}
+        onClose={(_, reason) => {
+          if (reason !== 'clickaway') dismissClosedNotice();
+        }}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
+        sx={{ bottom: 'max(16px, env(safe-area-inset-bottom))' }}
+      >
+        <Alert
+          severity="info"
+          variant="filled"
+          onClose={dismissClosedNotice}
+          sx={{ width: '100%', alignItems: 'center' }}
+        >
+          {closedNotice && (
+            <>
+              <strong>{closedNotice.pluginName}</strong> ({closedNotice.track}) was closed in the
+              DAW.
+            </>
+          )}
+        </Alert>
+      </Snackbar>
     </Box>
   );
 }

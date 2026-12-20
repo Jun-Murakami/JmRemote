@@ -9,7 +9,8 @@ import { hexToBytes } from '@noble/hashes/utils.js';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { listFixtures, unionMembers, validate } from '../../../protocol/__tests__/protocolFixtures';
 import { authMessage, loadStoredDevice, pairingCode } from '../../deviceAuth';
-import { useRemoteStore } from '../remoteStore';
+import { instanceLabel } from '../../instanceLabel';
+import { CLOSED_GRACE_MS, RECONNECT_GRACE_MS, useRemoteStore } from '../remoteStore';
 
 class MockWebSocket {
   static readonly CONNECTING = 0;
@@ -307,6 +308,88 @@ describe('remoteStore on the wire', () => {
     expect(store.getState().approvalCode).toBeNull();
     expect(store.getState().errorMessage).toMatch(/could not be verified/);
     expect(sock.readyState).toBe(MockWebSocket.CLOSED);
+  });
+
+  it('goes back to the list when the open plugin is closed, and says so there', () => {
+    const store = useRemoteStore;
+    let now = 1_000_000;
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => now);
+    try {
+      const fullList = fixture('instances.list.json');
+      const parsed = JSON.parse(fullList) as {
+        payload: { instances: { instanceId: string }[] };
+      };
+      const withoutOpen = JSON.stringify({
+        ...parsed,
+        payload: {
+          ...parsed.payload,
+          instances: parsed.payload.instances.filter((i) => i.instanceId !== INSTANCE_ID),
+        },
+      });
+
+      store.getState().connectWithPairToken(PAIR_TOKEN);
+      let sock = lastSocket();
+      sock.serverOpen();
+      sock.serverSend(fixture('auth.challenge.json'));
+      sock.serverSend(fixture('auth.pending.device.json'));
+      sock.serverSend(fixture('auth.ok.json'));
+      sock.serverSend(fullList);
+      store.getState().selectInstance(INSTANCE_ID);
+      const info = store.getState().activeInstance;
+      expect(info).not.toBeNull();
+      now += RECONNECT_GRACE_MS + 1000; // long after the connection
+
+      // Gone and back within the grace: the screen stays.
+      sock.serverSend(withoutOpen);
+      expect(store.getState()).toMatchObject({ activeInstanceMissing: true, closedNotice: null });
+      vi.advanceTimersByTime(CLOSED_GRACE_MS / 2);
+      sock.serverSend(fullList);
+      vi.advanceTimersByTime(CLOSED_GRACE_MS * 2);
+      expect(store.getState()).toMatchObject({
+        activeInstanceId: INSTANCE_ID,
+        activeInstanceMissing: false,
+      });
+
+      // Closed: back to the list after the grace, with the notice, and unsubscribed.
+      sock.serverSend(withoutOpen);
+      vi.advanceTimersByTime(CLOSED_GRACE_MS);
+      const label = instanceLabel(info as NonNullable<typeof info>);
+      expect(store.getState()).toMatchObject({
+        activeInstanceId: null,
+        activeInstanceMissing: false,
+        closedNotice: { pluginName: label.pluginName, track: label.track },
+      });
+      expect(JSON.parse(sock.sent.at(-1) as string)).toMatchObject({
+        type: 'instance.unsubscribe',
+        payload: { instanceId: INSTANCE_ID },
+      });
+      store.getState().dismissClosedNotice();
+      expect(store.getState().closedNotice).toBeNull();
+
+      // Right after a reconnect the plugins may still be reconnecting: wait the longer grace.
+      sock.serverSend(fullList);
+      store.getState().selectInstance(INSTANCE_ID);
+      sock.serverDrop();
+      vi.advanceTimersByTime(500);
+      sock = lastSocket();
+      sock.serverOpen();
+      sock.serverSend(fixture('auth.challenge.json'));
+      sock.serverSend(fixture('auth.ok.json'));
+      sock.serverSend(withoutOpen);
+      vi.advanceTimersByTime(CLOSED_GRACE_MS * 2);
+      expect(store.getState().activeInstanceId).toBe(INSTANCE_ID);
+      vi.advanceTimersByTime(RECONNECT_GRACE_MS);
+      expect(store.getState().activeInstanceId).toBeNull();
+      expect(store.getState().closedNotice).not.toBeNull();
+
+      // Opening a plugin clears the notice.
+      sock.serverSend(fullList);
+      store.getState().selectInstance(INSTANCE_ID);
+      expect(store.getState().closedNotice).toBeNull();
+      store.getState().leaveInstance();
+    } finally {
+      clock.mockRestore();
+    }
   });
 
   it('sent only valid ClientToHubMessages', () => {

@@ -1,4 +1,3 @@
-import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Stack from '@mui/material/Stack';
@@ -17,11 +16,12 @@ interface ControlScreenProps {
 
 /**
  * The frame of every instance control screen (docs/05 §2): full-height, non-scrolling column
- * inside the safe area; header with back, product name, Identify and the connection state; the
- * "plugin was closed" banner when the instance disappears. Product views fill in the rest.
+ * inside the safe area; header with back, product name, Identify and the connection state. When
+ * the plugin is closed the controls lock and the phone goes back to the list, which says so
+ * (remoteStore: closedNotice). Product views fill in the rest.
  */
 export function ControlScreen({ title, children }: ControlScreenProps) {
-  const { info, missing, leave, identify } = useActiveInstance();
+  const { info, leave, identify } = useActiveInstance();
   const phase = useConnectionPhase();
   const label = info ? instanceLabel(info) : undefined;
   return (
@@ -102,10 +102,6 @@ export function ControlScreen({ title, children }: ControlScreenProps) {
           />
         </Box>
       </Box>
-
-      {missing && (
-        <Alert severity="error">This plugin was closed. Go back to the plugin list.</Alert>
-      )}
 
       {children}
     </Box>
