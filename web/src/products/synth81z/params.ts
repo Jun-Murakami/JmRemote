@@ -76,6 +76,79 @@ export const GLOBAL = {
 export type OpParam = keyof typeof OP;
 export type VoiceParam = keyof typeof VOICE;
 
+/** A parameter's hardware range (Tx81zParamTable.h): the integer the TX81Z stores. */
+export interface RawRange {
+  min: number;
+  max: number;
+}
+
+const r = (min: number, max: number): RawRange => ({ min, max });
+
+export const OP_RANGES: Record<OpParam, RawRange> = {
+  OPERATOR_ENABLE: r(0, 1),
+  WAVEFORM: r(0, 7),
+  FIXED_FREQUENCY: r(0, 1),
+  FIXED_FREQUENCY_RANGE: r(0, 7),
+  FREQUENCY: r(0, 63),
+  FREQUENCY_FINE: r(0, 15),
+  DETUNE: r(0, 6),
+  OUTPUT_LEVEL: r(0, 99),
+  KEY_VELOCITY_SENSITIVITY: r(0, 7),
+  ATTACK_RATE: r(0, 31),
+  DECAY1_RATE: r(0, 31),
+  DECAY1_LEVEL: r(0, 15),
+  DECAY2_RATE: r(0, 31),
+  RELEASE_RATE: r(1, 15),
+  EG_SHIFT: r(0, 3),
+  RATE_SCALING: r(0, 3),
+  LEVEL_SCALING: r(0, 99),
+  EG_BIAS_SENSITIVITY: r(0, 7),
+  AMPLITUDE_MOD_ENABLE: r(0, 1),
+};
+
+export const VOICE_RANGES: Record<VoiceParam, RawRange> = {
+  ALGORITHM: r(0, 7),
+  FEEDBACK: r(0, 7),
+  LFO_WAVE: r(0, 3),
+  LFO_SYNC: r(0, 1),
+  LFO_SPEED: r(0, 99),
+  LFO_DELAY: r(0, 99),
+  LFO_PITCH_MOD_DEPTH: r(0, 99),
+  PITCH_MOD_SENSITIVITY: r(0, 7),
+  LFO_AMP_MOD_DEPTH: r(0, 99),
+  AMP_MOD_SENSITIVITY: r(0, 3),
+  MOD_WHEEL_PITCH: r(0, 99),
+  MOD_WHEEL_AMPLITUDE: r(0, 99),
+  FOOT_PITCH: r(0, 99),
+  FOOT_AMPLITUDE: r(0, 99),
+  BREATH_PITCH: r(0, 99),
+  BREATH_AMPLITUDE: r(0, 99),
+  BREATH_PITCH_BIAS: r(0, 99),
+  BREATH_EG_BIAS: r(0, 99),
+  POLY_MONO: r(0, 1),
+  PORTAMENTO_MODE: r(0, 1),
+  PORTAMENTO_TIME: r(0, 99),
+  PORTAMENTO_FOOT_SWITCH: r(0, 1),
+  SUSTAIN: r(0, 1),
+  PITCH_BEND_RANGE: r(0, 12),
+  TRANSPOSE: r(0, 48),
+  REVERB_RATE: r(0, 7),
+  CHORUS: r(0, 1),
+  FOOT_VOLUME: r(0, 99),
+};
+
+/** The hardware integer of a normalized value. */
+export function rawOf(range: RawRange, norm: number | undefined): number {
+  const n = Number.isFinite(norm) ? Math.min(1, Math.max(0, norm as number)) : 0;
+  return Math.round(range.min + n * (range.max - range.min));
+}
+
+/** The normalized value of a hardware integer. */
+export function normOf(range: RawRange, raw: number): number {
+  if (range.max <= range.min) return 0;
+  return Math.min(1, Math.max(0, (raw - range.min) / (range.max - range.min)));
+}
+
 /** The id of an operator's parameter. */
 export const opId = (op: PanelOp, name: OpParam): string => `OP${op}_${name}`;
 

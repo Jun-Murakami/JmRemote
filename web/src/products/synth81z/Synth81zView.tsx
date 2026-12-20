@@ -1,13 +1,17 @@
 import Box from '@mui/material/Box';
-import { ControlScreen } from '../../core';
+import { useState } from 'react';
+import { ControlScreen, useActiveInstance, useInstanceState, useInvokeCommand } from '../../core';
 import { BrowserScreen } from '../presetBrowser/BrowserScreen';
 import { ACCENT, ACCENT_INK, TEXT_MUTED } from '../presetBrowser/parts';
 import { SYNTH81Z_BROWSER_THEME, useSynth81zBrowser } from './browser';
-import type { SynthMode } from './state';
+import { EditorHeader } from './editor/EditorHeader';
+import { FullEditor } from './editor/FullEditor';
+import { kindOfMode, readSynth81zState, type SynthMode } from './state';
 
-// Synth81Z on the phone: the preset browser of the plugin's current mode (Voices in SINGLE,
-// Performances in PERFORMANCE), with the plugin's SINGLE / PERFORMANCE tabs next to the loaded
-// preset. The editor comes on top of this later; for now the browser is the screen.
+// Synth81Z on the phone: the editor (the loaded voice's or performance's name on top; a tap opens
+// the preset browser) and the preset browser as a screen of its own: the list of the plugin's
+// current mode (Voices in SINGLE, Performances in PERFORMANCE) with the SINGLE / PERFORMANCE tabs
+// next to the loaded preset.
 
 const MODES: ReadonlyArray<{ value: SynthMode; label: string; short: string }> = [
   { value: 'single', label: 'SINGLE', short: 'SINGLE' },
@@ -80,7 +84,7 @@ function ModeSwitch({
   );
 }
 
-function Synth81zBrowser() {
+function Synth81zBrowser({ onBack }: { onBack: () => void }) {
   const { view, kind, b, invoke, disabled } = useSynth81zBrowser();
   return (
     <BrowserScreen
@@ -88,6 +92,7 @@ function Synth81zBrowser() {
       theme={SYNTH81Z_BROWSER_THEME}
       caption={kind === 'performance' ? 'PERF' : 'VOICE'}
       restoreEpoch={view.mode}
+      onBack={onBack}
       headerExtra={
         <ModeSwitch
           mode={view.mode}
@@ -99,10 +104,36 @@ function Synth81zBrowser() {
   );
 }
 
+/** The editor: the bar with the loaded preset's name and the mode tabs over the panel. */
+function EditorScreen({ onBrowse }: { onBrowse: () => void }) {
+  const view = readSynth81zState(useInstanceState());
+  const { missing } = useActiveInstance();
+  const invoke = useInvokeCommand();
+  return (
+    <Box sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', gap: 1 }}>
+      <EditorHeader
+        mode={view.mode}
+        name={view[kindOfMode(view.mode)].current.name}
+        disabled={missing}
+        onBrowse={onBrowse}
+        onMode={(mode) => {
+          if (!missing) invoke({ command: 'synth81z.selectMode', args: { mode } });
+        }}
+      />
+      <FullEditor />
+    </Box>
+  );
+}
+
 export function Synth81zView() {
+  const [screen, setScreen] = useState<'editor' | 'browser'>('editor');
   return (
     <ControlScreen title="Synth81Z">
-      <Synth81zBrowser />
+      {screen === 'browser' ? (
+        <Synth81zBrowser onBack={() => setScreen('editor')} />
+      ) : (
+        <EditorScreen onBrowse={() => setScreen('browser')} />
+      )}
     </ControlScreen>
   );
 }

@@ -104,7 +104,16 @@
      - 絞り込み・LOAD TO・開いたフォルダはインスタンスごとにアプリの中で覚える（★・最近・今のパッチ・復帰ポイントはプラグインが持つ）。
      - Demo Mode は JmRemote 独自の架空のライブラリ（45 件）で動く。
    - **共有のプリセットブラウザ（`products/presetBrowser/`）**: Synth-80 と Synth81Z のプラグインのブラウザは同じ作り（同じ絞り込み・同じ部品）なので、スマホも 1 つの実装を共有する。製品は「一覧の出どころ」（`BrowserSource`：エントリ・★・最近・今の音色・復帰ポイント・コマンドの作り方）を渡して `useBrowserController` で操作をまとめ、`BrowserScreen` に色（`BrowserTheme`）と今の音色の見出しを渡す。色は CSS 変数（`--pb-accent` など）で、画面とドロワーの紙に `browserThemeSx` で入れる。LOAD TO と MODE のチップは Synth-80 だけ（`features`）。絞り込みなどの UI の状態は一覧ごと（`uiKey`）に覚える。
-   - **Synth81Z ビュー（プリセットブラウザ）**: 今はブラウザだけの画面（エディタは次の段階で足す）。共有のブラウザに、プラグインと同じ朱赤の選択（線と文字は明るい赤）と琥珀の ★ / タグ。今の音色の見出しは VOICE / PERF、その行の右にプラグインの PresetBar と同じ SINGLE / PERFORMANCE の切り替え（幅 480px 未満は PERF と略す。`synth81z.selectMode`）。一覧は今のモードのもの（Single = Voice、Performance = Performance）で、絞り込みは Voice と Performance で別々に覚える（プラグインのブラウザと同じ）。復帰ポイントはモードごとで、モードを切り替えたら作り直す（`restoreEpoch`）。LOAD TO と MODE は無い。Demo Mode は架空の Voice 38 件・Performance 9 件。
+   - **Synth81Z ビュー（プリセットブラウザ）**: エディタの上の VOICE / PERF の名前をタップすると開く画面（‹ でエディタへ戻る）。共有のブラウザに、プラグインと同じ朱赤の選択（線と文字は明るい赤）と琥珀の ★ / タグ。今の音色の見出しは VOICE / PERF、その行の右にプラグインの PresetBar と同じ SINGLE / PERFORMANCE の切り替え（幅 480px 未満は PERF と略す。`synth81z.selectMode`）。一覧は今のモードのもの（Single = Voice、Performance = Performance）で、絞り込みは Voice と Performance で別々に覚える（プラグインのブラウザと同じ）。復帰ポイントはモードごとで、モードを切り替えたら作り直す（`restoreEpoch`）。LOAD TO と MODE は無い。Demo Mode は架空の Voice 38 件・Performance 9 件。
+   - **Synth81Z ビュー（エディタ：FULL モード）**: 上にプラグインの PresetBar と同じ朱赤のバー（SINGLE は VOICE、PERFORMANCE は PERF と今の名前。タップでプリセットブラウザ）と、SINGLE / PERFORMANCE のタブ（`synth81z.selectMode`）。その下にプラグインの画面を全幅 1388px（ウィンドウ 1420px の既定サイズの中身）でほぼそのまま並べる（`products/synth81z/editor/`）。
+     - 左の列（朱赤）: ALGORITHM（アルゴリズム図。各 OP の箱の右に周波数。タップで 8 つの図から選ぶ。右に Feedback）、LFO（Wave Form・Sync・6 本のフェーダー・Amp Enable の OP1〜4）、下の段に MOD WHEEL・PORTAMENT（Mono/Poly・Porta Mode・Porta Time）・FUNCTION（Bend Range・Transpose・Hardware Params の OPEN）。OPEN はフット / ブレスの範囲、各 OP の EG Bias Sens、フットスイッチ（Sustain / Porta。`PORTAMENTO_FOOT_SWITCH` を反対に揃える）、Reverb Rate のダイアログ。
+     - 右に OP1〜OP4 の行（白の操作子、OP ごとの枠と薄い地の色）と列の見出し。各行は OP 名のバー（On / Off）、波形 W1〜W8、周波数の欄と Ratio / Fixed、Fixed Range（Ratio のときは薄く表示）、Coarse、Fine、Detune、Output、Velocity Sens、EG（グラフの点をドラッグ、下に AR・D1R・D1L・D2R・RR のノブ）、EG Shift（OP1 は実機どおり Off 固定で薄く表示）、Rate / Level Scaling。行の左右にアルゴリズムの信号線（左に変調と OP4 の帰還、右にキャリアの出力）。
+     - 周波数の欄（プラグインの FreqReadoutBox）: 上下のドラッグで整数比（Fixed は 16 段）ずつ、左右のドラッグで実機が出せる次の値へ 1 つずつ動き、COARSE と FINE を一緒に書く。触れて動いた向きに固定する。
+     - 下段: Synth-80 と共有の LCD 行（エフェクトチェーン・スロットのノブ・EFFECT LOCK・PATCH VOLUME）の右端に MASTER TUNE（横スライダー、つまみから動く、ダブルタップで 0）と POLYPHONY（8 / 16 / 24 / 32）、右に VOLUME（-30〜+12 dB の目盛り）とメーター。
+     - 操作子・フェーダー・ノブ・セレクタは Synth-80 の部品（`synth80/editor/panel.tsx`）を使い、ラベルは Synth81Z のとおり大文字にしない（`mixedCaseLabels`）。スクロール箱（`ScaledPanel`：スマホは原寸でスクロール、幅 992px 以上の画面は横幅に縮小）と LCD 行（`EffectLcdRow`）は Synth-80 と共有する。12.9 インチ iPad の横（1366px）は約 97% で全体が 1 画面に収まり、10.9 インチの横は約 83%。
+     - PERFORMANCE のとき: プラグインは音色エディタの代わりに 8 パートのミキサーを出し、パネルの音色パラメータは SINGLE のものなので、スマホは音色の欄の代わりに「パートはプラグインのミキサーで編集する・音色は SINGLE で」と案内する（エフェクトと VOLUME は両モード共通なので残す）。
+     - アルゴリズム・周波数・EG の形・波形の計算はプラグインの `algorithms.ts` / `algorithmLayout.ts` / `flowLanes.ts` / `freqReadout.ts` / `freqEntry.ts` / `egShape.ts` / `opzWaveform.ts` を移した。各パラメータの実機の整数範囲は `params.ts` の `OP_RANGES` / `VOICE_RANGES`。
+     - Demo Mode は 161 個のパラメータをプラグインと同じ読み値で持つ（アルゴリズム 5 の FM エレピ）。
    - **Synth-80 / Synth81Z Performance View（Phase 3）**
 
 ---
@@ -148,6 +157,7 @@
       registry.ts       pluginType → 製品ビュー。未登録の pluginType は汎用ビュー
       mixcompare/       専用ビュー・状態の読み取り・Demo データ
       presetBrowser/    Synth-80 / Synth81Z で共有するプリセットブラウザ（絞り込みの仕組み・UI の状態・画面）
+      synth81z/editor/  Synth81Z のエディタ（操作子は synth80/editor の部品、スクロール箱と LCD 行も Synth-80 と共有）
   ```
 
 - **製品の追加**: `src/products/<pluginType>/` にビュー（任意で Demo 用の `DemoInstance`）を作り、`registry.ts` の `PRODUCTS` に加える。製品側は WebSocket と store に直接触れない（Biome の `noRestrictedGlobals` / `noRestrictedImports` で禁止）。

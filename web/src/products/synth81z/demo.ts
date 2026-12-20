@@ -7,12 +7,12 @@ import type {
   Synth81ZPresetMeta,
   Synth81ZState,
 } from '../../protocol/types';
-import { DEMO_FX_TYPES } from '../synth80/editorDemo';
+import { DEMO_FX_TYPES, formatSynth81zText, synth81zDemoParams } from './editorDemo';
 import { kindOfMode, type PresetKind } from './state';
 
-// Demo Mode instance for Synth81Z: the preset browser with both lists (Voices in SINGLE,
-// Performances in PERFORMANCE). The libraries are invented (they are not Synth81Z's factory
-// sets); the commands change the state as the plugin would.
+// Demo Mode instance for Synth81Z: the editor's parameters (editorDemo.ts) and the preset browser
+// with both lists (Voices in SINGLE, Performances in PERFORMANCE). The libraries are invented
+// (they are not Synth81Z's factory sets); the commands change the state as the plugin would.
 
 export const DEMO_INSTANCE_ID = 'demo-synth81z-1';
 export const DEMO_SHORT_ID = 10;
@@ -129,7 +129,7 @@ export function createDemoSnapshot(): InstanceSnapshot {
     schemaHash: 'demo-synth81z-v1',
     compact: false,
     meterLayout: { levelFields: ['outPeakL', 'outPeakR'], spectrumBins: 0 },
-    params: [],
+    params: synth81zDemoParams(),
     state: state as unknown as InstanceSnapshot['state'],
   };
 }
@@ -211,7 +211,7 @@ export function demoInvokeCommand(
 export const synth81zDemo: DemoInstance = {
   info: DEMO_INFO,
   createSnapshot: createDemoSnapshot,
-  formatDisplayText: () => '',
+  formatDisplayText: formatSynth81zText,
   tick: ({ tSec }) => {
     const body = -18 + 3 * Math.sin(tSec * 1.1) + (Math.random() - 0.5) * 2;
     return { levels: [body, body - 0.6] };
