@@ -1,6 +1,7 @@
 // MIXER page (PERFORMANCE): the plugin's 8-part mixer (Synth81Z webui PerformanceMixer.tsx), a row
 // per part: # | M S | Voice (◀ name ▶) | Voices | Key Lo | Key Hi | Detune | Shift | Pan | Volume.
-// A phone in portrait splits each row in two lines (# M S Voice Volume / Voices .. Pan).
+// A phone in portrait splits each row in two lines after the part's number (M S Voice Volume /
+// Voices .. Pan).
 //
 // The hardware's own columns (LFO / Rcv Ch / µTune) are hidden; the ＞ at the top of the header
 // shows them beyond the screen's width (the mixer keeps its width, the page scrolls sideways to
@@ -60,8 +61,38 @@ const HW_COLS = '74px 58px 52px';
 const HW_W = 74 + 58 + 52 + 2 * 4 + 13;
 const ONE_LINE_COLS =
   '22px 64px minmax(120px, 2fr) 50px 46px 46px 44px 44px minmax(96px, 1fr) minmax(110px, 1.4fr)';
-const LINE1_COLS = '22px 64px minmax(0, 1.3fr) minmax(110px, 1fr)';
-const LINE2_COLS = '50px 46px 46px 42px 42px minmax(0, 1fr)';
+/**
+ * Two lines a part (no column headings: each value has its label on its left). The part's number
+ * with M and S under it on the left of both lines; line 1: Voice, Pan, Vol; line 2: Voices (with
+ * the polyphony after it), Lo, Hi, Det, Sft.
+ */
+const TWO_LINE_COLS = '28px minmax(0, 1fr)';
+const LINE1_COLS = 'minmax(96px, 1.25fr) minmax(86px, 1fr) minmax(86px, 1fr)';
+const LINE2_COLS =
+  'minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 0.85fr) minmax(0, 0.95fr)';
+/** The hardware columns of two-line rows: LFO on line 1, Ch and µT on line 2. */
+const HW_W_TWO = 160;
+
+/** A value with its label on its left (two-line rows). */
+function Labelled({
+  label,
+  children,
+  after,
+}: {
+  label: string;
+  children: ReactNode;
+  after?: ReactNode;
+}) {
+  return (
+    <Box sx={{ display: 'flex', alignItems: 'center', gap: '3px', minWidth: 0 }}>
+      <Box component="span" sx={{ fontSize: 10.5, color: TEXT_SOFT, flexShrink: 0 }}>
+        {label}
+      </Box>
+      <Box sx={{ flex: 1, minWidth: 0 }}>{children}</Box>
+      {after}
+    </Box>
+  );
+}
 
 // ---- one part -------------------------------------------------------------------------------------
 
@@ -94,10 +125,13 @@ function VoiceCell({
   mixer,
   part,
   disabled,
+  compact = false,
 }: {
   mixer: Synth81ZMixer;
   part: number;
   disabled: boolean;
+  /** Two-line rows: narrower ◀ ▶ (more of the name shows). */
+  compact?: boolean;
 }) {
   const invoke = useInvokeCommand();
   const p = mixer.parts[part];
@@ -113,7 +147,7 @@ function VoiceCell({
       onClick={() => step(direction)}
       aria-label={`Part ${part + 1}: ${direction < 0 ? 'previous' : 'next'} voice`}
       sx={{
-        width: 26,
+        width: compact ? 18 : 26,
         height: 30,
         flexShrink: 0,
         color: TEXT_SOFT,
@@ -316,6 +350,7 @@ function PartRow({
         resetValue={0}
         ariaLabel={label('pan')}
         disabled={disabled}
+        readoutWidth={oneLine ? 38 : 30}
       />
     </Box>
   );
@@ -330,11 +365,11 @@ function PartRow({
         resetValue={99}
         ariaLabel={label('volume')}
         disabled={disabled}
-        readoutWidth={32}
+        readoutWidth={oneLine ? 32 : 24}
       />
     </Box>
   );
-  const voice = <VoiceCell mixer={mixer} part={part} disabled={disabled} />;
+  const voice = <VoiceCell mixer={mixer} part={part} disabled={disabled} compact={!oneLine} />;
 
   const base = oneLine ? (
     <Box
@@ -352,26 +387,115 @@ function PartRow({
       {volumeFader}
     </Box>
   ) : (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-      <Box
-        sx={{ display: 'grid', gridTemplateColumns: LINE1_COLS, gap: '4px', alignItems: 'center' }}
-      >
+    <Box
+      sx={{ display: 'grid', gridTemplateColumns: TWO_LINE_COLS, gap: '4px', alignItems: 'center' }}
+    >
+      {/* The part's number, M and S under it, on the left of both lines. */}
+      <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'stretch', gap: '3px' }}>
         {index}
-        {muteSolo}
-        {voice}
-        {volumeFader}
+        <Toggle
+          on={mute === 1}
+          label="M"
+          color={AMBER}
+          width="100%"
+          height={24}
+          ariaLabel={label('mute')}
+          disabled={disabled}
+          onClick={() => setMute(mute === 1 ? 0 : 1, true)}
+        />
+        <Toggle
+          on={soloed}
+          label="S"
+          color={RED}
+          width="100%"
+          height={24}
+          ariaLabel={label('solo')}
+          disabled={disabled}
+          onClick={() =>
+            invoke({ command: 'synth81z.setSolo', args: { part: soloed ? -1 : part } })
+          }
+        />
       </Box>
-      <Box
-        sx={{ display: 'grid', gridTemplateColumns: LINE2_COLS, gap: '4px', alignItems: 'center' }}
-      >
-        {voices}
-        {keyLo}
-        {keyHi}
-        {det}
-        {sh}
-        {panFader}
+      <Box sx={{ display: 'flex', flexDirection: 'column', gap: '4px', minWidth: 0 }}>
+        <Box
+          sx={{
+            display: 'grid',
+            gridTemplateColumns: LINE1_COLS,
+            gap: '6px',
+            alignItems: 'center',
+          }}
+        >
+          {voice}
+          <Labelled label="Pan">{panFader}</Labelled>
+          <Labelled label="Vol">{volumeFader}</Labelled>
+        </Box>
+        <Box
+          sx={{
+            display: 'grid',
+            gridTemplateColumns: LINE2_COLS,
+            gap: '6px',
+            alignItems: 'center',
+          }}
+        >
+          <Labelled
+            label="Voices"
+            after={
+              <Box
+                component="span"
+                sx={{
+                  fontSize: 10.5,
+                  flexShrink: 0,
+                  color: mixer.overCapacity ? WARN : TEXT_SOFT,
+                  fontWeight: mixer.overCapacity ? 700 : 400,
+                }}
+              >
+                {`/${mixer.polyphony}`}
+              </Box>
+            }
+          >
+            {voices}
+          </Labelled>
+          <Labelled label="Lo">{keyLo}</Labelled>
+          <Labelled label="Hi">{keyHi}</Labelled>
+          <Labelled label="Det">{det}</Labelled>
+          <Labelled label="Sft">{sh}</Labelled>
+        </Box>
       </Box>
     </Box>
+  );
+  const hwW = oneLine ? HW_W : HW_W_TWO;
+  const lfo = (
+    <MenuSelect
+      value={lfoValue(p)}
+      options={LFO_OPTIONS}
+      onSelect={selectLfo}
+      ariaLabel={label('LFO')}
+      disabled={disabled}
+      width="100%"
+    />
+  );
+  const rcv = (
+    <DragNumber
+      value={channel}
+      min={0}
+      max={16}
+      format={receiveChannelLabel}
+      onChange={setChannel}
+      ariaLabel={label('receive channel')}
+      disabled={disabled}
+      pxPerStep={10}
+    />
+  );
+  const microTune = (
+    <Toggle
+      on={micro === 1}
+      label={micro === 1 ? 'On' : 'Off'}
+      color="#d0d8dd"
+      width="100%"
+      ariaLabel={label('micro tune')}
+      disabled={disabled}
+      onClick={() => setMicro(micro === 1 ? 0 : 1, true)}
+    />
   );
 
   return (
@@ -380,7 +504,7 @@ function PartRow({
       aria-label={`Part ${part + 1}`}
       sx={{
         display: 'grid',
-        gridTemplateColumns: hw ? `${baseW}px ${HW_W}px` : 'minmax(0, 1fr)',
+        gridTemplateColumns: hw ? `${baseW}px ${hwW}px` : 'minmax(0, 1fr)',
         alignItems: 'center',
         flex: '1 0 auto',
         py: oneLine ? '3px' : '5px',
@@ -388,7 +512,7 @@ function PartRow({
       }}
     >
       <Box sx={{ minWidth: 0, px: '6px' }}>{base}</Box>
-      {hw && (
+      {hw && oneLine && (
         <Box
           sx={{
             display: 'grid',
@@ -401,31 +525,30 @@ function PartRow({
             alignSelf: 'stretch',
           }}
         >
-          <MenuSelect
-            value={lfoValue(p)}
-            options={LFO_OPTIONS}
-            onSelect={selectLfo}
-            ariaLabel={label('LFO')}
-            disabled={disabled}
-          />
-          <DragNumber
-            value={channel}
-            min={0}
-            max={16}
-            format={receiveChannelLabel}
-            onChange={setChannel}
-            ariaLabel={label('receive channel')}
-            disabled={disabled}
-            pxPerStep={10}
-          />
-          <Toggle
-            on={micro === 1}
-            label={micro === 1 ? 'On' : 'Off'}
-            color="#d0d8dd"
-            ariaLabel={label('micro tune')}
-            disabled={disabled}
-            onClick={() => setMicro(micro === 1 ? 0 : 1, true)}
-          />
+          {lfo}
+          {rcv}
+          {microTune}
+        </Box>
+      )}
+      {hw && !oneLine && (
+        // Two-line rows: LFO on line 1, Ch and µT on line 2, labelled as the rest of the row.
+        <Box
+          sx={{
+            display: 'flex',
+            flexDirection: 'column',
+            justifyContent: 'center',
+            gap: '4px',
+            pl: '8px',
+            pr: '4px',
+            borderLeft: `1px solid ${GROUP_BORDER}`,
+            alignSelf: 'stretch',
+          }}
+        >
+          <Labelled label="LFO">{lfo}</Labelled>
+          <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px' }}>
+            <Labelled label="Ch">{rcv}</Labelled>
+            <Labelled label="µT">{microTune}</Labelled>
+          </Box>
         </Box>
       )}
     </Box>
@@ -515,29 +638,12 @@ function HeaderRow({
       <Heading>Pan</Heading>
       <Heading>Volume</Heading>
     </Box>
-  ) : (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: '3px' }}>
-      <Box sx={{ display: 'grid', gridTemplateColumns: LINE1_COLS, gap: '4px' }}>
-        <Heading>#</Heading>
-        <Heading>M / S</Heading>
-        <Heading>Voice</Heading>
-        <Heading>Volume</Heading>
-      </Box>
-      <Box sx={{ display: 'grid', gridTemplateColumns: LINE2_COLS, gap: '4px' }}>
-        {voices}
-        <Heading>Key Lo</Heading>
-        <Heading>Key Hi</Heading>
-        <Heading>Detune</Heading>
-        <Heading>Shift</Heading>
-        <Heading>Pan</Heading>
-      </Box>
-    </Box>
-  );
+  ) : null;
   return (
     <Box
       sx={{
         display: 'grid',
-        gridTemplateColumns: hw ? `${baseW}px ${HW_W}px` : 'minmax(0, 1fr)',
+        gridTemplateColumns: hw ? `${baseW}px ${oneLine ? HW_W : HW_W_TWO}px` : 'minmax(0, 1fr)',
         alignItems: 'end',
         pb: '6px',
         borderBottom: `1px solid ${GROUP_BORDER}`,
@@ -548,11 +654,15 @@ function HeaderRow({
       }}
     >
       <Box sx={{ minWidth: 0, px: '6px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
-        {/* The top of the header: the hardware columns' ＞ / ＜. */}
+        {/* The top of the header: the hardware columns' ＞ / ＜ (alone when the rows are two lines). */}
         <Box sx={{ display: 'flex', justifyContent: 'flex-end', pt: '6px' }}>{toggle}</Box>
         {labels}
       </Box>
-      {hw && (
+      {/* Two-line rows label the hardware values in the row: no headings over them. */}
+      {hw && !oneLine && (
+        <Box sx={{ borderLeft: `1px solid ${GROUP_BORDER}`, alignSelf: 'stretch' }} />
+      )}
+      {hw && oneLine && (
         <Box
           sx={{
             display: 'grid',
@@ -588,7 +698,8 @@ export function MixerPage({ mixer }: { mixer: Synth81ZMixer }) {
     setHw(next);
     // Showing them: bring the new columns into view (the mixer keeps its width).
     if (next && scroller) {
-      window.requestAnimationFrame(() => scroller.scrollTo({ left: HW_W, behavior: 'smooth' }));
+      const left = oneLine ? HW_W : HW_W_TWO;
+      window.requestAnimationFrame(() => scroller.scrollTo({ left, behavior: 'smooth' }));
     }
   };
   return (
@@ -620,7 +731,7 @@ export function MixerPage({ mixer }: { mixer: Synth81ZMixer }) {
           // The rows share the height left over (a tablet), as the plugin's mixer's do.
           <Box
             sx={{
-              width: hw ? baseW + HW_W : '100%',
+              width: hw ? baseW + (oneLine ? HW_W : HW_W_TWO) : '100%',
               minHeight: '100%',
               display: 'flex',
               flexDirection: 'column',

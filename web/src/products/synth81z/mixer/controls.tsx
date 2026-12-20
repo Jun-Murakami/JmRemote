@@ -94,7 +94,8 @@ const readoutSx = {
   bgcolor: READOUT_BG,
   color: TEXT,
   fontFamily: monoFontFamily,
-  fontSize: 12,
+  // The values' text (two steps under the plugin's 12 px: the boxes are narrow on a phone).
+  fontSize: 10,
   lineHeight: 1,
   whiteSpace: 'nowrap',
   overflow: 'hidden',
@@ -345,7 +346,7 @@ export function HFader({
           />
         </Box>
       </Box>
-      <Box sx={{ ...readoutSx, width: readoutWidth, flexShrink: 0, fontSize: 11 }}>
+      <Box sx={{ ...readoutSx, width: readoutWidth, flexShrink: 0, fontSize: 9 }}>
         {format(value)}
       </Box>
     </Box>
@@ -361,6 +362,7 @@ export function Toggle({
   ariaLabel,
   disabled = false,
   width,
+  height,
 }: {
   on: boolean;
   label: ReactNode;
@@ -369,6 +371,7 @@ export function Toggle({
   ariaLabel: string;
   disabled?: boolean;
   width?: number | string;
+  height?: number;
 }) {
   return (
     <ButtonBase
@@ -380,6 +383,7 @@ export function Toggle({
       sx={{
         ...readoutSx,
         width,
+        ...(height !== undefined && { height }),
         flex: width === undefined ? 1 : undefined,
         fontFamily: 'inherit',
         fontWeight: 700,
