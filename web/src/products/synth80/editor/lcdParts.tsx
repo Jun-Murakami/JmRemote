@@ -6,6 +6,7 @@ import { useActiveInstance, useParam } from '../../../core';
 import { LCD_FILL, LCD_INK, LCD_INK_LIGHT } from '../../synth80fx/lcd';
 import { isOn } from '../../synth80fx/rack';
 import { GLOBAL } from '../params';
+import { horizontalGroupRadius } from './panel';
 
 /** A row of LCD buttons for one enum parameter (OVERSAMPLING / POLYPHONY). */
 export function LcdSegments({
@@ -47,7 +48,7 @@ export function LcdSegments({
                 bgcolor: on ? LCD_FILL : 'transparent',
                 border: `1px solid ${LCD_INK}`,
                 ml: i === 0 ? 0 : '-1px',
-                borderRadius: i === 0 ? '4px 0 0 4px' : i === n - 1 ? '0 4px 4px 0' : 0,
+                borderRadius: horizontalGroupRadius(i, n),
               }}
             >
               {opt}

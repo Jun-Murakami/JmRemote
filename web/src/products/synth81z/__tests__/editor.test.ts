@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { pickerLayout } from '../editor/AlgorithmPicker';
 import {
   ALGORITHMS,
   ALL_OPS,
@@ -167,5 +168,25 @@ describe('ranges and the demo readouts', () => {
 
   it("the demo lists exactly the plugin's parameters, in its order", () => {
     expect(synth81zDemoParams().map((p) => p.id)).toEqual(allParamIds());
+  });
+
+  it('the algorithm picker fits the screen without scrolling', () => {
+    // Paper margin + padding + border, the caption, tile padding / label: see AlgorithmPicker.
+    for (const [w, h] of [
+      [375, 667],
+      [390, 844],
+      [844, 390],
+      [667, 375],
+      [1180, 820],
+      [820, 1180],
+    ]) {
+      const { cols, diagram } = pickerLayout(w, h);
+      const rows = 8 / cols;
+      const width = 50 + cols * (diagram + 14) + (cols - 1) * 8;
+      const height = 50 + 24 + rows * (diagram + 36) + (rows - 1) * 8;
+      expect(width).toBeLessThanOrEqual(w);
+      expect(height).toBeLessThanOrEqual(h);
+      expect(diagram).toBeGreaterThanOrEqual(60);
+    }
   });
 });

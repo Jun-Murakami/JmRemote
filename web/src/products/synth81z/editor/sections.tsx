@@ -322,7 +322,7 @@ function HardwareParamsButton({ onOpen }: { onOpen: () => void }) {
             flexDirection: 'column',
             width: 52,
             height: 40,
-            borderRadius: '4px',
+            borderRadius: '3px',
             border: '1px solid rgba(255,255,255,0.3)',
             bgcolor: '#2a2a2a',
             boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.08), 0 1px 2px rgba(0,0,0,0.5)',

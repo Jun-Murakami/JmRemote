@@ -36,6 +36,13 @@ export interface PanelStyle {
 }
 
 export const PanelStyleContext = createContext<PanelStyle>({ accent: UPPER_STRIP, locked: false });
+/**
+ * Corner radius of toggle groups (selectors, LCD segments, On/Off). The plugins draw these with
+ * MUI's ToggleButtonGroup, whose buttons take the theme's shape.borderRadius (8px in Synth-80 and
+ * Synth81Z) on the group's outer corners only.
+ */
+export const TOGGLE_RADIUS = 8;
+
 export const usePanelStyle = () => useContext(PanelStyleContext);
 
 /** Label room above every control, so rails and selectors start at the same height in a row. */
@@ -969,7 +976,7 @@ export function Selector({
                   fontWeight: selected ? 600 : 400,
                   border: '1px solid rgba(255,255,255,0.12)',
                   mt: i === 0 ? 0 : '-1px',
-                  borderRadius: i === 0 ? '4px 4px 0 0' : i === n - 1 ? '0 0 4px 4px' : 0,
+                  borderRadius: verticalGroupRadius(i, n),
                   bgcolor: selected ? lighten(accent, 0.1) : solid ? PAPER : 'transparent',
                   whiteSpace: 'nowrap',
                   letterSpacing: '0.02em',
@@ -985,4 +992,22 @@ export function Selector({
       {rowsMode && <Box sx={{ height: 16, flexShrink: 0 }} aria-hidden />}
     </Box>
   );
+}
+
+/** Rounds only the outer corners of button i in a vertical group of n (as MUI's group does). */
+export function verticalGroupRadius(i: number, n: number): string | number {
+  const r = `${TOGGLE_RADIUS}px`;
+  if (n <= 1) return r;
+  if (i === 0) return `${r} ${r} 0 0`;
+  if (i === n - 1) return `0 0 ${r} ${r}`;
+  return 0;
+}
+
+/** Rounds only the outer corners of button i in a horizontal group of n. */
+export function horizontalGroupRadius(i: number, n: number): string | number {
+  const r = `${TOGGLE_RADIUS}px`;
+  if (n <= 1) return r;
+  if (i === 0) return `${r} 0 0 ${r}`;
+  if (i === n - 1) return `0 ${r} ${r} 0`;
+  return 0;
 }

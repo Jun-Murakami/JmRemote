@@ -8,7 +8,7 @@ import { alpha, darken, lighten } from '@mui/material/styles';
 import { useRef } from 'react';
 import { useParam, useParamAccess } from '../../../core';
 import { monoFontFamily } from '../../../design';
-import { usePanelStyle } from '../../synth80/editor/panel';
+import { usePanelStyle, verticalGroupRadius } from '../../synth80/editor/panel';
 import { normOf, OP, OP_RANGES, type OpParam, opId, type PanelOp, rawOf } from '../params';
 import {
   currentCandidateIndex,
@@ -139,7 +139,7 @@ export function OpEnableSwitch({ op, buttonHeight = 18 }: { op: PanelOp; buttonH
               mt: i === 0 ? 0 : '-1px',
               position: 'relative',
               zIndex: on ? 1 : 0,
-              borderRadius: i === 0 ? '4px 4px 0 0' : '0 0 4px 4px',
+              borderRadius: verticalGroupRadius(i, 2),
               '&.Mui-disabled': { color: on ? color : TEXT_SOFT },
             }}
           >
