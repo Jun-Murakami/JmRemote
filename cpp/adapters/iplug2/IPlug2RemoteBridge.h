@@ -5,12 +5,16 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cctype>
 #include <chrono>
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <functional>
 #include <iterator>
 #include <mutex>
+#include <optional>
 #include <random>
 #include <string>
 #include <unordered_map>
@@ -38,6 +42,11 @@ struct IPlug2BridgeOptions {
     /// The text the phone shows for an exposed parameter (its readout), when the product formats
     /// values its own way (e.g. as its editor does). Empty = IParam::GetDisplay(). UI thread.
     std::function<std::string(int paramIdx, const iplug::IParam& param)> displayText;
+    /// Reads the text typed into the phone's value box (the param.parseText command) as a
+    /// normalized value, for a product whose readouts are not plain IParam values (its own units,
+    /// curves or offsets). nullopt = the text cannot be read. Empty = parseTextDefault(). UI thread.
+    std::function<std::optional<double>(int paramIdx, const iplug::IParam& param, const std::string& text)>
+        parseText;
 };
 
 class IPlug2RemoteBridge;
@@ -91,6 +100,7 @@ public:
           formatName_(std::move(formatName)) {
         instanceId_ = options.instanceId.empty() ? newInstanceId() : std::move(options.instanceId);
         displayTextFn_ = std::move(options.displayText);
+        parseTextFn_ = std::move(options.parseText);
         const int numParams = plugin_.NParams();
         for (auto& exposed : options.exposedParams) {
             if (exposed.id.empty() || exposed.paramIdx < 0 || exposed.paramIdx >= numParams) continue;
@@ -261,6 +271,73 @@ public:
         return out;
     }
 
+    /// The command a phone's value box sends ({"paramId", "text"} -> {"value"}); the bridge answers
+    /// it itself. It only reads the text: the phone then sets the value like a drag.
+    static constexpr const char* kParseTextCommand = "param.parseText";
+
+    /// The default reading of typed text: an enum / bool label (any case), else a number in the
+    /// IParam's own units with an optional "k" (x1000) and unit after it ("-6", "-6 dB", "4k",
+    /// "4.0k Hz"), clamped to the range and normalized by IParam::ToNormalized (its shape).
+    /// nullopt when it is neither. Products whose readouts differ call this as a fallback.
+    static std::optional<double> parseTextDefault(const iplug::IParam& p, const std::string& text) {
+        const std::string t = trimmed(text);
+        if (t.empty()) return std::nullopt;
+        const auto type = p.Type();
+        const bool stepped = type == iplug::IParam::kTypeBool || type == iplug::IParam::kTypeInt ||
+                             type == iplug::IParam::kTypeEnum;
+        const double lo = std::min(p.GetMin(), p.GetMax());
+        const double hi = std::max(p.GetMin(), p.GetMax());
+        if (type == iplug::IParam::kTypeBool || type == iplug::IParam::kTypeEnum) {
+            constexpr int kMaxLabels = 4096;
+            int n = 0;
+            for (double v = std::round(lo); v <= hi && n < kMaxLabels; v += 1.0, ++n) {
+                const char* label = p.GetDisplayText(v);
+                if (label != nullptr && *label != '\0' && equalsIgnoreCase(trimmed(label), t)) {
+                    return clamp01(p.ToNormalized(v));
+                }
+            }
+        }
+        double v = 0.0;
+        if (!parseNumber(t, v)) return std::nullopt;
+        if (stepped) v = std::round(v);
+        v = std::min(hi, std::max(lo, v));
+        const double norm = p.ToNormalized(v);
+        if (!std::isfinite(norm)) return std::nullopt;
+        return clamp01(norm);
+    }
+
+    /// A number with an optional "k" / "K" (x1000) and an optional unit after it ("Hz", "dB",
+    /// "%", ...). Anything else after the number ("1/8", "3 4") is not a number.
+    static bool parseNumber(const std::string& text, double& out) {
+        const std::string t = trimmed(text);
+        size_t i = 0;
+        if (i < t.size() && (t[i] == '+' || t[i] == '-')) ++i;
+        const size_t digitsStart = i;
+        bool digits = false;
+        while (i < t.size() && std::isdigit(static_cast<unsigned char>(t[i]))) { ++i; digits = true; }
+        if (i < t.size() && t[i] == '.') {
+            ++i;
+            while (i < t.size() && std::isdigit(static_cast<unsigned char>(t[i]))) { ++i; digits = true; }
+        }
+        if (!digits || i == digitsStart) return false;
+        const std::string number = t.substr(0, i);
+        char* end = nullptr;
+        double v = std::strtod(number.c_str(), &end);
+        if (end == nullptr || *end != '\0' || !std::isfinite(v)) return false;
+        while (i < t.size() && t[i] == ' ') ++i;
+        if (i < t.size() && (t[i] == 'k' || t[i] == 'K')) {
+            v *= 1000.0;
+            ++i;
+        }
+        // The rest may only be a unit: letters, '%' and spaces (no digits, no '/').
+        for (; i < t.size(); ++i) {
+            const unsigned char c = static_cast<unsigned char>(t[i]);
+            if (!(std::isalpha(c) || c == '%' || c == ' ' || c >= 0x80)) return false;
+        }
+        out = v;
+        return true;
+    }
+
     static std::string displayText(const iplug::IParam& p) {
         WDL_String text;
         p.GetDisplay(text);
@@ -269,6 +346,183 @@ public:
 
 private:
     friend struct IPlug2RemoteBridgeTestAccess;
+
+    static double clamp01(double v) { return v < 0.0 ? 0.0 : (v > 1.0 ? 1.0 : v); }
+
+    static std::string trimmed(const std::string& s) {
+        size_t a = 0, b = s.size();
+        while (a < b && std::isspace(static_cast<unsigned char>(s[a]))) ++a;
+        while (b > a && std::isspace(static_cast<unsigned char>(s[b - 1]))) --b;
+        return s.substr(a, b - a);
+    }
+
+    static bool equalsIgnoreCase(const std::string& a, const std::string& b) {
+        if (a.size() != b.size()) return false;
+        for (size_t i = 0; i < a.size(); ++i) {
+            if (std::tolower(static_cast<unsigned char>(a[i])) != std::tolower(static_cast<unsigned char>(b[i])))
+                return false;
+        }
+        return true;
+    }
+
+    static void appendUtf8(std::string& out, uint32_t cp) {
+        if (cp < 0x80) {
+            out += static_cast<char>(cp);
+        } else if (cp < 0x800) {
+            out += static_cast<char>(0xC0 | (cp >> 6));
+            out += static_cast<char>(0x80 | (cp & 0x3F));
+        } else if (cp < 0x10000) {
+            out += static_cast<char>(0xE0 | (cp >> 12));
+            out += static_cast<char>(0x80 | ((cp >> 6) & 0x3F));
+            out += static_cast<char>(0x80 | (cp & 0x3F));
+        } else {
+            out += static_cast<char>(0xF0 | (cp >> 18));
+            out += static_cast<char>(0x80 | ((cp >> 12) & 0x3F));
+            out += static_cast<char>(0x80 | ((cp >> 6) & 0x3F));
+            out += static_cast<char>(0x80 | (cp & 0x3F));
+        }
+    }
+
+    /// A JSON string starting at json[i] (the opening quote); i ends after the closing quote.
+    static bool readJsonString(const std::string& json, size_t& i, std::string& out) {
+        if (i >= json.size() || json[i] != '"') return false;
+        ++i;
+        out.clear();
+        auto hex4 = [&json](size_t at, uint32_t& v) {
+            if (at + 4 > json.size()) return false;
+            v = 0;
+            for (size_t k = at; k < at + 4; ++k) {
+                const char c = json[k];
+                v <<= 4;
+                if (c >= '0' && c <= '9') v |= static_cast<uint32_t>(c - '0');
+                else if (c >= 'a' && c <= 'f') v |= static_cast<uint32_t>(c - 'a' + 10);
+                else if (c >= 'A' && c <= 'F') v |= static_cast<uint32_t>(c - 'A' + 10);
+                else return false;
+            }
+            return true;
+        };
+        while (i < json.size()) {
+            const char c = json[i++];
+            if (c == '"') return true;
+            if (c != '\\') {
+                out += c;
+                continue;
+            }
+            if (i >= json.size()) return false;
+            const char e = json[i++];
+            switch (e) {
+                case '"': out += '"'; break;
+                case '\\': out += '\\'; break;
+                case '/': out += '/'; break;
+                case 'b': out += '\b'; break;
+                case 'f': out += '\f'; break;
+                case 'n': out += '\n'; break;
+                case 'r': out += '\r'; break;
+                case 't': out += '\t'; break;
+                case 'u': {
+                    uint32_t cp = 0;
+                    if (!hex4(i, cp)) return false;
+                    i += 4;
+                    if (cp >= 0xD800 && cp <= 0xDBFF) {
+                        uint32_t lowSurrogate = 0;
+                        if (i + 6 > json.size() || json[i] != '\\' || json[i + 1] != 'u' || !hex4(i + 2, lowSurrogate) ||
+                            lowSurrogate < 0xDC00 || lowSurrogate > 0xDFFF)
+                            return false;
+                        i += 6;
+                        cp = 0x10000 + ((cp - 0xD800) << 10) + (lowSurrogate - 0xDC00);
+                    }
+                    appendUtf8(out, cp);
+                    break;
+                }
+                default: return false;
+            }
+        }
+        return false;
+    }
+
+    /// The string value of a top-level key in a flat JSON object (the hub has already checked
+    /// the arguments against the schema; anything else makes this return false).
+    static bool readJsonStringField(const std::string& json, const char* key, std::string& out) {
+        size_t i = 0;
+        auto ws = [&json, &i] { while (i < json.size() && std::isspace(static_cast<unsigned char>(json[i]))) ++i; };
+        ws();
+        if (i >= json.size() || json[i] != '{') return false;
+        ++i;
+        while (true) {
+            ws();
+            if (i < json.size() && json[i] == '}') return false;
+            std::string k;
+            if (!readJsonString(json, i, k)) return false;
+            ws();
+            if (i >= json.size() || json[i] != ':') return false;
+            ++i;
+            ws();
+            if (i < json.size() && json[i] == '"') {
+                std::string v;
+                if (!readJsonString(json, i, v)) return false;
+                if (k == key) {
+                    out = std::move(v);
+                    return true;
+                }
+            } else {
+                // A number / true / false / null: skip it (objects and arrays are not expected).
+                while (i < json.size() && json[i] != ',' && json[i] != '}') {
+                    if (json[i] == '{' || json[i] == '[' || json[i] == '"') return false;
+                    ++i;
+                }
+            }
+            ws();
+            if (i < json.size() && json[i] == ',') { ++i; continue; }
+            return false;
+        }
+    }
+
+    static std::string jsonQuoted(const std::string& s) {
+        std::string out = "\"";
+        for (const char ch : s) {
+            const unsigned char c = static_cast<unsigned char>(ch);
+            if (c == '"') out += "\\\"";
+            else if (c == '\\') out += "\\\\";
+            else if (c < 0x20) {
+                char buf[8];
+                std::snprintf(buf, sizeof(buf), "\\u%04x", c);
+                out += buf;
+            } else out += ch;
+        }
+        return out + "\"";
+    }
+
+    static std::string messageJson(const std::string& message) { return "{\"message\":" + jsonQuoted(message) + "}"; }
+
+    /// param.parseText: the typed text, read by the product (or parseTextDefault), as a normalized
+    /// value. Nothing changes here: the phone sets it (param.begin / set / end), so its control
+    /// decides what moves (e.g. Synth-80's Whole mode moves both tones).
+    bool parseParamText(const std::string& argsJson, std::string& dataJson, std::string& err) {
+        std::string paramId, text;
+        if (!readJsonStringField(argsJson, "paramId", paramId) || !readJsonStringField(argsJson, "text", text)) {
+            err = "INVALID_ARGS";
+            dataJson = messageJson("paramId and text must be strings");
+            return false;
+        }
+        const Entry* entry = findEntry(paramId);
+        if (entry == nullptr) {
+            err = "INVALID_ARGS";
+            dataJson = messageJson("unknown parameter " + paramId);
+            return false;
+        }
+        const int idx = entry->paramIdx;
+        const iplug::IParam* p = plugin_.GetParam(idx);
+        const std::optional<double> norm = parseTextFn_ ? parseTextFn_(idx, *p, text) : parseTextDefault(*p, text);
+        if (!norm || !std::isfinite(*norm)) {
+            err = "INVALID_ARGS";
+            dataJson = messageJson("cannot read \"" + text + "\"");
+            return false;
+        }
+        char value[40];
+        std::snprintf(value, sizeof(value), "%.17g", clamp01(*norm));
+        dataJson = std::string("{\"value\":") + value + "}";
+        return true;
+    }
 
     /// The product's text when it formats values itself, else IParam::GetDisplay().
     std::string textFor(int paramIdx, const iplug::IParam& p) const {
@@ -425,7 +679,9 @@ private:
                 std::string dataJson = "{}";
                 std::string err;
                 bool ok = false;
-                if (commandHandler_) {
+                if (e.b == kParseTextCommand) {
+                    ok = parseParamText(e.c, dataJson, err);
+                } else if (commandHandler_) {
                     ok = commandHandler_(e.b, e.c, dataJson, err);
                 } else {
                     err = "COMMAND_FORBIDDEN";
@@ -500,6 +756,7 @@ private:
 
     CommandHandler commandHandler_;
     std::function<std::string(int, const iplug::IParam&)> displayTextFn_;
+    std::function<std::optional<double>(int, const iplug::IParam&, const std::string&)> parseTextFn_;
     MeterCallback meterCb_;
     ConnectionCallback connectionCb_;
     Client client_; // last: stopped (thread joined) before the members above go away

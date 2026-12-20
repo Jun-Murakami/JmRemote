@@ -367,6 +367,45 @@
         }
       }
     },
+    "ParamParseTextCommand": {
+      "title": "ParamParseTextCommand",
+      "description": "共通: 数値入力ボックスに打ち込んだ文字を、プラグインが自分の読み値の書き方で normalized（0..1）に直して返す。値は変えない（スマホが param.begin / set / end で設定する。Whole モードの連動などはスマホ側の操作子のまま）。text は読み値と同じ書き方（単位は省略可、4k = 4000、ラベルのパラメータはラベル）。結果の data は {value}。読めなければ ok: false。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "instanceId",
+        "command",
+        "args"
+      ],
+      "properties": {
+        "instanceId": {
+          "$ref": "#/definitions/InstanceId"
+        },
+        "command": {
+          "type": "string",
+          "const": "param.parseText"
+        },
+        "args": {
+          "title": "ParamParseTextArgs",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "paramId",
+            "text"
+          ],
+          "properties": {
+            "paramId": {
+              "$ref": "#/definitions/ParamId"
+            },
+            "text": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          }
+        }
+      }
+    },
     "TinyVuState": {
       "title": "TinyVuState",
       "description": "TinyVU の構造化状態（instance.snapshot の state / state.update の patch）。numChannels はメインバスのチャンネル数（1 = モノラルで L のメーターだけ、2 = ステレオ）で、変化したときに送る。メーターは meterLayout.levelFields の rmsDbL / rmsDbR（短い窓の RMS、dBFS、無音は -120）。VU の弾道はスマホ側で計算する。",
@@ -2162,6 +2201,9 @@
       "oneOf": [
         {
           "$ref": "#/definitions/IdentifyCommand"
+        },
+        {
+          "$ref": "#/definitions/ParamParseTextCommand"
         },
         {
           "$ref": "#/definitions/MixCompareSelectTrackCommand"

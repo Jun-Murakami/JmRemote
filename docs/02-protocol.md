@@ -413,7 +413,9 @@
 }
 ```
 
-- 共通コマンド: `ui.identify`（PC 側プラグイン UI の枠を点滅させてインスタンスを視覚識別）。
+- 共通コマンド:
+  - `ui.identify`（PC 側プラグイン UI の枠を点滅させてインスタンスを視覚識別）。
+  - `param.parseText`（`{ paramId, text }` → `data: { value }`）。スマホの数値入力ボックスに打ち込んだ文字を、プラグインが自分の読み値の書き方で normalized（0..1）に直して返す。text は 1〜64 文字で、読み値と同じ書き方（単位は付けても省いてもよい、`4k` = 4000、ラベルのパラメータはラベル）。値は変えない：スマホがこの値を `param.begin` / `set` / `end` で設定する（Whole モードで上下の音色を一緒に動かすなど、スマホ側の操作子の作りがそのまま効く）。読めない文字・公開していないパラメータは `ok: false`（プラグインは `INVALID_ARGS`、クライアントが `INVALID_PAYLOAD` にまとめる）。iPlug2 アダプタが自分で答える（[04](04-plugin-integration.md)）。JUCE アダプタはまだ答えない。
 - 製品固有コマンド（例）: `mixcompare.selectTrack` (`{ trackId }`), `mixcompare.meteringReset`, `mixcompare.seek` (`{ positionSec }`。同じ位置でも毎回シークする。値が変わったときしか通知されないパラメータでは、ボタンを続けて押したときに 2 回目以降が効かないため), `zeroeq.resetAll`（引数は空の `{}` だけ。全 11 バンドの ON / FREQ / GAIN / Q / SLOPE をプラグイン画面の Reset All と同じ既定値へ戻す）, `synth.noteOn` / `synth.noteOff`（切断・タイムアウト時の自動 Note-Off 必須）。
 - 応答: `command.result`（`{ "id": "cmd-1", "ok": true, "data": {} }` または `{ "ok": false, "error": "COMMAND_FORBIDDEN" }`）。
 

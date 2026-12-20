@@ -876,6 +876,7 @@ pub struct CommandInvokePayload {
 /// `CommandInvokePayload.oneOf` (checked by `tests/protocol_fixtures.rs`).
 pub const ALLOWED_COMMANDS: &[&str] = &[
     "ui.identify",
+    "param.parseText",
     "mixcompare.selectTrack",
     "mixcompare.meteringReset",
     "mixcompare.seek",
@@ -1074,6 +1075,17 @@ struct Synth81zPartArgs {
     part: i64,
 }
 
+/// `param.parseText`'s text (the schema's 1..64 characters).
+const MAX_PARAM_TEXT_CHARS: usize = 64;
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ParamParseTextArgs {
+    #[serde(rename = "paramId")]
+    param_id: String,
+    text: String,
+}
+
 fn is_synth81z_kind(s: &str) -> bool {
     matches!(s, "voice" | "performance")
 }
@@ -1119,6 +1131,13 @@ impl CommandInvokePayload {
             | "synth81z.restore"
             | "synth81z.discardRestore" => {
                 require(self.args.as_object().is_some_and(serde_json::Map::is_empty))
+            }
+            "param.parseText" => {
+                let a: ParamParseTextArgs = args_of(&self.args)?;
+                require(
+                    valid_id(&a.param_id)
+                        && (1..=MAX_PARAM_TEXT_CHARS).contains(&a.text.chars().count()),
+                )
             }
             "mixcompare.selectTrack" => {
                 let a: SelectTrackArgs =

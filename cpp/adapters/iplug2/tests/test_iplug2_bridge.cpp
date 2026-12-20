@@ -7,6 +7,7 @@
 #include "TestHarness.h"
 
 #include <cctype>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -51,6 +52,9 @@ struct IPlug2RemoteBridgeTestAccess {
         b.push(std::move(e));
     }
     static void apply(IPlug2RemoteBridge& b) { b.applyQueuedEvents(); }
+    static bool parseText(IPlug2RemoteBridge& b, const std::string& args, std::string& data, std::string& err) {
+        return b.parseParamText(args, data, err);
+    }
     static std::vector<std::pair<std::string, std::vector<ParamChange>>> changes(IPlug2RemoteBridge& b) {
         return b.collectParamChanges();
     }
@@ -335,3 +339,71 @@ TEST_CASE(standalone_is_named_like_juce) {
 }
 
 int main() { return testharness::runAll(); }
+
+TEST_CASE(typed_text_reads_labels_numbers_and_units) {
+    FakePlugin plugin;
+    const iplug::IParam& db = *plugin.GetParam(0);   // -30..0 dB
+    const iplug::IParam& kind = *plugin.GetParam(1); // Off / Synth Chorus / Studio Chorus
+    const iplug::IParam& unit = *plugin.GetParam(2); // 0..1
+    auto read = [](const iplug::IParam& p, const char* text) {
+        const auto v = IPlug2RemoteBridge::parseTextDefault(p, text);
+        return v ? *v : -1.0;
+    };
+    CHECK_EQ(read(db, "-6"), 0.8);
+    CHECK_EQ(read(db, " -6 dB "), 0.8);
+    CHECK_EQ(read(db, "+3"), 1.0);     // clamped
+    CHECK_EQ(read(db, "-100dB"), 0.0); // clamped
+    CHECK_EQ(read(kind, "studio chorus"), 1.0);
+    CHECK_EQ(read(kind, "1"), 0.5); // a number is the enum's value
+    CHECK_EQ(read(unit, ".25"), 0.25);
+    CHECK_EQ(read(unit, "4k"), 1.0);
+    CHECK_EQ(read(unit, "0.5k Hz"), 1.0);
+    CHECK_EQ(read(unit, "abc"), -1.0);
+    CHECK_EQ(read(unit, "1/8"), -1.0);
+    CHECK_EQ(read(unit, "3 4"), -1.0);
+    CHECK_EQ(read(unit, ""), -1.0);
+    CHECK_EQ(read(unit, "-"), -1.0);
+}
+
+TEST_CASE(parse_text_answers_the_value_and_changes_nothing) {
+    FakePlugin plugin;
+    IPlug2RemoteBridge bridge(plugin, "synth80fx", "Synth-80 FX", "1.0.0", "VST3", options());
+    T::prime(bridge);
+    std::string data, err;
+    CHECK(T::parseText(bridge, R"({"paramId":"MASTER_VOLUME","text":"-6 dB"})", data, err));
+    CHECK(data.rfind(R"({"value":0.8)", 0) == 0 || data.rfind(R"({"value":0.79999)", 0) == 0);
+    CHECK(plugin.calls.empty());
+    CHECK_EQ(plugin.GetParam(0)->value_, -12.0);
+
+    // Labels, keys in any order, escapes.
+    CHECK(T::parseText(bridge, "{ \"text\" : \"Studio\\u0020Chorus\", \"paramId\": \"SLOT1_TYPE\" }", data, err));
+    CHECK_EQ(data, std::string(R"({"value":1})"));
+
+    CHECK(!T::parseText(bridge, R"({"paramId":"MASTER_VOLUME","text":"loud"})", data, err));
+    CHECK_EQ(err, std::string("INVALID_ARGS"));
+    const std::string cannotRead = R"({"message":"cannot read \"loud\""})";
+    CHECK(data == cannotRead);
+    CHECK(!T::parseText(bridge, R"({"paramId":"NOT_EXPOSED","text":"1"})", data, err));
+    CHECK(!T::parseText(bridge, R"({"paramId":"MASTER_VOLUME"})", data, err));
+    CHECK(!T::parseText(bridge, R"({"paramId":"MASTER_VOLUME","text":5})", data, err));
+    CHECK(plugin.calls.empty());
+}
+
+TEST_CASE(product_reads_typed_text_its_own_way) {
+    FakePlugin plugin;
+    IPlug2BridgeOptions opts = options();
+    // As a product showing 0..1 as a percentage.
+    opts.parseText = [](int paramIdx, const iplug::IParam& p, const std::string& text) -> std::optional<double> {
+        if (paramIdx != 2) return IPlug2RemoteBridge::parseTextDefault(p, text);
+        double v = 0.0;
+        if (!IPlug2RemoteBridge::parseNumber(text, v)) return std::nullopt;
+        return v / 100.0;
+    };
+    IPlug2RemoteBridge bridge(plugin, "synth80fx", "Synth-80 FX", "1.0.0", "VST3", opts);
+    T::prime(bridge);
+    std::string data, err;
+    CHECK(T::parseText(bridge, R"({"paramId":"SLOT1_P0","text":"40 %"})", data, err));
+    CHECK_EQ(data, std::string(R"({"value":0.40000000000000002})"));
+    CHECK(T::parseText(bridge, R"({"paramId":"MASTER_VOLUME","text":"-15"})", data, err));
+    CHECK_EQ(data, std::string(R"({"value":0.5})"));
+}

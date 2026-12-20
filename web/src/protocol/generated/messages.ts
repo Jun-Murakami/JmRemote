@@ -85,6 +85,7 @@ export type InstanceShortId = number;
 export type HubId = string;
 export type CommandInvokePayload =
   | IdentifyCommand
+  | ParamParseTextCommand
   | MixCompareSelectTrackCommand
   | MixCompareMeteringResetCommand
   | MixCompareSeekCommand
@@ -468,6 +469,18 @@ export interface IdentifyCommand {
   instanceId: InstanceId;
   command: 'ui.identify';
   args: EmptyObject;
+}
+/**
+ * 共通: 数値入力ボックスに打ち込んだ文字を、プラグインが自分の読み値の書き方で normalized（0..1）に直して返す。値は変えない（スマホが param.begin / set / end で設定する。Whole モードの連動などはスマホ側の操作子のまま）。text は読み値と同じ書き方（単位は省略可、4k = 4000、ラベルのパラメータはラベル）。結果の data は {value}。読めなければ ok: false。
+ */
+export interface ParamParseTextCommand {
+  instanceId: InstanceId;
+  command: 'param.parseText';
+  args: ParamParseTextArgs;
+}
+export interface ParamParseTextArgs {
+  paramId: ParamId;
+  text: string;
 }
 /**
  * MixCompare: プレイリストのトラックを選択する。

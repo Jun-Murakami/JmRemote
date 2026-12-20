@@ -9,6 +9,7 @@
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -56,6 +57,9 @@ public:
         std::vector<IPlug2ExposedParam> exposedParams;
         /// Optional readout text per exposed parameter (IPlug2BridgeOptions::displayText).
         std::function<std::string(int paramIdx, const iplug::IParam& param)> displayText;
+        /// Optional reading of typed text (IPlug2BridgeOptions::parseText).
+        std::function<std::optional<double>(int paramIdx, const iplug::IParam& param, const std::string& text)>
+            parseText;
         MeterLayout meterLayout;
         /// One float per meterLayout.levelFields; UI thread (onIdle), at the phone's meter rate.
         std::function<void(std::vector<float>& levels)> readMeters;
@@ -306,6 +310,7 @@ private:
         IPlug2BridgeOptions options;
         options.exposedParams = product_.exposedParams;
         options.displayText = product_.displayText;
+        options.parseText = product_.parseText;
         {
             std::lock_guard<std::mutex> lock(persistMutex_);
             options.instanceId = instanceId_;

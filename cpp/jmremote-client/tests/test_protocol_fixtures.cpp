@@ -348,6 +348,20 @@ std::map<std::string, HubExpectation> hubToPluginExpectations() {
         CHECK_EQ(m->id, std::string("cmd-77"));
         CHECK_EQ(m->command, std::string("synth81z.setSolo"));
     };
+    e["command.invoke.param-parse-text.json"] = [](const HubToPluginMessage& msg) {
+        const auto* m = as<CommandInvokeMessage>(msg);
+        REQUIRE(m != nullptr);
+        CHECK_EQ(m->id, std::string("cmd-83"));
+        CHECK_EQ(m->command, std::string("param.parseText"));
+        CHECK_EQ(m->argsJson, std::string(R"({"paramId":"VCF_FREQ","text":"4k"})"));
+    };
+    e["command.invoke.param-parse-text-label.json"] = [](const HubToPluginMessage& msg) {
+        const auto* m = as<CommandInvokeMessage>(msg);
+        REQUIRE(m != nullptr);
+        CHECK_EQ(m->id, std::string("cmd-84"));
+        CHECK_EQ(m->command, std::string("param.parseText"));
+        CHECK_EQ(m->argsJson, std::string(R"({"paramId":"LFO1_WAVE","text":"Square"})"));
+    };
     e["command.invoke.synth81z-step-part-voice.json"] = [](const HubToPluginMessage& msg) {
         const auto* m = as<CommandInvokeMessage>(msg);
         REQUIRE(m != nullptr);
@@ -503,6 +517,8 @@ std::map<std::string, std::vector<std::string>> hubToPluginCallbackExpectations(
     e["command.invoke.synth81z-set-solo.json"] = { R"(command:cmd-76:synth81z.setSolo:{"part":3})" };
     e["command.invoke.synth81z-set-solo-none.json"] = { R"(command:cmd-77:synth81z.setSolo:{"part":-1})" };
     e["command.invoke.synth81z-step-part-voice.json"] = { R"(command:cmd-78:synth81z.stepPartVoice:{"generation":"17","part":5,"direction":-1})" };
+    e["command.invoke.param-parse-text.json"] = { R"(command:cmd-83:param.parseText:{"paramId":"VCF_FREQ","text":"4k"})" };
+    e["command.invoke.param-parse-text-label.json"] = { R"(command:cmd-84:param.parseText:{"paramId":"LFO1_WAVE","text":"Square"})" };
     e["command.invoke.synth81z-load-part-voice.json"] = { R"(command:cmd-79:synth81z.loadPartVoice:{"generation":"17","part":2,"path":"Keyboard/EP Tine.81v"})" };
     e["command.invoke.synth81z-load-part-voice-init.json"] = { R"(command:cmd-80:synth81z.loadPartVoice:{"generation":"17","part":7,"path":"builtin:init"})" };
     e["command.invoke.synth81z-capture-part-voice.json"] = { R"(command:cmd-81:synth81z.capturePartVoice:{"generation":"17","part":1})" };
