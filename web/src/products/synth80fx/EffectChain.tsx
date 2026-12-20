@@ -37,9 +37,11 @@ import { SLOT_COUNT } from './meta';
 // The effect chain on the LCD, drawn like the plugin's tab strip (EffectsRack.tsx): each slot is a
 // tab with its bypass LED on the left, the effect name, and ▼ for the effect menu; the active slot
 // is the dark-blue one. Tabs are joined left to right; when the five do not fit in one row, or the
-// screen is in portrait (a phone or a tablet: `maxPerRow` 3), the chain folds onto a second row and
-// the line runs back to the left between the rows, like a multi-effect unit. A tap selects a slot, the LED switches its bypass, and a long
-// press (a mouse: a short drag) picks a tab up to move it.
+// view asks for three a row (`perRow`: a phone, and a tablet in portrait), the chain folds onto a
+// second row and the line runs back to the left between the rows, like a multi-effect unit. Three
+// tabs on a phone's width are narrower than a tab's usual smallest width: they get the compact
+// form (narrower gaps and buttons, smaller name). A tap selects a slot, the LED switches its
+// bypass, and a long press (a mouse: a short drag) picks a tab up to move it.
 
 export interface ChainSlot {
   slot: number;
@@ -57,16 +59,47 @@ interface EffectChainProps {
   onToggleBypass: (slot: number) => void;
   onSelectType: (slot: number, type: Synth80FxEffectType) => void;
   onMove: (src: number, target: number) => void;
-  /** At most this many tabs a row (the view passes 3 in portrait, for two rows). */
-  maxPerRow?: number;
+  /** Tabs a row (the view passes 3 on a phone and in portrait, for 3 + 2). By default as many
+   *  as fit: all five when they do. */
+  perRow?: number;
+  /** A short screen (a phone in landscape): lower tabs and a narrower gap between the rows. */
+  dense?: boolean;
 }
 
 const TAB_H = 36;
+const DENSE_TAB_H = 32;
 const TAB_MIN_W = 96;
 const COL_GAP = 16;
+/** The compact form: the gap between tabs (the → still fits), the LED and ▼ buttons' widths. */
+const COMPACT_COL_GAP = 10;
+const COMPACT_LED_W = 18;
+const COMPACT_MENU_W = 16;
+/** The longest single word of an effect name ("Arpeggiator", "Compressor") in the tab's bold
+ *  face, in em: the compact name's size is chosen so it fits on one line. */
+const LONGEST_WORD_EM = 5.8;
+const COMPACT_FONT_MAX = 10.5;
+const COMPACT_FONT_MIN = 8.5;
 const ROW_GAP = 22;
+const DENSE_ROW_GAP = 12;
 /** Room left and right of the tabs for the line's ends and its fold. */
 const SIDE = 10;
+
+/** A tab's width with `perRow` tabs and `gap` between them across `width`. */
+function tabWidth(width: number, perRow: number, gap: number): number {
+  return (width - SIDE * 2 - gap * (perRow - 1)) / perRow;
+}
+
+/** Whether `perRow` tabs across `width` need the compact form. */
+export function isCompactChain(width: number, perRow: number): boolean {
+  return tabWidth(width, perRow, COL_GAP) < TAB_MIN_W;
+}
+
+/** The compact name's size (px) for tabs `tabW` wide: the longest word fits on one line. */
+export function compactNameFont(tabW: number): number {
+  // Less the two buttons, the tab's border and the name's padding.
+  const room = tabW - COMPACT_LED_W - COMPACT_MENU_W - 2 - 4;
+  return Math.max(COMPACT_FONT_MIN, Math.min(COMPACT_FONT_MAX, room / LONGEST_WORD_EM));
+}
 const LINE = LCD_INK;
 const DIVIDER = '1px solid rgba(0,0,0,0.35)';
 
@@ -107,12 +140,24 @@ export function slotsPerRow(width: number): number {
 }
 
 /** The signal line: in from the left, → between the tabs, folding back between rows, out right. */
-function SignalLine({ width, perRow }: { width: number; perRow: number }) {
+function SignalLine({
+  width,
+  perRow,
+  gap,
+  tabH,
+  rowGap,
+}: {
+  width: number;
+  perRow: number;
+  gap: number;
+  tabH: number;
+  rowGap: number;
+}) {
   const rows = Math.ceil(SLOT_COUNT / perRow);
-  const colW = (width - SIDE * 2 - COL_GAP * (perRow - 1)) / perRow;
-  const left = (i: number) => SIDE + (i % perRow) * (colW + COL_GAP);
-  const midY = (row: number) => row * (TAB_H + ROW_GAP) + TAB_H / 2;
-  const height = rows * TAB_H + (rows - 1) * ROW_GAP;
+  const colW = tabWidth(width, perRow, gap);
+  const left = (i: number) => SIDE + (i % perRow) * (colW + gap);
+  const midY = (row: number) => row * (tabH + rowGap) + tabH / 2;
+  const height = rows * tabH + (rows - 1) * rowGap;
   const segments: string[] = [`M 0 ${midY(0)} H ${left(0)}`];
   const arrows: { x: number; y: number }[] = [];
   const r = 5;
@@ -125,7 +170,7 @@ function SignalLine({ width, perRow }: { width: number; perRow: number }) {
     } else {
       // Out to the right edge, down into the gap, back along it, down, into the next row.
       const y0 = midY(prevRow);
-      const gapY = y0 + TAB_H / 2 + ROW_GAP / 2;
+      const gapY = y0 + tabH / 2 + rowGap / 2;
       const xr = width - SIDE / 2;
       const xl = SIDE / 2;
       segments.push(
@@ -177,6 +222,8 @@ function SlotTab({
   selected,
   disabled,
   dragging,
+  compact,
+  height,
   onSelect,
   onToggleBypass,
   onOpenMenu,
@@ -185,6 +232,9 @@ function SlotTab({
   selected: boolean;
   disabled: boolean;
   dragging: boolean;
+  /** Three tabs on a phone's width: the name's size (px), with narrower buttons; else null. */
+  compact: number | null;
+  height: number;
   onSelect: () => void;
   onToggleBypass: () => void;
   onOpenMenu: (anchor: HTMLElement) => void;
@@ -201,7 +251,7 @@ function SlotTab({
       sx={{
         position: 'relative',
         zIndex: isDragging ? 2 : 1,
-        height: TAB_H,
+        height,
         minWidth: 0,
         display: 'flex',
         alignItems: 'stretch',
@@ -220,7 +270,7 @@ function SlotTab({
         aria-pressed={!item.bypassed}
         disabled={disabled}
         onClick={onToggleBypass}
-        sx={{ width: 26, flexShrink: 0, borderRight: DIVIDER }}
+        sx={{ width: compact ? COMPACT_LED_W : 26, flexShrink: 0, borderRight: DIVIDER }}
       >
         <Box
           sx={{
@@ -247,11 +297,11 @@ function SlotTab({
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
-          px: 0.5,
+          px: compact ? '2px' : 0.5,
           color: textColor,
-          fontSize: '11.5px',
+          fontSize: compact ? `${compact}px` : '11.5px',
           fontWeight: 700,
-          letterSpacing: '0.04em',
+          letterSpacing: compact ? 0 : '0.04em',
           lineHeight: 1.05,
           textAlign: 'center',
           overflow: 'hidden',
@@ -262,6 +312,9 @@ function SlotTab({
             WebkitBoxOrient: 'vertical',
             overflow: 'hidden',
             overflowWrap: 'anywhere',
+            // A long word ("Arpeggiator") breaks with a hyphen where the browser can.
+            hyphens: 'auto',
+            WebkitHyphens: 'auto',
           },
           touchAction: 'manipulation',
           cursor: disabled ? 'default' : isDragging ? 'grabbing' : 'grab',
@@ -270,7 +323,7 @@ function SlotTab({
           outline: 'none',
         }}
       >
-        <span>{item.name}</span>
+        <span lang="en">{item.name}</span>
       </Box>
       <ButtonBase
         aria-label={`Slot ${item.slot + 1} effect menu`}
@@ -278,7 +331,7 @@ function SlotTab({
         disabled={disabled}
         onClick={(e) => onOpenMenu(e.currentTarget)}
         sx={{
-          width: 24,
+          width: compact ? COMPACT_MENU_W : 24,
           flexShrink: 0,
           borderLeft: DIVIDER,
           color: selected ? LCD_INK_LIGHT : LCD_INK,
@@ -299,7 +352,8 @@ export function EffectChain({
   onToggleBypass,
   onSelectType,
   onMove,
-  maxPerRow = SLOT_COUNT,
+  perRow: fixedPerRow,
+  dense = false,
 }: EffectChainProps) {
   const [measure, width, box] = useWidth();
   const [dragging, setDragging] = useState(false);
@@ -309,7 +363,14 @@ export function EffectChain({
     useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 6 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
-  const perRow = Math.min(maxPerRow, width > 0 ? slotsPerRow(width) : SLOT_COUNT);
+  const perRow = fixedPerRow ?? (width > 0 ? slotsPerRow(width) : SLOT_COUNT);
+  const compact =
+    width > 0 && isCompactChain(width, perRow)
+      ? compactNameFont(tabWidth(width, perRow, COMPACT_COL_GAP))
+      : null;
+  const gap = compact ? COMPACT_COL_GAP : COL_GAP;
+  const tabH = dense ? DENSE_TAB_H : TAB_H;
+  const rowGap = dense ? DENSE_ROW_GAP : ROW_GAP;
   const ids = slots.map((s) => slotKey(s.slot));
   const menuTypeId = menu ? slots[menu.slot]?.typeId : undefined;
 
@@ -323,7 +384,9 @@ export function EffectChain({
 
   return (
     <Box ref={measure} sx={{ position: 'relative', width: '100%' }}>
-      {width > 0 && <SignalLine width={width} perRow={perRow} />}
+      {width > 0 && (
+        <SignalLine width={width} perRow={perRow} gap={gap} tabH={tabH} rowGap={rowGap} />
+      )}
       <DndContext
         sensors={sensors}
         collisionDetection={closestCenter}
@@ -338,8 +401,8 @@ export function EffectChain({
               position: 'relative',
               display: 'grid',
               gridTemplateColumns: `repeat(${perRow}, minmax(0, 1fr))`,
-              columnGap: `${COL_GAP}px`,
-              rowGap: `${ROW_GAP}px`,
+              columnGap: `${gap}px`,
+              rowGap: `${rowGap}px`,
               px: `${SIDE}px`,
             }}
           >
@@ -350,6 +413,8 @@ export function EffectChain({
                 selected={item.slot === selected}
                 disabled={disabled}
                 dragging={dragging}
+                compact={compact}
+                height={tabH}
                 onSelect={() => onSelect(item.slot)}
                 onToggleBypass={() => onToggleBypass(item.slot)}
                 onOpenMenu={(anchor) => setMenu({ slot: item.slot, anchor })}

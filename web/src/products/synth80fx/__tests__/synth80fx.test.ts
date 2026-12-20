@@ -9,7 +9,7 @@ import {
   type Synth80FxKnob,
 } from '../../../protocol/types';
 import { createDemoSnapshot, DEMO_TYPES } from '../demo';
-import { slotsPerRow } from '../EffectChain';
+import { compactNameFont, isCompactChain, slotsPerRow } from '../EffectChain';
 import {
   formatKnob,
   knobNormFromValue,
@@ -135,6 +135,22 @@ describe('layout and data', () => {
     expect(slotsPerRow(800)).toBe(5);
     expect(slotsPerRow(366)).toBe(3);
     expect(slotsPerRow(200)).toBe(2);
+  });
+
+  it('uses the compact tabs only where three do not fit at their usual width', () => {
+    // A phone in portrait (the chain about 324 px wide): three a row need the compact form.
+    expect(isCompactChain(324, 3)).toBe(true);
+    // A phone in landscape or a tablet: three a row fit as they are.
+    expect(isCompactChain(650, 3)).toBe(false);
+    expect(isCompactChain(1000, 5)).toBe(false);
+  });
+
+  it('sizes the compact name so the longest word fits on one line', () => {
+    // 95 px tabs (390 px phone): the name shrinks a little; wider tabs keep the largest size,
+    // very narrow ones stop at the smallest.
+    expect(compactNameFont(95)).toBeCloseTo(55 / 5.8, 5);
+    expect(compactNameFont(200)).toBe(10.5);
+    expect(compactNameFont(60)).toBe(8.5);
   });
 
   it('reads fxMeta defensively', () => {

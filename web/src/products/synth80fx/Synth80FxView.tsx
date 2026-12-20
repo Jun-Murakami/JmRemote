@@ -39,13 +39,27 @@ function useWidth(): [(el: HTMLElement | null) => void, number] {
   return [setEl, width];
 }
 
-const PORTRAIT = '(orientation: portrait)';
-function subscribePortrait(onChange: () => void): () => void {
-  const mq = window.matchMedia(PORTRAIT);
+/**
+ * The chain as 3 + 2: a screen in portrait (phone or tablet), or a phone in landscape (its height
+ * is below a tablet's; the same bound as the preset browser's tablet layout). A tablet in
+ * landscape keeps the five in one row.
+ */
+const CHAIN_THREE_A_ROW = '(orientation: portrait), (max-height: 559px)';
+function subscribeChainThree(onChange: () => void): () => void {
+  const mq = window.matchMedia(CHAIN_THREE_A_ROW);
   mq.addEventListener('change', onChange);
   return () => mq.removeEventListener('change', onChange);
 }
-const isPortrait = () => window.matchMedia(PORTRAIT).matches;
+const isChainThree = () => window.matchMedia(CHAIN_THREE_A_ROW).matches;
+
+/** A short screen (a phone in landscape): the chain's two rows sit closer, so the page fits. */
+const CHAIN_DENSE = '(orientation: landscape) and (max-height: 559px)';
+function subscribeChainDense(onChange: () => void): () => void {
+  const mq = window.matchMedia(CHAIN_DENSE);
+  mq.addEventListener('change', onChange);
+  return () => mq.removeEventListener('change', onChange);
+}
+const isChainDense = () => window.matchMedia(CHAIN_DENSE).matches;
 
 function useSize(): [(el: HTMLElement | null) => void, { w: number; h: number }] {
   const [el, setEl] = useState<HTMLElement | null>(null);
@@ -155,8 +169,9 @@ export function FxPanel({
   // Inside the LCD's padding and border (the grid of knobs is laid out in it).
   const lcdWidth = Math.max(0, lcdSize.w - 18);
   const wide = width >= WIDE;
-  // The screen's orientation, not the panel's (the panel is only as tall as its content).
-  const portrait = useSyncExternalStore(subscribePortrait, isPortrait, () => false);
+  // The screen's orientation and size, not the panel's (the panel is only as tall as its content).
+  const chainThree = useSyncExternalStore(subscribeChainThree, isChainThree, () => false);
+  const chainDense = useSyncExternalStore(subscribeChainDense, isChainDense, () => false);
   const notched = !wide && lcdSize.w > NOTCH_W * 2 && lcdSize.h > NOTCH_H + 40;
 
   // The edit page shares the LCD with the patch volume column when wide.
@@ -228,7 +243,8 @@ export function FxPanel({
             onToggleBypass={toggleBypass}
             onSelectType={selectType}
             onMove={move}
-            maxPerRow={portrait ? 3 : undefined}
+            perRow={chainThree ? 3 : undefined}
+            dense={chainDense}
           />
           <Box sx={{ height: '1px', bgcolor: LCD_DIVIDER, mx: -1 }} />
           <Box
