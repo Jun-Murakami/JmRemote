@@ -31,10 +31,12 @@ export interface PanelStyle {
   accent: string;
   /** The plugin is gone: controls are shown but do nothing. */
   locked: boolean;
+  /** Labels as written ("Pitch Depth", Synth81Z) instead of Synth-80's upper case. */
+  mixedCaseLabels?: boolean;
 }
 
 export const PanelStyleContext = createContext<PanelStyle>({ accent: UPPER_STRIP, locked: false });
-const usePanelStyle = () => useContext(PanelStyleContext);
+export const usePanelStyle = () => useContext(PanelStyleContext);
 
 /** Label room above every control, so rails and selectors start at the same height in a row. */
 export const LABEL_H = 26;
@@ -43,7 +45,7 @@ const DOUBLE_TAP_MS = 320;
 
 const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : Number.isFinite(v) ? v : 0);
 
-function useDoubleTap(onDouble: () => void): () => void {
+export function useDoubleTap(onDouble: () => void): () => void {
   const last = useRef(0);
   return () => {
     const now = performance.now();
@@ -162,13 +164,14 @@ export const ControlLabel = memo(function ControlLabel({
   children: ReactNode;
   height?: number;
 }) {
+  const { mixedCaseLabels } = usePanelStyle();
   return (
     <Box
       sx={{
-        fontSize: LABEL_FONT,
+        fontSize: mixedCaseLabels ? 11 : LABEL_FONT,
         color: TEXT,
-        textTransform: 'uppercase',
-        letterSpacing: '0.06em',
+        textTransform: mixedCaseLabels ? 'none' : 'uppercase',
+        letterSpacing: mixedCaseLabels ? 0 : '0.06em',
         textAlign: 'center',
         lineHeight: 1.1,
         minHeight: height,
@@ -449,6 +452,8 @@ const CAP_LINE: CSSProperties = {
   marginTop: -1,
 };
 const READOUT_GAP: CSSProperties = { marginTop: 16 };
+/** The cap stands 13 px above the rail's top at full: room for it when there is no label. */
+const HIDDEN_LABEL_GAP: CSSProperties = { height: 14, flexShrink: 0 };
 
 export function Fader({
   control: controlProp,
@@ -459,12 +464,15 @@ export function Fader({
   steps,
   readout,
   width = 31,
+  hideLabel = false,
 }: {
   /** The parameter, resolved here (the usual way: only this control re-renders). */
   p?: ParamRef;
   /** A ready control instead (compound controls that combine parameters). */
   control?: ParamControl;
   label: string;
+  /** No label above the rail (a row with column headings, e.g. Synth81Z's operator rows). */
+  hideLabel?: boolean;
   scale?: ScaleSide;
   /** Fills from the centre (the plugin's bipolar parameters). */
   bipolar?: boolean;
@@ -535,7 +543,7 @@ export function Fader({
 
   return (
     <div style={{ ...FADER_ROOT, width, opacity: p === undefined ? 0.4 : 1 }}>
-      <ControlLabel>{label}</ControlLabel>
+      {hideLabel ? <div style={HIDDEN_LABEL_GAP} /> : <ControlLabel>{label}</ControlLabel>}
       <div
         ref={railRef}
         onPointerDown={railDown}
@@ -865,6 +873,7 @@ export function Selector({
   itemHeight,
   rowFloor = 14,
   centerVertically = false,
+  width = 40,
 }: {
   /** The parameter, resolved here (the usual way: only this control re-renders). */
   p?: ParamRef;
@@ -883,6 +892,8 @@ export function Selector({
   itemHeight?: number;
   rowFloor?: number;
   centerVertically?: boolean;
+  /** The column's width (wider options, e.g. Synth81Z's "Full Time"). */
+  width?: number;
 }) {
   const own = useParamRef(controlProp ? undefined : ref);
   const control = controlProp ?? own;
@@ -904,7 +915,7 @@ export function Selector({
         flexDirection: 'column',
         alignItems: 'center',
         mx: '4px',
-        width: 40,
+        width,
         flexShrink: 0,
         height: centerVertically ? 'auto' : '100%',
         alignSelf: centerVertically ? 'stretch' : undefined,

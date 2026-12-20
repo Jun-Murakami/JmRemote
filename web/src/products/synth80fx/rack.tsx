@@ -33,10 +33,20 @@ import { WhiteFader, type WhiteFaderMark } from './WhiteFader';
 const MASTER_MIN_DB = -30;
 const METER_SCALE = { minDb: -30, maxDb: 0, midDb: -15 };
 const METER_MARKS = [0, -6, -12, -18, -24] as const;
-const MASTER_MARKS: readonly WhiteFaderMark[] = [0, -6, -12, -18, -24].map((db) => ({
-  pos: (db - MASTER_MIN_DB) / -MASTER_MIN_DB,
-  label: String(db),
-}));
+
+/** VOLUME's top and the dB marks beside it: Synth-80 (and its FX) end at 0 dB. */
+export interface MasterRange {
+  maxDb: number;
+  marks: readonly number[];
+}
+export const SYNTH80_MASTER: MasterRange = { maxDb: 0, marks: [0, -6, -12, -18, -24] };
+
+function masterMarks({ maxDb, marks }: MasterRange): WhiteFaderMark[] {
+  return marks.map((db) => ({
+    pos: (db - MASTER_MIN_DB) / (maxDb - MASTER_MIN_DB),
+    label: db > 0 ? `+${db}` : String(db),
+  }));
+}
 export const LCD_DIVIDER = 'rgba(0,0,0,0.25)';
 /** Synth-80's LevelMeter colours (its theme's primary at the bottom). */
 const SYNTH80_METER: MeterBarColors = {
@@ -159,8 +169,18 @@ export function PatchVolume({ disabled, size = 52 }: { disabled: boolean; size?:
 }
 
 /** VOLUME on the metal: the white master fader and the output meter (the plugin's right edge). */
-export function MasterVolume({ disabled, height }: { disabled: boolean; height: number }) {
+export function MasterVolume({
+  disabled,
+  height,
+  range = SYNTH80_MASTER,
+}: {
+  disabled: boolean;
+  height: number;
+  /** The fader's dB range (Synth81Z's goes to +12 dB). */
+  range?: MasterRange;
+}) {
   const master = useParam('MASTER_VOLUME');
+  const marks = useMemo(() => masterMarks(range), [range]);
   const fields = useLevelFieldIndex();
   const readers = useMemo(() => zeroIoReaders(fields), [fields]);
   const hasMeter = fields.outPeakL !== undefined;
@@ -172,13 +192,13 @@ export function MasterVolume({ disabled, height }: { disabled: boolean; height: 
         label="Volume"
         position={master.param?.value ?? 1}
         defaultPosition={master.param?.defaultNorm ?? 1}
-        marks={MASTER_MARKS}
+        marks={marks}
         value={withoutUnit(master.param?.displayText, 'dB')}
         unit="dB"
         parseValue={(t) => {
           const n = Number.parseFloat(t.replace(/db/i, ''));
           return Number.isFinite(n)
-            ? Math.min(1, Math.max(0, (n - MASTER_MIN_DB) / -MASTER_MIN_DB))
+            ? Math.min(1, Math.max(0, (n - MASTER_MIN_DB) / (range.maxDb - MASTER_MIN_DB)))
             : null;
         }}
         height={height}
