@@ -6,7 +6,15 @@ import { ControlScreen, useActiveInstance } from '../../core';
 import { EffectChain } from './EffectChain';
 import { LCD_INK, lcdPanelSx, metalFaceplateSx, prepareBrushedNoise } from './lcd';
 import { findType } from './meta';
-import { ChainBypass, isOn, LCD_DIVIDER, MasterVolume, PatchVolume, useFxRack } from './rack';
+import {
+  ChainBypass,
+  isOn,
+  LCD_DIVIDER,
+  type MasterRange,
+  MasterVolume,
+  PatchVolume,
+  useFxRack,
+} from './rack';
 import { SlotEditor } from './SlotEditor';
 
 // Synth-80 FX on the phone, in the plugin's look: the brushed-metal faceplate with the LCD set into
@@ -128,7 +136,14 @@ export function Synth80FxView() {
  * meter), also the Synth-80 editor's EFFECT page. `chainExtra` goes at the right of the EFFECT
  * CHAIN row (the synth's EFFECT LOCK).
  */
-export function FxPanel({ chainExtra }: { chainExtra?: ReactNode } = {}) {
+export function FxPanel({
+  chainExtra,
+  masterRange,
+}: {
+  chainExtra?: ReactNode;
+  /** VOLUME's dB range and marks (Synth81Z: -30 .. +12); Synth-80's by default. */
+  masterRange?: MasterRange;
+} = {}) {
   // One justified effect: the faceplate's noise bitmap is drawn once (a canvas, outside React).
   useEffect(prepareBrushedNoise, []);
   const { missing } = useActiveInstance();
@@ -282,13 +297,13 @@ export function FxPanel({ chainExtra }: { chainExtra?: ReactNode } = {}) {
               justifyContent: 'center',
             }}
           >
-            <MasterVolume disabled={missing} height={NOTCH_FADER_H} />
+            <MasterVolume disabled={missing} height={NOTCH_FADER_H} range={masterRange} />
           </Box>
         )}
       </Box>
       {wide && (
         <Box sx={{ flexShrink: 0 }}>
-          <MasterVolume disabled={missing} height={170} />
+          <MasterVolume disabled={missing} height={170} range={masterRange} />
         </Box>
       )}
     </Paper>
