@@ -148,7 +148,7 @@ PoV（[07](07-pov-report.md)）を受けて本開発へ移行する。メンテ�
 - **Synth81Z のプリセットブラウザ** — 実装中。Voice / Performance の 2 系統と SINGLE / PERFORMANCE の切り替えを持つ `Synth81zState` とコマンド 9 つ（[02](02-protocol.md)）。スマホのブラウザは Synth-80 と共有（`products/presetBrowser/`。[05](05-frontend-pov.md)）。プラグイン側は Synth81Z の `jmremote` ブランチ（作業用ツリー `Synth81Z-remote`）。パラメータ 161 個も同時に公開する（エディタは次の段階）。残り:
   - ~~エディタの FULL~~ 実装済み（プラグインの画面をほぼそのまま。[05](05-frontend-pov.md)）。PERFORMANCE のときは音色の欄の代わりに案内を出す（パートのミキサーはスマホに無い）。
   - ~~エディタのページ~~ 実装済み: ALG（図の各 OP の箱に ON / OFF と Freq のノブ）・LFO・OP1〜OP4（ON / OFF と SOLO を重ねて置く）・GLOBAL・EFFECT（[05](05-frontend-pov.md)）。
-  - ~~PERFORMANCE のミキサー~~ 実装済み: MIXER（8 パート。LFO・Rcv Ch・µTune は ＞ で右に表示）・OPTION（実機用の設定と効果）・EFFECT。`mixer` の状態とコマンド 4 つ（[02](02-protocol.md)）。残り: user 調律表・Chord 表・PC テーブルの編集、パートへの音色の取り込み（ライブラリから / Single から）と書き出し、Single で編集。
+  - ~~PERFORMANCE のミキサー~~ 実装済み: MIXER（8 パート。LFO・Rcv Ch・µTune は ＞ で右に表示）・OPTION（実機用の設定と効果）・EFFECT。`mixer` の状態とコマンド 4 つ（[02](02-protocol.md)）。パートの音色の選択（Open Browser / From Single / Edit in Single）も実装済み。残り: user 調律表・Chord 表・PC テーブルの編集、パートの音色の書き出し。
   - 実機での確認（指でのスクロールとフェーダー・ノブ・EG の点・周波数の欄の両立、読み値、アルゴリズムの選択、Hardware Params）。
   - 周波数の値の直接入力（プラグインはダブルクリックで入力欄）と、MIDI のホイール（BEND / MOD / VOL）はまだ無い。
   - 実機での確認（モード切り替えと実機 TX81Z へのミラー、読み込み・★・最近・Restore・タグ編集・◀▶ の範囲）。

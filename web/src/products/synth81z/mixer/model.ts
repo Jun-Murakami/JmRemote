@@ -41,6 +41,7 @@ function readPart(v: unknown): Synth81ZMixerPart {
   return {
     name: typeof p.name === 'string' ? p.name : '',
     edited: p.edited === true,
+    path: typeof p.path === 'string' && p.path !== '' ? p.path : null,
     maxNotes: int(p.maxNotes, 0, 0, 32),
     receiveChannel: int(p.receiveChannel, 16, 0, 16),
     lowNote: int(p.lowNote, 0, 0, 127),

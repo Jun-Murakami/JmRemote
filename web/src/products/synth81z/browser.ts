@@ -7,6 +7,7 @@ import {
   useBrowserController,
 } from '../presetBrowser/controller';
 import type { BrowserTheme } from '../presetBrowser/parts';
+import { readMixer } from './mixer/model';
 import { kindOfMode, type PresetKind, readSynth81zState, type Synth81zView } from './state';
 
 // Synth81Z's lists for the shared preset browser: Voices (.81v) in SINGLE, Performances (.81p) in
@@ -47,6 +48,8 @@ const COMMANDS: Readonly<Record<PresetKind, BrowserCommands>> = {
   performance: synth81zCommands('performance'),
 };
 const FEATURES = { loadTo: false, keyModes: false };
+/** Picking a part's voice: no restore point (the part changes, not the plugin's sound). */
+const PICKER_FEATURES = { loadTo: false, keyModes: false, restore: false };
 const NOUNS: Readonly<Record<PresetKind, { one: string; many: string }>> = {
   voice: { one: 'voice', many: 'voices' },
   performance: { one: 'performance', many: 'performances' },
@@ -96,4 +99,56 @@ export function useSynth81zBrowser(): Synth81zBrowser {
     invoke,
   });
   return { view, kind, b, invoke, disabled: missing };
+}
+
+/**
+ * The Voice list as a picker for a Performance part (the mixer's "Open Browser"): the same list,
+ * filters and ★ as the SINGLE browser, its mark on the part's voice, no Restore; a tap loads the
+ * voice into the part (synth81z.loadPartVoice) and `onPicked` closes the browser.
+ */
+export function useSynth81zPartVoicePicker(part: number, onPicked: () => void): BrowserController {
+  const { info, missing } = useActiveInstance();
+  const instanceId = info?.instanceId ?? '';
+  const rawState = useInstanceState();
+  const invokeCommand = useInvokeCommand();
+  const view = useMemo(() => readSynth81zState(rawState), [rawState]);
+  const mixer = useMemo(() => readMixer(rawState?.mixer), [rawState]);
+  const target = mixer?.parts[part];
+  const list = view.voice;
+  const listState = useMemo(
+    () => ({
+      current: { path: target?.path ?? null, name: target?.name ?? '' },
+      restore: null,
+      accessError: list.accessError,
+    }),
+    [target?.path, target?.name, list.accessError],
+  );
+  const invoke = (request: CommandRequest) => {
+    if (!missing) invokeCommand(request);
+  };
+  const b = useBrowserController({
+    instanceId,
+    uiKey: `${instanceId}:voice`,
+    disabled: missing || mixer === null,
+    meta: view.presetMeta,
+    entries: list.presets,
+    favorites: list.favorites,
+    recent: list.recent,
+    state: listState,
+    features: PICKER_FEATURES,
+    noun: NOUNS.voice,
+    commands: COMMANDS.voice,
+    invoke,
+  });
+  return {
+    ...b,
+    load: (item) => {
+      if (!mixer) return;
+      invoke({
+        command: 'synth81z.loadPartVoice',
+        args: { generation: mixer.generation, part, path: item.path },
+      });
+      onPicked();
+    },
+  };
 }

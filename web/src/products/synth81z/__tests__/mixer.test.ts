@@ -119,3 +119,69 @@ describe('Synth81Z demo mixer', () => {
     expect(single?.mixer).toBeNull();
   });
 });
+
+describe('Synth81Z part voices (Open Browser / From Single / Edit in Single)', () => {
+  const state = () => {
+    const s = createDemoSnapshot().state as JsonObject;
+    const perf = demoInvokeCommand(
+      { command: 'synth81z.selectMode', args: { mode: 'performance' } },
+      s,
+    );
+    return { ...s, ...perf } as JsonObject;
+  };
+
+  it('reads the part voice path (null when it did not come from the library)', () => {
+    const m = readMixer(state().mixer);
+    expect(m?.parts[0].path).toBe('Keyboard/Tine Piano.81v');
+    expect(m?.parts[2].path).toBeNull();
+    expect(readMixer({ parts: [{ path: '' }] })?.parts[0].path).toBeNull();
+  });
+
+  it('loads a library voice into a part, and takes the SINGLE voice into one', () => {
+    const s = state();
+    const loaded = demoInvokeCommand(
+      {
+        command: 'synth81z.loadPartVoice',
+        args: { generation: '1', part: 2, path: 'Keyboard/Glass EP.81v' },
+      },
+      s,
+    );
+    expect(readMixer(loaded?.mixer)?.parts[2]).toMatchObject({
+      name: 'Glass EP',
+      path: 'Keyboard/Glass EP.81v',
+      edited: false,
+    });
+    const captured = demoInvokeCommand(
+      { command: 'synth81z.capturePartVoice', args: { generation: '1', part: 5 } },
+      s,
+    );
+    expect(readMixer(captured?.mixer)?.parts[5]).toMatchObject({
+      name: 'Tine Piano',
+      path: 'Keyboard/Tine Piano.81v',
+    });
+  });
+
+  it("Edit in Single switches to SINGLE with the part's voice", () => {
+    const next = demoInvokeCommand(
+      { command: 'synth81z.editPartVoiceInSingle', args: { part: 1 } },
+      state(),
+    );
+    expect(next).toMatchObject({
+      mode: 'single',
+      mixer: null,
+      current: { voice: { path: 'Bass/Solid Bass.81v', name: 'Solid Bass' } },
+    });
+  });
+
+  it('steps only through a library folder', () => {
+    const s = state();
+    const step = (part: number) =>
+      demoInvokeCommand(
+        { command: 'synth81z.stepPartVoice', args: { generation: '1', part, direction: 1 } },
+        s,
+      );
+    expect(readMixer(step(0)?.mixer)?.parts[0].path).toMatch(/^Keyboard\//);
+    // The hardware's voice has no folder.
+    expect(step(2)).toBeNull();
+  });
+});

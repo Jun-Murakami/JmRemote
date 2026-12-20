@@ -16,6 +16,7 @@ import {
 const part = (p: Partial<Synth81ZMixerPart>): Synth81ZMixerPart => ({
   name: 'Init',
   edited: false,
+  path: 'builtin:init',
   maxNotes: 0,
   receiveChannel: 16,
   lowNote: 0,
@@ -33,10 +34,41 @@ const part = (p: Partial<Synth81ZMixerPart>): Synth81ZMixerPart => ({
 
 export function createDemoMixer(): Synth81ZMixer {
   const parts = [
-    part({ name: 'Tine Piano', maxNotes: 6, receiveChannel: 0, lowNote: 48, volume: 92 }),
-    part({ name: 'Solid Bass', maxNotes: 2, receiveChannel: 0, highNote: 47, noteShift: 12 }),
-    part({ name: 'Warm Pad', maxNotes: 4, receiveChannel: 0, lowNote: 48, pan: -30, volume: 70 }),
-    part({ name: 'Glass EP', maxNotes: 2, receiveChannel: 1, pan: 40, detune: 9, edited: true }),
+    part({
+      name: 'Tine Piano',
+      path: 'Keyboard/Tine Piano.81v',
+      maxNotes: 6,
+      receiveChannel: 0,
+      lowNote: 48,
+      volume: 92,
+    }),
+    part({
+      name: 'Solid Bass',
+      path: 'Bass/Solid Bass.81v',
+      maxNotes: 2,
+      receiveChannel: 0,
+      highNote: 47,
+      noteShift: 12,
+    }),
+    // From the hardware: no library path (◀ ▶ and the browser's mark do not apply).
+    part({
+      name: 'I05 WARM PAD',
+      path: null,
+      maxNotes: 4,
+      receiveChannel: 0,
+      lowNote: 48,
+      pan: -30,
+      volume: 70,
+    }),
+    part({
+      name: 'Glass EP',
+      path: 'Keyboard/Glass EP.81v',
+      maxNotes: 2,
+      receiveChannel: 1,
+      pan: 40,
+      detune: 9,
+      edited: true,
+    }),
   ];
   while (parts.length < PART_COUNT) parts.push(part({}));
   const effectData = Array.from({ length: EFFECT_DATA_BYTES }, () => 49);
@@ -54,16 +86,13 @@ export function createDemoMixer(): Synth81ZMixer {
 
 const clampInt = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, Math.round(v)));
 
-/** The voices of `name`'s folder in the library, in order (the mixer's ◀ ▶). */
-function folderOf(voices: readonly Synth81ZPresetEntry[], name: string): Synth81ZPresetEntry[] {
-  const entry = voices.find((v) => v.name === name && !v.isBuiltin);
-  if (!entry) return [];
-  const folder = entry.path.includes('/') ? entry.path.slice(0, entry.path.lastIndexOf('/')) : '';
-  return voices.filter((v) => {
-    if (v.isBuiltin) return false;
-    const f = v.path.includes('/') ? v.path.slice(0, v.path.lastIndexOf('/')) : '';
-    return f === folder;
-  });
+const folderOfPath = (path: string) =>
+  path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '';
+
+/** The voices of `path`'s folder in the library, in order (the mixer's ◀ ▶). */
+function folderOf(voices: readonly Synth81ZPresetEntry[], path: string): Synth81ZPresetEntry[] {
+  const folder = folderOfPath(path);
+  return voices.filter((v) => !v.isBuiltin && folderOfPath(v.path) === folder);
 }
 
 /**
@@ -74,6 +103,8 @@ export function applyDemoMixerCommand(
   mixer: Synth81ZMixer | null,
   request: { command: string; args: unknown },
   voices: readonly Synth81ZPresetEntry[],
+  /** The SINGLE voice (synth81z.capturePartVoice takes it). */
+  singleVoice: { path: string | null; name: string } = { path: null, name: 'Init' },
 ): Synth81ZMixer | null {
   if (!mixer) return null;
   const a = (request.args ?? {}) as Record<string, unknown>;
@@ -159,12 +190,31 @@ export function applyDemoMixerCommand(
     }
     case 'synth81z.stepPartVoice': {
       if (stale || !Number.isInteger(p) || p < 0 || p >= PART_COUNT) return null;
-      const folder = folderOf(voices, mixer.parts[p].name);
-      const at = folder.findIndex((v) => v.name === mixer.parts[p].name);
+      // A voice that did not come from the library has no folder to step through (as the plugin).
+      const from = mixer.parts[p].path;
+      if (!from || from === 'builtin:init') return null;
+      const folder = folderOf(voices, from);
+      const at = folder.findIndex((v) => v.path === from);
       const to = folder[at + (a.direction === -1 ? -1 : 1)];
       if (!to) return null;
       const parts = mixer.parts.map((x, i) =>
-        i === p ? { ...x, name: to.name, edited: false } : x,
+        i === p ? { ...x, name: to.name, path: to.path, edited: false } : x,
+      );
+      return { ...mixer, parts };
+    }
+    case 'synth81z.loadPartVoice': {
+      if (stale || !Number.isInteger(p) || p < 0 || p >= PART_COUNT) return null;
+      const to = voices.find((v) => v.path === a.path);
+      if (!to) return null;
+      const parts = mixer.parts.map((x, i) =>
+        i === p ? { ...x, name: to.name, path: to.path, edited: false } : x,
+      );
+      return { ...mixer, parts };
+    }
+    case 'synth81z.capturePartVoice': {
+      if (stale || !Number.isInteger(p) || p < 0 || p >= PART_COUNT) return null;
+      const parts = mixer.parts.map((x, i) =>
+        i === p ? { ...x, name: singleVoice.name, path: singleVoice.path, edited: false } : x,
       );
       return { ...mixer, parts };
     }

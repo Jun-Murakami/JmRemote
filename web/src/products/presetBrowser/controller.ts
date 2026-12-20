@@ -65,7 +65,15 @@ export interface BrowserSource {
   recent: readonly string[];
   state: BrowserListState;
   /** LOAD TO (Synth-80's tones) and the MODE chips (Synth-80's Key Mode). */
-  features: { loadTo: boolean; keyModes: boolean };
+  features: {
+    loadTo: boolean;
+    keyModes: boolean;
+    /**
+     * The phone's restore point and its Restore button (default on). Off for a browser that only
+     * picks a preset for something else (Synth81Z: a voice for a Performance part).
+     */
+    restore?: boolean;
+  };
   /** What a row is, in messages ("No patches match these filters."). */
   noun: { one: string; many: string };
   commands: BrowserCommands;

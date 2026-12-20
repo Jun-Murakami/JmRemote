@@ -11,12 +11,20 @@
 // the Performance's generation, thinned out while dragging, and the sent value is shown until the
 // plugin's state has it (as the plugin's own mixer does).
 import Box from '@mui/material/Box';
+import Button from '@mui/material/Button';
 import ButtonBase from '@mui/material/ButtonBase';
+import Dialog from '@mui/material/Dialog';
+import DialogActions from '@mui/material/DialogActions';
+import DialogContent from '@mui/material/DialogContent';
+import DialogTitle from '@mui/material/DialogTitle';
+import Menu from '@mui/material/Menu';
+import MenuItem from '@mui/material/MenuItem';
 import { type ReactNode, useMemo, useState } from 'react';
 import { useActiveInstance, useInstanceStateValue, useInvokeCommand } from '../../../core';
-import type { Synth81ZMixer } from '../../../protocol/types';
+import type { JsonObject, Synth81ZMixer } from '../../../protocol/types';
 import { useElementSize } from '../editor/hooks';
 import { VOICE_STRIP } from '../editor/labels';
+import { readSynth81zState } from '../state';
 import {
   AMBER,
   DragNumber,
@@ -121,20 +129,61 @@ function usePartValue(
   ];
 }
 
+/** Edit in Single replaces the SINGLE voice: the phone asks first (as the plugin does). */
+function EditInSingleDialog({
+  part,
+  voice,
+  single,
+  onCancel,
+  onConfirm,
+}: {
+  part: number;
+  voice: string;
+  single: string;
+  onCancel: () => void;
+  onConfirm: () => void;
+}) {
+  return (
+    <Dialog open onClose={onCancel} aria-labelledby="edit-in-single-title">
+      <DialogTitle id="edit-in-single-title" sx={{ fontSize: 16 }}>
+        Edit in SINGLE
+      </DialogTitle>
+      <DialogContent sx={{ fontSize: 14, color: TEXT_SOFT }}>
+        {`Part ${part + 1}'s voice "${voice || 'Init'}" goes to SINGLE in place of "${single || 'the SINGLE voice'}". Unsaved edits to the SINGLE voice are lost; the Performance is kept.`}
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={onCancel}>Cancel</Button>
+        <Button onClick={onConfirm} color="warning" variant="contained">
+          Edit in SINGLE
+        </Button>
+      </DialogActions>
+    </Dialog>
+  );
+}
+
 function VoiceCell({
   mixer,
   part,
   disabled,
   compact = false,
+  onOpenBrowser,
 }: {
   mixer: Synth81ZMixer;
   part: number;
   disabled: boolean;
   /** Two-line rows: narrower ◀ ▶ (more of the name shows). */
   compact?: boolean;
+  /** Opens the Voice browser to pick this part's voice. */
+  onOpenBrowser: (part: number) => void;
 }) {
   const invoke = useInvokeCommand();
   const p = mixer.parts[part];
+  const single = readSynth81zState({ current: useInstanceStateValue('current') } as JsonObject)
+    .voice.current.name;
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  const [confirm, setConfirm] = useState(false);
+  // ◀ ▶ step through the voice's library folder: none for a voice that did not come from it.
+  const canStep = !disabled && p.path !== null;
   const step = (direction: -1 | 1) =>
     invoke({
       command: 'synth81z.stepPartVoice',
@@ -143,7 +192,7 @@ function VoiceCell({
   const arrow = (direction: -1 | 1) => (
     <ButtonBase
       disableRipple
-      disabled={disabled}
+      disabled={!canStep}
       onClick={() => step(direction)}
       aria-label={`Part ${part + 1}: ${direction < 0 ? 'previous' : 'next'} voice`}
       sx={{
@@ -159,18 +208,22 @@ function VoiceCell({
       {direction < 0 ? '◀' : '▶'}
     </ButtonBase>
   );
+  const close = () => setAnchor(null);
   return (
     <Box sx={{ display: 'flex', alignItems: 'center', minWidth: 0 }}>
       {arrow(-1)}
-      <Box
-        aria-label={`Part ${part + 1} voice`}
+      <ButtonBase
+        disableRipple
+        disabled={disabled}
+        aria-label={`Part ${part + 1} voice ${p.name || 'Init'}: choose`}
+        aria-haspopup="menu"
+        onClick={(e) => setAnchor(e.currentTarget)}
         sx={{
           flex: 1,
           minWidth: 0,
           height: 30,
           px: 0.75,
-          display: 'flex',
-          alignItems: 'center',
+          justifyContent: 'flex-start',
           borderRadius: '3px',
           border: `1px solid ${READOUT_BORDER}`,
           bgcolor: READOUT_BG,
@@ -178,7 +231,6 @@ function VoiceCell({
           fontSize: 12.5,
           whiteSpace: 'nowrap',
           overflow: 'hidden',
-          textOverflow: 'ellipsis',
         }}
       >
         <Box component="span" sx={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
@@ -189,8 +241,57 @@ function VoiceCell({
             *
           </Box>
         )}
-      </Box>
+      </ButtonBase>
       {arrow(1)}
+      <Menu
+        anchorEl={anchor}
+        open={anchor !== null}
+        onClose={close}
+        slotProps={{ paper: { sx: { bgcolor: '#2a2a2a' } } }}
+      >
+        <MenuItem
+          sx={{ fontSize: 14, minHeight: 44 }}
+          onClick={() => {
+            close();
+            onOpenBrowser(part);
+          }}
+        >
+          Open Browser
+        </MenuItem>
+        <MenuItem
+          sx={{ fontSize: 14, minHeight: 44 }}
+          onClick={() => {
+            close();
+            invoke({
+              command: 'synth81z.capturePartVoice',
+              args: { generation: mixer.generation, part },
+            });
+          }}
+        >
+          {`From Single (${single || 'Init'})`}
+        </MenuItem>
+        <MenuItem
+          sx={{ fontSize: 14, minHeight: 44 }}
+          onClick={() => {
+            close();
+            setConfirm(true);
+          }}
+        >
+          Edit in Single
+        </MenuItem>
+      </Menu>
+      {confirm && (
+        <EditInSingleDialog
+          part={part}
+          voice={p.name}
+          single={single}
+          onCancel={() => setConfirm(false)}
+          onConfirm={() => {
+            setConfirm(false);
+            invoke({ command: 'synth81z.editPartVoiceInSingle', args: { part } });
+          }}
+        />
+      )}
     </Box>
   );
 }
@@ -202,6 +303,7 @@ function PartRow({
   hw,
   baseW,
   disabled,
+  onOpenBrowser,
 }: {
   mixer: Synth81ZMixer;
   part: number;
@@ -209,6 +311,7 @@ function PartRow({
   hw: boolean;
   baseW: number;
   disabled: boolean;
+  onOpenBrowser: (part: number) => void;
 }) {
   const invoke = useInvokeCommand();
   const p = mixer.parts[part];
@@ -369,7 +472,15 @@ function PartRow({
       />
     </Box>
   );
-  const voice = <VoiceCell mixer={mixer} part={part} disabled={disabled} compact={!oneLine} />;
+  const voice = (
+    <VoiceCell
+      mixer={mixer}
+      part={part}
+      disabled={disabled}
+      compact={!oneLine}
+      onOpenBrowser={onOpenBrowser}
+    />
+  );
 
   const base = oneLine ? (
     <Box
@@ -686,7 +797,14 @@ function HeaderRow({
 
 // ---- the page -------------------------------------------------------------------------------------
 
-export function MixerPage({ mixer }: { mixer: Synth81ZMixer }) {
+export function MixerPage({
+  mixer,
+  onOpenBrowser,
+}: {
+  mixer: Synth81ZMixer;
+  /** A part's "Open Browser": the Voice browser picks its voice. */
+  onOpenBrowser: (part: number) => void;
+}) {
   const { missing } = useActiveInstance();
   const [hw, setHw] = useState(false);
   const [measure, size] = useElementSize();
@@ -748,6 +866,7 @@ export function MixerPage({ mixer }: { mixer: Synth81ZMixer }) {
                 hw={hw}
                 baseW={baseW}
                 disabled={missing}
+                onOpenBrowser={onOpenBrowser}
               />
             ))}
           </Box>

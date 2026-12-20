@@ -207,12 +207,23 @@ export function demoInvokeCommand(
       });
       return patch({ [LIBRARY_KEY[kind]]: { ...state[LIBRARY_KEY[kind]], presets: next } });
     }
+    case 'synth81z.editPartVoiceInSingle': {
+      // SINGLE with the part's voice (the Performance is kept by the plugin, so no mixer here).
+      const p = typeof args.part === 'number' ? state.mixer?.parts[args.part] : undefined;
+      if (!p) return null;
+      return patch({
+        mode: 'single',
+        mixer: null,
+        current: { ...state.current, voice: { path: p.path ?? null, name: p.name } },
+      });
+    }
     default: {
       // The mixer's commands (setNavScope changes ◀▶ only).
       const mixer = applyDemoMixerCommand(
         state.mixer ?? null,
         request,
         state.voices?.presets ?? [],
+        state.current?.voice,
       );
       return mixer ? patch({ mixer }) : null;
     }

@@ -63,7 +63,7 @@ function useRestorePoint(b: BrowserController, epoch: string) {
   // the restore point.
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new epoch (Synth81Z's mode) renews the restore point.
   useEffect(() => {
-    if (!instanceId) return;
+    if (!instanceId || ref.current.features.restore === false) return;
     // Restore turns on once another sound is tried after this point.
     usePresetBrowserStore.getState().update(uiKey, { selected: null });
     const { invoke, commands } = ref.current;
@@ -209,7 +209,7 @@ function PhoneBrowser({
             <Box
               sx={{ display: 'flex', minWidth: 0, flex: '0 1 auto', maxWidth: wide ? 220 : 'none' }}
             >
-              <RestoreButton b={b} />
+              {b.features.restore !== false && <RestoreButton b={b} />}
             </Box>
           </Box>
         </Box>
@@ -374,7 +374,7 @@ function TabletBrowser({
         </Box>
         {b.features.loadTo && <LoadToSegment b={b} compact />}
         <Box sx={{ flex: '0 1 auto', maxWidth: 260, display: 'flex', minWidth: 0, ml: 'auto' }}>
-          <RestoreButton b={b} />
+          {b.features.restore !== false && <RestoreButton b={b} />}
         </Box>
       </Box>
       <Box
