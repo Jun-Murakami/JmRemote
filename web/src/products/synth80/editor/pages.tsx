@@ -63,10 +63,16 @@ export const VCO_LANDSCAPE: PageArrangement = {
   rows: [{ items: [KEY_FOLLOW, VCO1, SYNC, VCO2, MIXER] }],
 };
 
+/** Tablet in landscape: KEY FOLLOW, SYNC and MIXER on top, VCO-1 beside VCO-2 below. */
+export const VCO_TABLET: PageArrangement = {
+  minRowH: 180,
+  rows: [{ items: [KEY_FOLLOW, SYNC, MIXER] }, { items: [VCO1, VCO2] }],
+};
+
 export function VcoPage({ slot }: { slot: ToneSlot }) {
   return (
     <ToneScope slot={slot}>
-      <PageLayout portrait={VCO_PORTRAIT} landscape={VCO_LANDSCAPE} />
+      <PageLayout portrait={VCO_PORTRAIT} landscape={VCO_LANDSCAPE} tablet={VCO_TABLET} />
     </ToneScope>
   );
 }
@@ -123,10 +129,16 @@ export const VCA_LANDSCAPE: PageArrangement = {
   rows: [{ items: [VCA, DYNAMICS, ENV1, ENV2] }],
 };
 
+/** Tablet in landscape: VCA beside DYNAMICS on top, ENV-1 beside ENV-2 below. */
+export const VCA_TABLET: PageArrangement = {
+  minRowH: 180,
+  rows: [{ items: [VCA, DYNAMICS] }, { items: [ENV1, ENV2] }],
+};
+
 export function VcaPage({ slot }: { slot: ToneSlot }) {
   return (
     <ToneScope slot={slot}>
-      <PageLayout portrait={VCA_PORTRAIT} landscape={VCA_LANDSCAPE} />
+      <PageLayout portrait={VCA_PORTRAIT} landscape={VCA_LANDSCAPE} tablet={VCA_TABLET} />
     </ToneScope>
   );
 }

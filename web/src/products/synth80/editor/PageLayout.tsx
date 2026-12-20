@@ -30,6 +30,25 @@ export interface PageArrangement {
 const GAP = 6;
 const PAD = 10;
 
+/**
+ * A landscape page box at least this tall (screen px) is a tablet's: pages that give a `tablet`
+ * arrangement use it there (more rows, larger controls), and keep `landscape` for a phone.
+ */
+export const TABLET_PAGE_MIN_H = 480;
+
+export interface PageArrangements {
+  portrait: PageArrangement;
+  landscape: PageArrangement;
+  /** Tablet in landscape; defaults to `landscape`. */
+  tablet?: PageArrangement;
+}
+
+/** The arrangement for a w × h page box. */
+export function arrangementFor(w: number, h: number, a: PageArrangements): PageArrangement {
+  if (w < h) return a.portrait;
+  return a.tablet && h >= TABLET_PAGE_MIN_H ? a.tablet : a.landscape;
+}
+
 /** The scale that fits `arrangement` into a w × h box (plugin px → screen px). */
 export function pageScale(
   arrangement: PageArrangement,
@@ -114,16 +133,15 @@ export function PatchScope({ slot, children }: { slot: ToneSlot; children: React
 export function PageLayout({
   portrait,
   landscape,
+  tablet,
   maxScale = 2,
-}: {
-  portrait: PageArrangement;
-  landscape: PageArrangement;
+}: PageArrangements & {
   maxScale?: number;
 }) {
   // One justified effect: the faceplate's noise bitmap is drawn once (a canvas, outside React).
   useEffect(prepareBrushedNoise, []);
   const [measure, size] = useBoxSize();
-  const arrangement = size.w >= size.h ? landscape : portrait;
+  const arrangement = arrangementFor(size.w, size.h, { portrait, landscape, tablet });
   const k = pageScale(arrangement, size.w, size.h, maxScale);
   return (
     <Box

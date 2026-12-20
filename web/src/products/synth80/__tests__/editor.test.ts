@@ -7,16 +7,18 @@ import { FIT_MIN_W, PANEL_MIN_W, panelScale } from '../editor/FullEditor';
 import { MOD_LANDSCAPE, MOD_PORTRAIT } from '../editor/ModPage';
 import { keyModeIndex, splitReadout, wholeModeCopies } from '../editor/model';
 import { EDITOR_MODES } from '../editor/modes';
-import { type PageArrangement, pageScale } from '../editor/PageLayout';
+import { arrangementFor, type PageArrangements, pageScale } from '../editor/PageLayout';
 import {
   GLOBAL_LANDSCAPE,
   GLOBAL_PORTRAIT,
   VCA_LANDSCAPE,
   VCA_PORTRAIT,
+  VCA_TABLET,
   VCF_LANDSCAPE,
   VCF_PORTRAIT,
   VCO_LANDSCAPE,
   VCO_PORTRAIT,
+  VCO_TABLET,
 } from '../editor/pages';
 import { formatEditorText } from '../editorDemo';
 import { allParamIds, SECTION, slotId } from '../params';
@@ -143,20 +145,19 @@ describe('pages', () => {
     tabletLandscape: [1150, 650],
     tabletPortrait: [790, 1000],
   } as const;
-  const pages: Record<string, { portrait: PageArrangement; landscape: PageArrangement }> = {
+  const pages: Record<string, PageArrangements> = {
     MOD: { portrait: MOD_PORTRAIT, landscape: MOD_LANDSCAPE },
-    VCO: { portrait: VCO_PORTRAIT, landscape: VCO_LANDSCAPE },
+    VCO: { portrait: VCO_PORTRAIT, landscape: VCO_LANDSCAPE, tablet: VCO_TABLET },
     VCF: { portrait: VCF_PORTRAIT, landscape: VCF_LANDSCAPE },
-    VCA: { portrait: VCA_PORTRAIT, landscape: VCA_LANDSCAPE },
+    VCA: { portrait: VCA_PORTRAIT, landscape: VCA_LANDSCAPE, tablet: VCA_TABLET },
     GLOBAL: { portrait: GLOBAL_PORTRAIT, landscape: GLOBAL_LANDSCAPE },
   };
 
   it.each(Object.keys(pages))(
     '%s: no smaller than 0.75x anywhere, at least 1.4x on a tablet',
     (name) => {
-      const { portrait, landscape } = pages[name];
       const at = ([w, h]: readonly [number, number]) =>
-        pageScale(w >= h ? landscape : portrait, w, h, 2);
+        pageScale(arrangementFor(w, h, pages[name]), w, h, 2);
       for (const size of Object.values(screens)) expect(at(size)).toBeGreaterThanOrEqual(0.75);
       expect(at(screens.tabletLandscape)).toBeGreaterThanOrEqual(1.4);
       expect(at(screens.tabletPortrait)).toBeGreaterThanOrEqual(1.4);
@@ -174,5 +175,28 @@ describe('pages', () => {
     // A tablet: capped at 2x.
     expect(pageScale(MOD_LANDSCAPE, 1150, 650, 2)).toBe(2);
     expect(pageScale(MOD_PORTRAIT, 0, 0, 2)).toBe(1);
+  });
+
+  it('VCO and VCA use two rows only on a tablet in landscape', () => {
+    const vco = pages.VCO;
+    expect(arrangementFor(1150, 650, vco)).toBe(VCO_TABLET);
+    expect(arrangementFor(812, 262, vco)).toBe(VCO_LANDSCAPE);
+    expect(arrangementFor(790, 1000, vco)).toBe(VCO_PORTRAIT);
+    expect(VCO_TABLET.rows.map((r) => r.items.map((it) => it.key))).toEqual([
+      ['key-follow', 'sync', 'mixer'],
+      ['vco-1', 'vco-2'],
+    ]);
+    expect(arrangementFor(1150, 650, pages.VCF)).toBe(VCF_LANDSCAPE);
+    expect(VCA_TABLET.rows.map((r) => r.items.map((it) => it.key))).toEqual([
+      ['vca', 'dynamics'],
+      ['env-1', 'env-2'],
+    ]);
+    // On a tablet the two-row arrangements draw the controls larger than one row would.
+    for (const [tablet, one] of [
+      [VCO_TABLET, VCO_LANDSCAPE],
+      [VCA_TABLET, VCA_LANDSCAPE],
+    ] as const) {
+      expect(pageScale(tablet, 1150, 650, 2)).toBeGreaterThan(pageScale(one, 1150, 650, 2));
+    }
   });
 });
