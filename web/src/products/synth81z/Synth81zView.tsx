@@ -2,7 +2,7 @@ import Box from '@mui/material/Box';
 import { useState } from 'react';
 import { ControlScreen, useActiveInstance, useInstanceState, useInvokeCommand } from '../../core';
 import { BrowserScreen } from '../presetBrowser/BrowserScreen';
-import { ACCENT, ACCENT_INK, TEXT_MUTED } from '../presetBrowser/parts';
+import { TEXT_MUTED } from '../presetBrowser/parts';
 import { SYNTH81Z_BROWSER_THEME, useSynth81zBrowser, useSynth81zPartVoicePicker } from './browser';
 import { AlgPage } from './editor/AlgPage';
 import { EditorHeader } from './editor/EditorHeader';
@@ -11,86 +11,16 @@ import { type EditorPage, opOfPage } from './editor/modes';
 import { EffectPage, GlobalPage, LfoPage, OpPage } from './editor/pages';
 import { MixerPage, useMixerState } from './mixer/MixerPage';
 import { OptionPage } from './mixer/OptionPage';
-import { kindOfMode, readSynth81zState, type SynthMode } from './state';
+import { kindOfMode, readSynth81zState } from './state';
 
 // Synth81Z on the phone: the editor (the loaded voice's or performance's name on top; a tap opens
-// the preset browser) and the preset browser as a screen of its own: the list of the plugin's
-// current mode (Voices in SINGLE, Performances in PERFORMANCE) with the SINGLE / PERFORMANCE tabs
-// next to the loaded preset.
-
-const MODES: ReadonlyArray<{ value: SynthMode; label: string; short: string }> = [
-  { value: 'single', label: 'SINGLE', short: 'SINGLE' },
-  { value: 'performance', label: 'PERFORMANCE', short: 'PERF' },
-];
-
-/** The PresetBar's tabs: switches the plugin's mode (and so the list). */
-function ModeSwitch({
-  mode,
-  disabled,
-  onSelect,
-}: {
-  mode: SynthMode;
-  disabled: boolean;
-  onSelect: (mode: SynthMode) => void;
-}) {
-  return (
-    <Box
-      role="group"
-      aria-label="Mode"
-      sx={{
-        display: 'inline-flex',
-        flexShrink: 0,
-        border: '1px solid rgba(255, 255, 255, 0.2)',
-        borderRadius: '7px',
-        overflow: 'hidden',
-        ml: 'auto',
-      }}
-    >
-      {MODES.map((m) => {
-        const on = m.value === mode;
-        return (
-          <Box
-            key={m.value}
-            component="button"
-            type="button"
-            aria-pressed={on}
-            aria-label={m.label}
-            disabled={disabled}
-            onClick={() => {
-              if (!on) onSelect(m.value);
-            }}
-            sx={{
-              height: 30,
-              px: 1.25,
-              border: 0,
-              bgcolor: on ? ACCENT : 'transparent',
-              color: on ? ACCENT_INK : TEXT_MUTED,
-              fontFamily: 'inherit',
-              fontSize: 11,
-              fontWeight: 600,
-              letterSpacing: '0.1em',
-              cursor: on ? 'default' : 'pointer',
-              touchAction: 'manipulation',
-              '&:disabled': { opacity: 0.4, cursor: 'default' },
-              '& .short': { display: 'none' },
-              // A narrow phone: "PERF" keeps room for the preset's name.
-              '@media (max-width: 479px)': {
-                '& .long': { display: 'none' },
-                '& .short': { display: 'inline' },
-              },
-            }}
-          >
-            <span className="long">{m.label}</span>
-            <span className="short">{m.short}</span>
-          </Box>
-        );
-      })}
-    </Box>
-  );
-}
+// the preset browser; the SINGLE / PERFORMANCE tabs switch the mode) and the preset browser as a
+// screen of its own: the list of the plugin's current mode (Voices in SINGLE, Performances in
+// PERFORMANCE).
 
 function Synth81zBrowser({ onBack }: { onBack: () => void }) {
-  const { view, kind, b, invoke, disabled } = useSynth81zBrowser();
+  const { view, kind, b } = useSynth81zBrowser();
+  // No SINGLE / PERFORMANCE switch here: the editor's header has the mode tabs.
   return (
     <BrowserScreen
       b={b}
@@ -98,13 +28,6 @@ function Synth81zBrowser({ onBack }: { onBack: () => void }) {
       caption={kind === 'performance' ? 'PERF' : 'VOICE'}
       restoreEpoch={view.mode}
       onBack={onBack}
-      headerExtra={
-        <ModeSwitch
-          mode={view.mode}
-          disabled={disabled}
-          onSelect={(mode) => invoke({ command: 'synth81z.selectMode', args: { mode } })}
-        />
-      }
     />
   );
 }
