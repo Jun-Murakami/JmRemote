@@ -69,6 +69,12 @@
      - バンドの列は空いた幅を均等に分けて伸び、幅が足りないときは最小幅（48px）のまま横にスクロールする（横向きの 844px では 11 列がスクロールなしで並ぶ）。
      - グラフ: Pre / Post スペクトラム（-90..0 dB が全高、プラグインと同じ）、バンドごとの塗り、合成カーブ、バンドのノード。ノードをドラッグで周波数とゲイン（HP / LP は周波数だけ）、ダブルタップで ON / OFF、触ったバンドの列が見える位置までスクロールする。左上に ±3 / 6 / 12 / 24 / 32 dB、右上に Reset All（`zeroeq.resetAll`）と Spectrum（ANALYZER_MODE を Off ⇔ Pre+Post）。
      - バンドの列: 一番上がフィルターの形のアイコンの ON / OFF、その下に Gain・Freq・Q のノブ（HP / LP は Q の代わりにスロープの選択 6p〜48p）。列の幅が 58px 以上あるときだけ、Gain と Freq の値の右に単位（dB / Hz）を薄く出す（プラグインが幅の狭いときに単位を消すのと同じ。列ごとの幅で決めるのでコンテナクエリを使う）。
+     - 描画の負荷（グラフ）: キャンバスを 3 枚重ね、それぞれ変わったときだけ描き直す。
+       - グリッド（背景・dB と周波数の線・目盛りの文字）: 大きさと ±dB の範囲が変わったときだけ。
+       - スペクトラム（Pre / Post）: 新しいスペクトラムが届いたフレームだけ（30 Hz）。線とバンドは描かない。ビンの x 座標とバイト値 → y の表（256 個）、塗りのグラデーションは大きさごとに一度だけ作る。
+       - EQ（バンドの塗り・合成カーブ・ノード）: バンドのパラメータ・±dB・選んだバンド・大きさが変わったとき。パラメータは React を通さずに読む（`subscribeParamChanges` で変化を知り、次のアニメーションフレームで `ParamAccess.get` で読んで 1 回だけ描く。ドラッグ中に何度変わっても 1 フレーム 1 回）。応答は変わったバンドだけ計算し直し（バンドごとのキャッシュ）、合成カーブはその和。曲線の点は幅 1px に 1 点（160〜384 点）。
+       - キャンバスは CSS ピクセルの最大 2 倍（3 倍の iPhone は描く画素が 56 % 減る）。グラフの箱は `contain: strict` で、毎フレームの描き直しがページの他の部分に及ばない。
+     - 描画の負荷（React）: 画面全体はバンドのパラメータを購読しない。バンドの列は ON だけを、各ノブ（Gain・Freq・Q・スロープ）は自分のパラメータだけを購読する（`memo`）ので、ノブを回すとそのノブだけ、ノードを動かすとその Gain と Freq のノブだけが描き直される。OUTPUT のフェーダーも自分のパラメータだけ。デモで測った 1 回の変化あたりの React の時間（開発ビルド、PC）: ノードのドラッグ 19.9 → 2.3 ms、ノブ 23.4 → 1.3 ms。スペクトラム 1 フレームの描画（JS）0.33 → 0.08 ms。
    - **TestTone ビュー**: プラグイン版（450×265 のウィンドウ）の並びのまま、指で押しやすい大きさにした。1 行目にソース（Sine / Pink Noise）・チャンネル（L / R。モノラルのバスでは M だけ）・ON / OFF（ON は赤）。幅 560px 未満（縦向き）では ON / OFF を全幅の 2 行目に出す。その下に Frequency と Level：ラベルと値の欄（単位は欄の外）、スライダー（Frequency は 20 Hz〜20 kHz の対数、Level は -90〜0 dB）、プリセットのボタン 10 個（Frequency は 20 / 40 / 50 / 60 / 100 / 440 / 1k / 2k / 10k / 20k、Level は -40〜0）。値の欄は `1.5k` のような入力を受ける。Pink Noise のときは Frequency を無効にする。メーターはない。
    - **Synth-80 FX ビュー**: プラグインの FX ウィンドウの見た目をそのまま使う。ヘアライン加工の黒い金属パネル（`metalFaceplateSx`）に液晶パネル（`lcdPanelSx` のグラデーションと内側の影）をはめ込み、液晶の中に「● EFFECT CHAIN」（チェーン全体のバイパス）、エフェクトチェーン、選んだスロットのノブ、PATCH VOLUME。液晶の外（横向きは右、縦向きは下）に白い VOLUME フェーダーと出力メーター。色と寸法は Synth-80 の `lcd-colors.ts`・`surfaces.ts`・`Knob.tsx`・`EffectKnob.tsx`・`ParamFader.tsx`（白）・`LevelMeter.tsx` に合わせた（`products/synth80fx/lcd.ts` に写してある）。
      - チェーンはプラグインのタブと同じ形：左にバイパスの丸（点灯 = 有効）、エフェクト名、右に ▼（エフェクトの種類のメニュー。地色・文字色もプラグインのメニューと同じ）。選んだスロットは濃紺の塗り、バイパス中は薄く、Off は薄い文字。エフェクトの種類で色分けはしない。タブの間は液晶の文字色の線と → でつなぐ。画面が縦向きのとき（スマホ・タブレットとも）は 1 段に 3 つまでとして 3 + 2 の 2 段に折り返す（幅がさらに狭いと 1 段に入る数だけ。390px 幅のスマホでは 2 + 2 + 1）。横向きでも 5 つが 1 列に入らない幅なら同じように折り返し、線は右端から行の間を通って次の行の左へ戻る（ギター用マルチエフェクターのつなぎ方）。タップでスロットを選び、左の丸でバイパス（そのスロットも選ぶ。プラグインと同じ）、長押し（マウスは少し動かす）で掴んで並べ替え。
@@ -172,7 +178,7 @@
     protocol/           生成型（generated/）・受信ヘルパ・メーターのデコーダ。生成先のパスを固定するため core の外に置くが、core の一部として扱う
     core/               製品非依存。製品からは core/index.ts の公開分だけを使う
       store/            WS クライアント（接続・再接続・購読）、ジェスチャー（begin → rAF 間引きの set → end）、エコー抑制と trailing reconciliation、メーター受信、Demo Mode の駆動
-      hooks.ts          useParam（begin / set / end / commit）・useActiveInstance・useInstanceState・useInvokeCommand
+      hooks.ts          useParam（begin / set / end / commit）・useActiveInstance・useInstanceState・useInvokeCommand・useRequestCommand（答えを待つ）・useParamAccess（購読せずに読む・動かす）・subscribeParamChanges（React の外の描画用）
       components/       TouchFader・ParamFader・LevelMeterCanvas・ControlScreen（共通ヘッダ＋消失バナー）
       zero/             Zero シリーズの操作子（製品ビューで共有）: ZeroVerticalFader・ZeroHorizontalSlider・ZeroMeterBar・ZeroMeterScale・useMeterHold / useMeterValue・meterScale
       views/            ペアリング・インスタンス一覧・汎用ビュー

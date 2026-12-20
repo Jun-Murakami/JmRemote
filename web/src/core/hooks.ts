@@ -53,6 +53,10 @@ export interface ParamAccess {
   get: (paramId: string) => ParamDescriptor | undefined;
   /** A discrete change as one whole gesture (as ParamControl.commit). */
   commit: (paramId: string, norm: number) => void;
+  /** A continuous gesture on any parameter (as ParamControl.begin / set / end). */
+  begin: (paramId: string) => void;
+  set: (paramId: string, norm: number) => void;
+  end: (paramId: string) => void;
 }
 
 /**
@@ -73,9 +77,23 @@ export function useParamAccess(): ParamAccess {
         setParam(paramId, norm);
         endParam(paramId);
       },
+      begin: beginParam,
+      set: setParam,
+      end: endParam,
     }),
     [beginParam, setParam, endParam],
   );
+}
+
+/**
+ * Calls `listener` whenever any parameter of the open instance changes, until the returned
+ * function is called. For drawing outside React (a canvas that follows many parameters reads them
+ * with ParamAccess.get on its own frame instead of re-rendering on each change).
+ */
+export function subscribeParamChanges(listener: () => void): () => void {
+  return useRemoteStore.subscribe((s, prev) => {
+    if (s.params !== prev.params) listener();
+  });
 }
 
 /** Parameter IDs of the open instance in snapshot order (the order the plugin declares them). */

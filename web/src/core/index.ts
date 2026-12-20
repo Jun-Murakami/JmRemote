@@ -21,6 +21,7 @@ export {
   type ActiveInstance,
   type ParamAccess,
   type ParamControl,
+  subscribeParamChanges,
   useActiveInstance,
   useConnectionPhase,
   useInstanceState,

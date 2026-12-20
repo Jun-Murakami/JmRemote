@@ -1,16 +1,32 @@
 import Box from '@mui/material/Box';
 import ButtonBase from '@mui/material/ButtonBase';
-import { useEffect, useMemo, useRef } from 'react';
-import { latestSpectrum, subscribeMeterFrames } from '../../core';
+import { memo, useEffect, useLayoutEffect, useRef } from 'react';
+import {
+  latestSpectrum,
+  type ParamAccess,
+  subscribeMeterFrames,
+  subscribeParamChanges,
+  useParamAccess,
+} from '../../core';
 import { spectrumByteToDb } from '../../protocol/types';
-import { EQ_DB_RANGES, FREQ, GAIN } from './bands';
-import { type BandCurveState, sampleCurveDb, sampleSingleBandDb } from './eqCurve';
-import type { BandState } from './useBands';
+import { BANDS, bandParamId, EQ_DB_RANGES, FREQ, GAIN } from './bands';
+import { sampleSingleBandDb } from './eqCurve';
+import { type BandValues, bandValues } from './useBands';
 
 // ZeroEQ's spectrum editor (SpectrumEditor.tsx) on the phone: the Pre / Post spectrum (FrameType
 // 2, 256 log bins each), every band's fill, the summed curve and the band nodes. A finger on a
 // node drags its frequency (x) and gain (y; the resonance of an HP / LP), a double-tap switches
 // the band on / off. The ±dB span, Reset All and the Spectrum switch sit on top, as in the plugin.
+//
+// Drawn as three stacked canvases, each redrawn only for what changes it (docs/05):
+//  - grid: background, dB / frequency lines and labels. Size and ±dB span only.
+//  - spectrum: Pre / Post. Each new spectrum frame (30 Hz), nothing else.
+//  - eq: band fills, the summed curve and the nodes. A band's parameter, the span or the selected
+//    band; read from the store with ParamAccess.get and drawn on the next animation frame, so a
+//    drag never re-renders React and several changes in one frame draw once. Only the bands that
+//    changed have their response computed again.
+// The canvases are at most 2x the CSS pixels (3x phones draw 56 % fewer pixels; the lines and
+// fills look the same), and the box is `contain: strict`: its repaints never reach the page.
 
 const SPEC_DB_MIN = -90;
 const HZ_MIN = 20;
@@ -28,12 +44,17 @@ const FREQ_LABELS: Record<number, string> = {
   10000: '10k',
   20000: '20k',
 };
-const CURVE_SAMPLES = 384;
+/** Curve points: one per CSS pixel of width, within these bounds. */
+const CURVE_SAMPLES_MIN = 160;
+const CURVE_SAMPLES_MAX = 384;
 const SAMPLE_RATE = 48000;
+const SPECTRUM_BINS = 256;
 /** Touch target around a node (the plugin uses 14 px for a mouse). */
 const HIT_RADIUS_PX = 24;
 const DOUBLE_TAP_MS = 320;
 const NODE_RADIUS = 7;
+const MAX_DPR = 2;
+const BACKGROUND = '#15181b';
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 const hzToX = (hz: number, w: number) => (Math.log(hz / HZ_MIN) / Math.log(HZ_MAX / HZ_MIN)) * w;
@@ -53,8 +74,259 @@ function darkerHex(hex: string, amount: number): string {
   return `#${ch(1)}${ch(3)}${ch(5)}`;
 }
 
+/** Each band's fill, outline and halo colours, made once. */
+const BAND_FILL = BANDS.map((d) => `${d.color}38`);
+const BAND_STROKE = BANDS.map((d) => `${darkerHex(d.color, 0.25)}CC`);
+const BAND_HALO = BANDS.map((d) => `${d.color}44`);
+
+/** Sizes a canvas to the box at up to MAX_DPR and returns its context, scaled to CSS pixels. */
+function prepare(
+  canvas: HTMLCanvasElement | null,
+  width: number,
+  height: number,
+  opaque = false,
+): CanvasRenderingContext2D | null {
+  if (!canvas || width <= 0 || height <= 0) return null;
+  const dpr = Math.min(MAX_DPR, Math.max(1, window.devicePixelRatio || 1));
+  const pw = Math.round(width * dpr);
+  const ph = Math.round(height * dpr);
+  if (canvas.width !== pw || canvas.height !== ph) {
+    canvas.width = pw;
+    canvas.height = ph;
+  }
+  const ctx = canvas.getContext('2d', { alpha: !opaque });
+  if (!ctx) return null;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return ctx;
+}
+
+function drawGrid(ctx: CanvasRenderingContext2D, width: number, height: number, eqDbMax: number) {
+  ctx.fillStyle = BACKGROUND;
+  ctx.fillRect(0, 0, width, height);
+  ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+  ctx.lineWidth = 1;
+  const step = eqDbMax / 4;
+  ctx.beginPath();
+  for (const n of [-3, -2, -1, 1, 2, 3]) {
+    const y = Math.round(eqDbToY(n * step, height, eqDbMax)) + 0.5;
+    ctx.moveTo(0, y);
+    ctx.lineTo(width, y);
+  }
+  for (const hz of FREQ_GRID) {
+    const x = Math.round(hzToX(hz, width)) + 0.5;
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, height);
+  }
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+  const zeroY = Math.round(eqDbToY(0, height, eqDbMax)) + 0.5;
+  ctx.beginPath();
+  ctx.moveTo(0, zeroY);
+  ctx.lineTo(width, zeroY);
+  ctx.stroke();
+
+  ctx.fillStyle = 'rgba(255,255,255,0.45)';
+  ctx.font = '10px "Red Hat Mono", monospace';
+  ctx.textBaseline = 'bottom';
+  for (const hz of FREQ_GRID) {
+    const x = Math.round(hzToX(hz, width)) + 0.5;
+    ctx.textAlign = hz === 20 ? 'left' : hz === 20000 ? 'right' : 'center';
+    ctx.fillText(FREQ_LABELS[hz], clamp(x, 3, width - 3), height - 3);
+  }
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  for (const db of [step * 2, -step * 2]) {
+    const s = Number.isInteger(db) ? `${db}` : db.toFixed(1);
+    ctx.fillText(db > 0 ? `+${s}` : s, 4, eqDbToY(db, height, eqDbMax));
+  }
+}
+
+/** What the spectrum layer keeps between frames (made again when the size changes). */
+interface SpectrumGeometry {
+  width: number;
+  height: number;
+  /** x of each bin. */
+  xs: Float32Array;
+  /** y of each byte value (0..255). */
+  ys: Float32Array;
+  fill: CanvasGradient | null;
+}
+
+function spectrumGeometry(width: number, height: number): SpectrumGeometry {
+  const xs = new Float32Array(SPECTRUM_BINS);
+  for (let i = 0; i < SPECTRUM_BINS; i++) xs[i] = (i / (SPECTRUM_BINS - 1)) * width;
+  const ys = new Float32Array(256);
+  for (let b = 0; b < 256; b++) ys[b] = specDbToY(spectrumByteToDb(b), height);
+  return { width, height, xs, ys, fill: null };
+}
+
+function drawSpectrum(
+  ctx: CanvasRenderingContext2D,
+  g: SpectrumGeometry,
+  spectrum: Uint8Array | null,
+  showPre: boolean,
+  showPost: boolean,
+) {
+  const { width, height, xs, ys } = g;
+  ctx.clearRect(0, 0, width, height);
+  if (!spectrum || spectrum.length < SPECTRUM_BINS * 2 || (!showPre && !showPost)) return;
+  if (!g.fill) {
+    g.fill = ctx.createLinearGradient(0, 0, 0, height);
+    g.fill.addColorStop(0, 'rgba(79,195,247,0.28)');
+    g.fill.addColorStop(1, 'rgba(79,195,247,0.02)');
+  }
+  const fill = g.fill;
+  ctx.lineWidth = 1.1;
+  const one = (offset: number, ghost: boolean) => {
+    ctx.beginPath();
+    ctx.moveTo(0, height);
+    for (let i = 0; i < SPECTRUM_BINS; i++) ctx.lineTo(xs[i], ys[spectrum[offset + i]]);
+    ctx.lineTo(width, height);
+    ctx.closePath();
+    ctx.fillStyle = ghost ? 'rgba(255,255,255,0.05)' : fill;
+    ctx.fill();
+    ctx.strokeStyle = ghost ? 'rgba(255,255,255,0.18)' : 'rgba(79,195,247,0.45)';
+    ctx.stroke();
+  };
+  if (showPre) one(0, showPost);
+  if (showPost) one(SPECTRUM_BINS, false);
+}
+
+/** The eq layer's cache: the frequency axis for the width, and each band's response. */
+interface CurveCache {
+  width: number;
+  freqs: number[];
+  xs: Float32Array;
+  /** Per band: the values its response was computed for, and the response (dB per point). */
+  keys: string[];
+  single: Float32Array[];
+  full: Float32Array;
+}
+
+function curveCache(width: number): CurveCache {
+  const n = clamp(Math.round(width), CURVE_SAMPLES_MIN, CURVE_SAMPLES_MAX);
+  const freqs: number[] = [];
+  const xs = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const hz = HZ_MIN * (HZ_MAX / HZ_MIN) ** (i / (n - 1));
+    freqs.push(hz);
+    xs[i] = hzToX(hz, width);
+  }
+  return {
+    width,
+    freqs,
+    xs,
+    keys: BANDS.map(() => ''),
+    single: BANDS.map(() => new Float32Array(n)),
+    full: new Float32Array(n),
+  };
+}
+
+/** Computes again only the bands whose values changed, then the sum of the bands that are on. */
+export function updateCurves(cache: CurveCache, bands: readonly BandValues[]): void {
+  let changed = false;
+  for (let i = 0; i < bands.length; i++) {
+    const b = bands[i];
+    const key = `${b.on ? 1 : 0}:${b.freqHz}:${b.gainDb}:${b.q}:${b.slopeDb}`;
+    if (key === cache.keys[i]) continue;
+    cache.keys[i] = key;
+    changed = true;
+    if (b.on) {
+      cache.single[i] = sampleSingleBandDb(
+        {
+          on: true,
+          type: b.def.type,
+          freqHz: b.freqHz,
+          gainDb: b.gainDb,
+          q: b.q,
+          slopeDbPerOct: b.slopeDb,
+        },
+        cache.freqs,
+        SAMPLE_RATE,
+      );
+    }
+  }
+  if (!changed) return;
+  const full = cache.full;
+  full.fill(0);
+  for (let i = 0; i < bands.length; i++) {
+    if (!bands[i].on) continue;
+    const s = cache.single[i];
+    for (let j = 0; j < full.length; j++) full[j] += s[j];
+  }
+}
+
+export { curveCache };
+
+function drawEq(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  eqDbMax: number,
+  bands: readonly BandValues[],
+  cache: CurveCache,
+  selected: number | null,
+) {
+  ctx.clearRect(0, 0, width, height);
+  const { xs, full } = cache;
+  const n = xs.length;
+  const zeroY = Math.round(eqDbToY(0, height, eqDbMax)) + 0.5;
+  // Each band's own response, filled from the 0 dB line in its colour.
+  ctx.lineWidth = 1;
+  for (let i = 0; i < bands.length; i++) {
+    if (!bands[i].on) continue;
+    const single = cache.single[i];
+    ctx.beginPath();
+    ctx.moveTo(xs[0], zeroY);
+    for (let j = 0; j < n; j++) ctx.lineTo(xs[j], eqDbToY(single[j], height, eqDbMax));
+    ctx.lineTo(xs[n - 1], zeroY);
+    ctx.closePath();
+    ctx.fillStyle = BAND_FILL[i];
+    ctx.fill();
+    ctx.strokeStyle = BAND_STROKE[i];
+    ctx.stroke();
+  }
+  // The summed curve.
+  ctx.strokeStyle = 'rgba(255,255,255,0.92)';
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  for (let j = 0; j < n; j++) {
+    const y = eqDbToY(full[j], height, eqDbMax);
+    if (j === 0) ctx.moveTo(xs[j], y);
+    else ctx.lineTo(xs[j], y);
+  }
+  ctx.stroke();
+  // Nodes: faded when the band is off; the selected one larger with a halo.
+  for (const b of bands) {
+    const x = hzToX(b.freqHz, width);
+    const y = eqDbToY(b.gainDb, height, eqDbMax);
+    const i = b.def.index;
+    const isSelected = i === selected;
+    const r = isSelected ? NODE_RADIUS + 2 : NODE_RADIUS;
+    ctx.globalAlpha = b.on ? 1 : 0.4;
+    if (isSelected) {
+      ctx.beginPath();
+      ctx.arc(x, y, r + 5, 0, Math.PI * 2);
+      ctx.fillStyle = BAND_HALO[i];
+      ctx.fill();
+    }
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fillStyle = b.def.color;
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.92)';
+    ctx.lineWidth = isSelected ? 1.6 : 1;
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+}
+
+/** Every band as the store holds it now (no subscription: read when drawing or touching). */
+function readBands(access: ParamAccess): BandValues[] {
+  return BANDS.map((def) => bandValues(def, (id) => access.get(id)?.value));
+}
+
 interface SpectrumGraphProps {
-  bands: readonly BandState[];
   width: number;
   height: number;
   /** EQ_DB_RANGE index. */
@@ -71,8 +343,7 @@ interface SpectrumGraphProps {
   disabled?: boolean;
 }
 
-export function SpectrumGraph({
-  bands,
+export const SpectrumGraph = memo(function SpectrumGraph({
   width,
   height,
   rangeIndex,
@@ -86,59 +357,82 @@ export function SpectrumGraph({
   onSelect,
   disabled = false,
 }: SpectrumGraphProps) {
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const gridRef = useRef<HTMLCanvasElement | null>(null);
+  const spectrumRef = useRef<HTMLCanvasElement | null>(null);
+  const eqRef = useRef<HTMLCanvasElement | null>(null);
+  const access = useParamAccess();
   const eqDbMax = EQ_DB_RANGES[rangeIndex] ?? 12;
 
-  const freqAxis = useMemo(() => {
-    const a: number[] = [];
-    for (let i = 0; i < CURVE_SAMPLES; i++) {
-      a.push(HZ_MIN * (HZ_MAX / HZ_MIN) ** (i / (CURVE_SAMPLES - 1)));
-    }
-    return a;
-  }, []);
+  // The props the frame callbacks read (they are set up once per size).
+  const live = useRef({ eqDbMax, selected, showPre, showPost });
+  live.current = { eqDbMax, selected, showPre, showPost };
 
-  const states: BandCurveState[] = bands.map((b) => ({
-    on: b.on,
-    type: b.def.type,
-    freqHz: b.freqHz,
-    gainDb: b.gainDb,
-    q: b.q,
-    slopeDbPerOct: b.slopeDb,
-  }));
-  const signature = states
-    .map(
-      (s) =>
-        `${s.on ? 1 : 0}:${s.freqHz.toFixed(2)}:${s.gainDb.toFixed(2)}:${s.q.toFixed(3)}:${s.slopeDbPerOct}`,
-    )
-    .join('|');
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `signature` is the content of `states`.
-  const curves = useMemo(
-    () => ({
-      single: states.map((s) => sampleSingleBandDb(s, freqAxis, SAMPLE_RATE)),
-      full: sampleCurveDb(states, freqAxis, SAMPLE_RATE),
-    }),
-    [signature, freqAxis],
-  );
+  // Grid: only when the size or the ±dB span changes.
+  useLayoutEffect(() => {
+    const ctx = prepare(gridRef.current, width, height, true);
+    if (ctx) drawGrid(ctx, width, height, eqDbMax);
+  }, [width, height, eqDbMax]);
 
-  // Everything the canvas draws, read by the frame loop without re-subscribing.
-  const drawRef = useRef({ bands, curves, eqDbMax, showPre, showPost, selected, width, height });
-  drawRef.current = { bands, curves, eqDbMax, showPre, showPost, selected, width, height };
-  const lastSpectrumRef = useRef<Uint8Array | null>(null);
-  const dirtyRef = useRef(true);
-  dirtyRef.current = true;
-
-  // One justified effect: redraws from the shared meter frame loop (external system) when the
-  // spectrum or anything drawn changed.
+  // Spectrum: one justified effect, the shared meter frame loop (external system). A frame is
+  // drawn when a new spectrum arrived or what is shown changed.
+  const spectrumDirty = useRef(true);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a change of what is shown redraws.
+  useLayoutEffect(() => {
+    spectrumDirty.current = true;
+  }, [showPre, showPost, spectrumOn]);
   useEffect(() => {
+    const geometry = spectrumGeometry(width, height);
+    let last: Uint8Array | null = null;
+    spectrumDirty.current = true;
     return subscribeMeterFrames(() => {
       const spectrum = latestSpectrum();
-      if (!dirtyRef.current && spectrum === lastSpectrumRef.current) return;
-      dirtyRef.current = false;
-      lastSpectrumRef.current = spectrum;
-      const canvas = canvasRef.current;
-      if (canvas) draw(canvas, drawRef.current, spectrum, freqAxis);
+      if (!spectrumDirty.current && spectrum === last) return;
+      spectrumDirty.current = false;
+      last = spectrum;
+      const ctx = prepare(spectrumRef.current, width, height);
+      if (ctx) drawSpectrum(ctx, geometry, spectrum, live.current.showPre, live.current.showPost);
     });
-  }, [freqAxis]);
+  }, [width, height]);
+
+  // EQ curves and nodes: drawn on the next animation frame after a band's parameter changes
+  // (store subscription, external system) or at once when the span, selection or size changes.
+  const eqFrame = useRef(0);
+  const cacheRef = useRef<CurveCache | null>(null);
+  const drawEqNow = useRef(() => {});
+  drawEqNow.current = () => {
+    eqFrame.current = 0;
+    const ctx = prepare(eqRef.current, width, height);
+    if (!ctx) return;
+    if (cacheRef.current?.width !== width) cacheRef.current = curveCache(width);
+    const bands = readBands(access);
+    updateCurves(cacheRef.current, bands);
+    drawEq(
+      ctx,
+      width,
+      height,
+      live.current.eqDbMax,
+      bands,
+      cacheRef.current,
+      live.current.selected,
+    );
+  };
+  const scheduleEq = useRef(() => {
+    if (!eqFrame.current) eqFrame.current = requestAnimationFrame(() => drawEqNow.current());
+  }).current;
+  useEffect(() => {
+    const stop = subscribeParamChanges(scheduleEq);
+    return () => {
+      stop();
+      cancelAnimationFrame(eqFrame.current);
+      eqFrame.current = 0;
+    };
+  }, [scheduleEq]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: these change what the eq layer draws.
+  useLayoutEffect(() => {
+    // Before the browser paints the new size or span (no frame with a stretched layer).
+    cancelAnimationFrame(eqFrame.current);
+    drawEqNow.current();
+  }, [width, height, eqDbMax, selected]);
 
   // ---- touch: drag a node (freq + gain), double-tap toggles the band ----
   const dragRef = useRef<{ pointerId: number; band: number; begun: boolean } | null>(null);
@@ -146,7 +440,7 @@ export function SpectrumGraph({
 
   const nodeAt = (x: number, y: number, w: number, h: number): number | null => {
     let best: { i: number; d: number } | null = null;
-    for (const b of bands) {
+    for (const b of readBands(access)) {
       const nx = hzToX(b.freqHz, w);
       const ny = eqDbToY(b.gainDb, h, eqDbMax);
       const d = Math.hypot(nx - x, ny - y);
@@ -165,17 +459,32 @@ export function SpectrumGraph({
     if (!d || d.pointerId !== e.pointerId) return;
     dragRef.current = null;
     if (d.begun) {
-      bands[d.band].controls.freq.end();
-      bands[d.band].controls.gain.end();
+      access.end(bandParamId.freq(d.band));
+      access.end(bandParamId.gain(d.band));
     }
   };
 
+  const layer = { position: 'absolute', inset: 0, display: 'block', width, height } as const;
   return (
-    <Box sx={{ position: 'relative', width, height, borderRadius: 1, overflow: 'hidden' }}>
+    <Box
+      sx={{
+        position: 'relative',
+        width,
+        height,
+        borderRadius: 1,
+        overflow: 'hidden',
+        bgcolor: BACKGROUND,
+        // Its repaints (every spectrum frame) stay inside this box.
+        contain: 'strict',
+      }}
+    >
+      {/* The grid and the spectrum under the touch layer (canvases are not read out). */}
+      <canvas ref={gridRef} style={layer} />
+      <canvas ref={spectrumRef} style={layer} />
       <canvas
-        ref={canvasRef}
+        ref={eqRef}
         aria-label="EQ curve and spectrum"
-        style={{ display: 'block', width, height, touchAction: 'none' }}
+        style={{ ...layer, touchAction: 'none' }}
         onPointerDown={(e) => {
           if (disabled || dragRef.current) return;
           const p = point(e);
@@ -186,26 +495,32 @@ export function SpectrumGraph({
           const last = lastTapRef.current;
           if (last && last.band === band && now - last.time < DOUBLE_TAP_MS) {
             lastTapRef.current = null;
-            bands[band].controls.on.commit(bands[band].on ? 0 : 1);
+            const on = access.get(bandParamId.on(band))?.value ?? 0;
+            access.commit(bandParamId.on(band), on >= 0.5 ? 0 : 1);
             return;
           }
           lastTapRef.current = { band, time: now };
-          e.currentTarget.setPointerCapture(e.pointerId);
+          try {
+            e.currentTarget.setPointerCapture(e.pointerId);
+          } catch {
+            // The drag still follows the pointer while it stays over the graph.
+          }
           dragRef.current = { pointerId: e.pointerId, band, begun: false };
         }}
         onPointerMove={(e) => {
           const d = dragRef.current;
           if (!d || d.pointerId !== e.pointerId) return;
           const p = point(e);
-          const b = bands[d.band];
+          const freqId = bandParamId.freq(d.band);
+          const gainId = bandParamId.gain(d.band);
           if (!d.begun) {
             d.begun = true;
             lastTapRef.current = null;
-            b.controls.freq.begin();
-            b.controls.gain.begin();
+            access.begin(freqId);
+            access.begin(gainId);
           }
-          b.controls.freq.set(FREQ.toNorm(clamp(xToHz(p.x, p.w), 20, 20000)));
-          b.controls.gain.set(GAIN.toNorm(yToEqDb(p.y, p.h, eqDbMax)));
+          access.set(freqId, FREQ.toNorm(clamp(xToHz(p.x, p.w), 20, 20000)));
+          access.set(gainId, GAIN.toNorm(yToEqDb(p.y, p.h, eqDbMax)));
         }}
         onPointerUp={endDrag}
         onPointerCancel={endDrag}
@@ -230,7 +545,7 @@ export function SpectrumGraph({
       </Box>
     </Box>
   );
-}
+});
 
 function OverlayButton({
   active = false,
@@ -268,164 +583,4 @@ function OverlayButton({
       {children}
     </ButtonBase>
   );
-}
-
-interface DrawInput {
-  bands: readonly BandState[];
-  curves: { single: Float32Array[]; full: Float32Array };
-  eqDbMax: number;
-  showPre: boolean;
-  showPost: boolean;
-  selected: number | null;
-  width: number;
-  height: number;
-}
-
-function draw(
-  canvas: HTMLCanvasElement,
-  input: DrawInput,
-  spectrum: Uint8Array | null,
-  freqAxis: readonly number[],
-) {
-  const { bands, curves, eqDbMax, showPre, showPost, selected, width, height } = input;
-  if (width <= 0 || height <= 0) return;
-  const dpr = Math.max(1, window.devicePixelRatio || 1);
-  const pw = Math.round(width * dpr);
-  const ph = Math.round(height * dpr);
-  if (canvas.width !== pw || canvas.height !== ph) {
-    canvas.width = pw;
-    canvas.height = ph;
-  }
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return;
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-  ctx.fillStyle = '#15181b';
-  ctx.fillRect(0, 0, width, height);
-
-  // Grid: dB lines at quarters of the span, the 0 dB line, frequency lines and labels.
-  ctx.strokeStyle = 'rgba(255,255,255,0.06)';
-  ctx.lineWidth = 1;
-  const step = eqDbMax / 4;
-  for (const n of [-3, -2, -1, 1, 2, 3]) {
-    const y = Math.round(eqDbToY(n * step, height, eqDbMax)) + 0.5;
-    ctx.beginPath();
-    ctx.moveTo(0, y);
-    ctx.lineTo(width, y);
-    ctx.stroke();
-  }
-  ctx.strokeStyle = 'rgba(255,255,255,0.22)';
-  const zeroY = Math.round(eqDbToY(0, height, eqDbMax)) + 0.5;
-  ctx.beginPath();
-  ctx.moveTo(0, zeroY);
-  ctx.lineTo(width, zeroY);
-  ctx.stroke();
-
-  ctx.strokeStyle = 'rgba(255,255,255,0.06)';
-  ctx.fillStyle = 'rgba(255,255,255,0.45)';
-  ctx.font = '10px "Red Hat Mono", monospace';
-  ctx.textBaseline = 'bottom';
-  for (const hz of FREQ_GRID) {
-    const x = Math.round(hzToX(hz, width)) + 0.5;
-    ctx.beginPath();
-    ctx.moveTo(x, 0);
-    ctx.lineTo(x, height);
-    ctx.stroke();
-    const label = FREQ_LABELS[hz];
-    ctx.textAlign = hz === 20 ? 'left' : hz === 20000 ? 'right' : 'center';
-    ctx.fillText(label, clamp(x, 3, width - 3), height - 3);
-  }
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'middle';
-  for (const db of [step * 2, -step * 2]) {
-    const s = Number.isInteger(db) ? `${db}` : db.toFixed(1);
-    ctx.fillText(db > 0 ? `+${s}` : s, 4, eqDbToY(db, height, eqDbMax));
-  }
-
-  // Spectrum: Pre and Post, filled with a fading gradient and outlined.
-  if (spectrum && spectrum.length >= 512) {
-    const bins = 256;
-    const grad = ctx.createLinearGradient(0, 0, 0, height);
-    grad.addColorStop(0, 'rgba(79,195,247,0.28)');
-    grad.addColorStop(1, 'rgba(79,195,247,0.02)');
-    const drawSpectrum = (offset: number, ghost: boolean) => {
-      ctx.beginPath();
-      ctx.moveTo(0, height);
-      for (let i = 0; i < bins; i++) {
-        const x = (i / (bins - 1)) * width;
-        ctx.lineTo(x, specDbToY(spectrumByteToDb(spectrum[offset + i]), height));
-      }
-      ctx.lineTo(width, height);
-      ctx.closePath();
-      if (ghost) {
-        ctx.fillStyle = 'rgba(255,255,255,0.05)';
-        ctx.fill();
-        ctx.strokeStyle = 'rgba(255,255,255,0.18)';
-      } else {
-        ctx.fillStyle = grad;
-        ctx.fill();
-        ctx.strokeStyle = 'rgba(79,195,247,0.45)';
-      }
-      ctx.lineWidth = 1.1;
-      ctx.stroke();
-    };
-    if (showPre) drawSpectrum(0, showPost);
-    if (showPost) drawSpectrum(bins, false);
-  }
-
-  // Each band's own response, filled from the 0 dB line in its colour.
-  for (let i = 0; i < bands.length; i++) {
-    const b = bands[i];
-    if (!b.on) continue;
-    const single = curves.single[i];
-    if (!single) continue;
-    ctx.beginPath();
-    ctx.moveTo(hzToX(freqAxis[0], width), zeroY);
-    for (let j = 0; j < freqAxis.length; j++) {
-      ctx.lineTo(hzToX(freqAxis[j], width), eqDbToY(single[j], height, eqDbMax));
-    }
-    ctx.lineTo(hzToX(freqAxis[freqAxis.length - 1], width), zeroY);
-    ctx.closePath();
-    ctx.fillStyle = `${b.def.color}38`;
-    ctx.fill();
-    ctx.strokeStyle = `${darkerHex(b.def.color, 0.25)}CC`;
-    ctx.lineWidth = 1;
-    ctx.stroke();
-  }
-
-  // The summed curve.
-  ctx.strokeStyle = 'rgba(255,255,255,0.92)';
-  ctx.lineWidth = 1.6;
-  ctx.beginPath();
-  for (let i = 0; i < freqAxis.length; i++) {
-    const x = hzToX(freqAxis[i], width);
-    const y = eqDbToY(curves.full[i], height, eqDbMax);
-    if (i === 0) ctx.moveTo(x, y);
-    else ctx.lineTo(x, y);
-  }
-  ctx.stroke();
-
-  // Nodes: faded when the band is off; the selected one larger with a halo.
-  for (const b of bands) {
-    const x = hzToX(b.freqHz, width);
-    const y = eqDbToY(b.gainDb, height, eqDbMax);
-    const isSelected = b.def.index === selected;
-    const r = isSelected ? NODE_RADIUS + 2 : NODE_RADIUS;
-    ctx.save();
-    ctx.globalAlpha = b.on ? 1 : 0.4;
-    if (isSelected) {
-      ctx.beginPath();
-      ctx.arc(x, y, r + 5, 0, Math.PI * 2);
-      ctx.fillStyle = `${b.def.color}44`;
-      ctx.fill();
-    }
-    ctx.beginPath();
-    ctx.arc(x, y, r, 0, Math.PI * 2);
-    ctx.fillStyle = b.def.color;
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(255,255,255,0.92)';
-    ctx.lineWidth = isSelected ? 1.6 : 1;
-    ctx.stroke();
-    ctx.restore();
-  }
 }

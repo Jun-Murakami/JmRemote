@@ -1,12 +1,14 @@
 import Box from '@mui/material/Box';
 import ButtonBase from '@mui/material/ButtonBase';
 import Typography from '@mui/material/Typography';
-import { useEffect, useMemo, useRef } from 'react';
+import { memo, useEffect, useMemo, useRef } from 'react';
 import {
   type FaderMark,
+  isOn,
   type ParamControl,
   useActiveInstance,
   useLevelFieldIndex,
+  useParam,
   ZERO_KNOB_SUFFIX_CLASS,
   ZERO_KNOB_VALUE_BOX_H,
   ZeroKnob,
@@ -16,7 +18,11 @@ import {
 } from '../../core';
 import { monoFontFamily } from '../../design';
 import {
+  BANDS,
+  type BandDef,
   type BandType,
+  bandParamId,
+  choiceIndex,
   choiceNorm,
   FREQ,
   formatDb,
@@ -30,7 +36,6 @@ import {
   Q,
   SLOPE_VALUES_DB,
 } from './bands';
-import type { BandState } from './useBands';
 
 // The plugin's bottom panel (BandControlColumn × 11 + OUTPUT): a fixed header column on the left
 // (Gain / Freq / Q), the band columns scrolling sideways in between, and the output meter and
@@ -85,45 +90,179 @@ function knobProps(control: ParamControl) {
   return { onBegin: control.begin, onChange: control.set, onEnd: control.end };
 }
 
-function BandColumn({
-  band,
+/** One band's column. It follows its own five parameters only: moving one band re-renders one
+ *  column (memo: the others keep their render). */
+/** The column's box: the same object every render (only the selected tint is set apart). */
+const COLUMN_SX = {
+  // Grow to share the free width evenly; when it runs short they stay at the minimum width and
+  // the row scrolls.
+  flex: `1 0 ${COLUMN_W}px`,
+  minWidth: COLUMN_W,
+  // Units beside Gain / Freq only when the column has room for them (the plugin hides them in its
+  // compact layout).
+  containerType: 'inline-size',
+  [`& .${ZERO_KNOB_SUFFIX_CLASS}`]: { display: 'none' },
+  [`@container (min-width: ${UNIT_MIN_COLUMN_W}px)`]: {
+    [`& .${ZERO_KNOB_SUFFIX_CLASS}`]: { display: 'inline' },
+  },
+  display: 'flex',
+  flexDirection: 'column',
+  alignItems: 'center',
+  gap: `${ROW_GAP}px`,
+  borderRadius: 1,
+} as const;
+
+interface BandPartProps {
+  def: BandDef;
+  disabled: boolean;
+  /** The band is off: its controls fade. */
+  dimmed: boolean;
+}
+
+// Each control of a column follows its own parameter: turning one knob re-renders that knob only
+// (memo: the column and the other knobs keep their render).
+
+const GainKnob = memo(function GainKnob({ def, disabled, dimmed }: BandPartProps) {
+  const control = useParam(bandParamId.gain(def.index));
+  const gainDb = GAIN.fromNorm(control.param?.value ?? 0.5);
+  return (
+    <ZeroKnob
+      ariaLabel={`Band ${def.index + 1} gain`}
+      position={GAIN.toNorm(gainDb)}
+      defaultPosition={GAIN.toNorm(0)}
+      color={def.color}
+      size={KNOB}
+      valueText={formatGain(gainDb)}
+      suffix="dB"
+      parseValue={(t) => {
+        const v = parseNumber(t);
+        return v === null ? null : GAIN.toNorm(v);
+      }}
+      disabled={disabled}
+      dimmed={dimmed}
+      {...knobProps(control)}
+    />
+  );
+});
+
+const FreqKnob = memo(function FreqKnob({ def, disabled, dimmed }: BandPartProps) {
+  const control = useParam(bandParamId.freq(def.index));
+  const freqHz = FREQ.fromNorm(control.param?.value ?? FREQ.toNorm(def.defaultHz));
+  return (
+    <ZeroKnob
+      ariaLabel={`Band ${def.index + 1} frequency`}
+      position={FREQ.toNorm(freqHz)}
+      defaultPosition={FREQ.toNorm(def.defaultHz)}
+      color={def.color}
+      size={KNOB}
+      valueText={formatHz(freqHz)}
+      suffix="Hz"
+      parseValue={(t) => {
+        const v = parseHz(t);
+        return v === null ? null : FREQ.toNorm(v);
+      }}
+      disabled={disabled}
+      dimmed={dimmed}
+      {...knobProps(control)}
+    />
+  );
+});
+
+const QKnob = memo(function QKnob({ def, disabled, dimmed }: BandPartProps) {
+  const control = useParam(bandParamId.q(def.index));
+  const q = Q.fromNorm(control.param?.value ?? Q.toNorm(def.defaultQ));
+  return (
+    <ZeroKnob
+      ariaLabel={`Band ${def.index + 1} Q`}
+      position={Q.toNorm(q)}
+      defaultPosition={Q.toNorm(def.defaultQ)}
+      color={def.color}
+      size={KNOB}
+      valueText={formatQ(q)}
+      parseValue={(t) => {
+        const v = parseNumber(t);
+        return v === null ? null : Q.toNorm(v);
+      }}
+      disabled={disabled}
+      dimmed={dimmed}
+      {...knobProps(control)}
+    />
+  );
+});
+
+const SlopeSelect = memo(function SlopeSelect({ def, disabled, dimmed }: BandPartProps) {
+  const control = useParam(bandParamId.slope(def.index));
+  const slopeIdx = choiceIndex(
+    control.param?.value ?? def.defaultSlopeIdx / 5,
+    SLOPE_VALUES_DB.length,
+  );
+  return (
+    <Box
+      sx={{
+        height: KNOB_ROW_H,
+        display: 'flex',
+        alignItems: 'flex-start',
+        pt: `${(KNOB - 26) / 2}px`,
+        opacity: dimmed ? 0.5 : 1,
+      }}
+    >
+      <Box
+        component="select"
+        aria-label={`Band ${def.index + 1} slope`}
+        disabled={disabled}
+        value={slopeIdx}
+        onChange={(e: React.ChangeEvent<HTMLSelectElement>) =>
+          control.commit(choiceNorm(Number(e.target.value), SLOPE_VALUES_DB.length))
+        }
+        sx={{
+          width: 42,
+          height: 26,
+          fontSize: '11px',
+          textAlign: 'center',
+          color: 'text.primary',
+          bgcolor: 'transparent',
+          border: `1px solid ${def.color}`,
+          borderRadius: '4px',
+          appearance: 'none',
+          WebkitAppearance: 'none',
+          px: '2px',
+        }}
+      >
+        {SLOPE_VALUES_DB.map((db, i) => (
+          <option key={db} value={i}>
+            {db}p
+          </option>
+        ))}
+      </Box>
+    </Box>
+  );
+});
+
+/** One band's column: its ON switch here (the column follows only ON, for the fading); each knob
+ *  follows its own parameter. */
+const BandColumn = memo(function BandColumn({
+  def,
   selected,
   disabled,
 }: {
-  band: BandState;
+  def: BandDef;
   selected: boolean;
   disabled: boolean;
 }) {
-  const { def, on, gainDb, freqHz, q, slopeIdx, controls } = band;
+  const onControl = useParam(bandParamId.on(def.index));
+  const on = isOn(onControl.param?.value ?? (def.defaultOn ? 1 : 0));
   const dimmed = !on;
   return (
     <Box
       data-band={def.index}
-      sx={{
-        // Grow to share the free width evenly; when it runs short they stay at the minimum
-        // width and the row scrolls.
-        flex: `1 0 ${COLUMN_W}px`,
-        minWidth: COLUMN_W,
-        // Units beside Gain / Freq only when the column has room for them (the plugin hides
-        // them in its compact layout).
-        containerType: 'inline-size',
-        [`& .${ZERO_KNOB_SUFFIX_CLASS}`]: { display: 'none' },
-        [`@container (min-width: ${UNIT_MIN_COLUMN_W}px)`]: {
-          [`& .${ZERO_KNOB_SUFFIX_CLASS}`]: { display: 'inline' },
-        },
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        gap: `${ROW_GAP}px`,
-        borderRadius: 1,
-        bgcolor: selected ? 'rgba(255,255,255,0.05)' : 'transparent',
-      }}
+      sx={COLUMN_SX}
+      style={selected ? { backgroundColor: 'rgba(255,255,255,0.05)' } : undefined}
     >
       <ButtonBase
         aria-label={`${def.type} ${def.index + 1} ${on ? 'on' : 'off'}`}
         aria-pressed={on}
         disabled={disabled}
-        onClick={() => controls.on.commit(on ? 0 : 1)}
+        onClick={() => onControl.commit(on ? 0 : 1)}
         sx={{
           width: 28,
           height: TOGGLE_H,
@@ -138,99 +277,18 @@ function BandColumn({
       >
         <FilterIcon type={def.type} size={20} />
       </ButtonBase>
-      <ZeroKnob
-        ariaLabel={`Band ${def.index + 1} gain`}
-        position={GAIN.toNorm(gainDb)}
-        defaultPosition={GAIN.toNorm(0)}
-        color={def.color}
-        size={KNOB}
-        valueText={formatGain(gainDb)}
-        suffix="dB"
-        parseValue={(t) => {
-          const v = parseNumber(t);
-          return v === null ? null : GAIN.toNorm(v);
-        }}
-        disabled={disabled}
-        dimmed={dimmed}
-        {...knobProps(controls.gain)}
-      />
-      <ZeroKnob
-        ariaLabel={`Band ${def.index + 1} frequency`}
-        position={FREQ.toNorm(freqHz)}
-        defaultPosition={FREQ.toNorm(def.defaultHz)}
-        color={def.color}
-        size={KNOB}
-        valueText={formatHz(freqHz)}
-        suffix="Hz"
-        parseValue={(t) => {
-          const v = parseHz(t);
-          return v === null ? null : FREQ.toNorm(v);
-        }}
-        disabled={disabled}
-        dimmed={dimmed}
-        {...knobProps(controls.freq)}
-      />
+      <GainKnob def={def} disabled={disabled} dimmed={dimmed} />
+      <FreqKnob def={def} disabled={disabled} dimmed={dimmed} />
       {def.isSlopeType ? (
-        <Box
-          sx={{
-            height: KNOB_ROW_H,
-            display: 'flex',
-            alignItems: 'flex-start',
-            pt: `${(KNOB - 26) / 2}px`,
-            opacity: dimmed ? 0.5 : 1,
-          }}
-        >
-          <Box
-            component="select"
-            aria-label={`Band ${def.index + 1} slope`}
-            disabled={disabled}
-            value={slopeIdx}
-            onChange={(e: React.ChangeEvent<HTMLSelectElement>) =>
-              controls.slope.commit(choiceNorm(Number(e.target.value), SLOPE_VALUES_DB.length))
-            }
-            sx={{
-              width: 42,
-              height: 26,
-              fontSize: '11px',
-              textAlign: 'center',
-              color: 'text.primary',
-              bgcolor: 'transparent',
-              border: `1px solid ${def.color}`,
-              borderRadius: '4px',
-              appearance: 'none',
-              WebkitAppearance: 'none',
-              px: '2px',
-            }}
-          >
-            {SLOPE_VALUES_DB.map((db, i) => (
-              <option key={db} value={i}>
-                {db}p
-              </option>
-            ))}
-          </Box>
-        </Box>
+        <SlopeSelect def={def} disabled={disabled} dimmed={dimmed} />
       ) : (
-        <ZeroKnob
-          ariaLabel={`Band ${def.index + 1} Q`}
-          position={Q.toNorm(q)}
-          defaultPosition={Q.toNorm(def.defaultQ)}
-          color={def.color}
-          size={KNOB}
-          valueText={formatQ(q)}
-          parseValue={(t) => {
-            const v = parseNumber(t);
-            return v === null ? null : Q.toNorm(v);
-          }}
-          disabled={disabled}
-          dimmed={dimmed}
-          {...knobProps(controls.q)}
-        />
+        <QKnob def={def} disabled={disabled} dimmed={dimmed} />
       )}
     </Box>
   );
-}
+});
 
-function HeaderColumn() {
+const HeaderColumn = memo(function HeaderColumn() {
   const label = (text: string) => (
     <Box
       sx={{
@@ -261,15 +319,13 @@ function HeaderColumn() {
       {label('Q')}
     </Box>
   );
-}
+});
 
 /** The band columns between the fixed header and output: scrolls sideways. */
 export function BandColumns({
-  bands,
   selected,
   disabled,
 }: {
-  bands: readonly BandState[];
   selected: number | null;
   disabled: boolean;
 }) {
@@ -300,11 +356,11 @@ export function BandColumns({
             'linear-gradient(90deg, transparent 0, #000 8px, #000 calc(100% - 8px), transparent 100%)',
         }}
       >
-        {bands.map((b) => (
+        {BANDS.map((def) => (
           <BandColumn
-            key={b.def.index}
-            band={b}
-            selected={b.def.index === selected}
+            key={def.index}
+            def={def}
+            selected={def.index === selected}
             disabled={disabled}
           />
         ))}
@@ -314,7 +370,7 @@ export function BandColumns({
 }
 
 /** The output peak meters (L / R) with the plugin's side scale (OutputMeterWidget). */
-export function OutputMeters({ height }: { height: number }) {
+export const OutputMeters = memo(function OutputMeters({ height }: { height: number }) {
   const fields = useLevelFieldIndex();
   const readers = useMemo(() => zeroIoReaders(fields), [fields]);
   const dbToTop = (db: number) =>
@@ -360,18 +416,13 @@ export function OutputMeters({ height }: { height: number }) {
       </Box>
     </Box>
   );
-}
+});
 
-export function OutputFader({
-  control,
-  outputDb,
-  height,
-}: {
-  control: ParamControl;
-  outputDb: number;
-  height: number;
-}) {
+/** The OUTPUT fader (follows its own parameter: moving it re-renders nothing else). */
+export function OutputFader({ height }: { height: number }) {
   const { missing } = useActiveInstance();
+  const control = useParam('OUTPUT_GAIN');
+  const outputDb = OUTPUT.fromNorm(control.param?.value ?? 0.5);
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
       <Typography

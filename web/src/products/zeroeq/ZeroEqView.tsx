@@ -9,10 +9,8 @@ import {
   choiceNorm,
   EQ_DB_RANGE_DEFAULT_IDX,
   EQ_DB_RANGES,
-  OUTPUT,
 } from './bands';
 import { SpectrumGraph } from './SpectrumGraph';
-import { useBands } from './useBands';
 
 // ZeroEQ on the phone. Portrait: the graph alone on top (spectrum, curve, band nodes), then the
 // band strip: a fixed header column, the eleven band columns scrolling sideways, and the output
@@ -59,8 +57,6 @@ function useSize<T extends HTMLElement>(
 }
 
 export function ZeroEqView() {
-  const bands = useBands();
-  const output = useParam('OUTPUT_GAIN');
   const analyzer = useParam('ANALYZER_MODE');
   const range = useParam('EQ_DB_RANGE');
   const invoke = useInvokeCommand();
@@ -80,7 +76,6 @@ export function ZeroEqView() {
     range.param?.value ?? choiceNorm(EQ_DB_RANGE_DEFAULT_IDX, EQ_DB_RANGES.length),
     EQ_DB_RANGES.length,
   );
-  const outputDb = OUTPUT.fromNorm(output.param?.value ?? 0.5);
   const disabled = missing;
 
   const wide = area.w >= WIDE_LAYOUT;
@@ -90,7 +85,6 @@ export function ZeroEqView() {
 
   const graph = (
     <SpectrumGraph
-      bands={bands}
       width={graphW}
       height={graphH}
       rangeIndex={rangeIdx}
@@ -105,9 +99,7 @@ export function ZeroEqView() {
       disabled={disabled}
     />
   );
-  const fader = (
-    <OutputFader control={output} outputDb={outputDb} height={STRIP_HEIGHT - FADER_CHROME} />
-  );
+  const fader = <OutputFader height={STRIP_HEIGHT - FADER_CHROME} />;
 
   return (
     <ControlScreen title="ZeroEQ">
@@ -139,9 +131,14 @@ export function ZeroEqView() {
                 </Box>
                 <Box
                   ref={stripRef}
-                  sx={{ display: 'flex', gap: `${GAP}px`, alignItems: 'flex-start', flexShrink: 0 }}
+                  sx={{
+                    display: 'flex',
+                    gap: `${GAP}px`,
+                    alignItems: 'flex-start',
+                    flexShrink: 0,
+                  }}
                 >
-                  <BandColumns bands={bands} selected={selected} disabled={disabled} />
+                  <BandColumns selected={selected} disabled={disabled} />
                   <Box sx={{ width: FADER_W, flexShrink: 0 }}>{fader}</Box>
                 </Box>
               </>
@@ -152,7 +149,7 @@ export function ZeroEqView() {
                   ref={stripRef}
                   sx={{ display: 'flex', gap: '6px', alignItems: 'flex-start', flexShrink: 0 }}
                 >
-                  <BandColumns bands={bands} selected={selected} disabled={disabled} />
+                  <BandColumns selected={selected} disabled={disabled} />
                   <Box sx={{ display: 'flex', alignItems: 'flex-start', flexShrink: 0 }}>
                     <Box sx={{ pt: '10px' }}>
                       <OutputMeters height={STRIP_HEIGHT - 40} />

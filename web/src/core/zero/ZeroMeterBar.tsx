@@ -84,6 +84,8 @@ export function ZeroMeterBar({
   useEffect(() => {
     let lastDrawn = Number.NaN;
     let sized = false;
+    // The bar's gradient depends on the size only: made once per effect, not per frame.
+    let gradient: CanvasGradient | null = null;
     const draw = (db: number) => {
       const canvas = canvasRef.current;
       if (!canvas) return;
@@ -94,11 +96,13 @@ export function ZeroMeterBar({
       ctx.fillStyle = colors.background;
       ctx.fillRect(0, 0, width, height);
 
-      const gradient = ctx.createLinearGradient(0, height, 0, 0);
-      gradient.addColorStop(0, colors.low);
-      gradient.addColorStop(0.6, colors.low);
-      gradient.addColorStop(0.8, colors.warn);
-      gradient.addColorStop(1, colors.clip);
+      if (!gradient) {
+        gradient = ctx.createLinearGradient(0, height, 0, 0);
+        gradient.addColorStop(0, colors.low);
+        gradient.addColorStop(0.6, colors.low);
+        gradient.addColorStop(0.8, colors.warn);
+        gradient.addColorStop(1, colors.clip);
+      }
       const top = height - meterUnit(scale, db) * height;
       ctx.fillStyle = gradient;
       ctx.fillRect(0, top, width, height - top);
