@@ -8,7 +8,7 @@
 // panel's voice parameters belong to SINGLE. The phone says so there instead (the effect rack and
 // VOLUME stay: they are shared by both modes).
 import Box from '@mui/material/Box';
-import { useInstanceState, useParam } from '../../../core';
+import { useInstanceState, useParamSelect } from '../../../core';
 import { EffectLcdRow } from '../../synth80/editor/EffectLcdRow';
 import { LcdSegments } from '../../synth80/editor/lcdParts';
 import { ScaledPanel, TABLET_FIT_MIN_W } from '../../synth80/editor/ScaledPanel';
@@ -74,20 +74,34 @@ function VoiceColumn() {
   );
 }
 
+/**
+ * The signal lanes beside the operator rows. They follow ALGORITHM and whether FEEDBACK is on by
+ * themselves (useParamSelect), so a Feedback drag redraws only the lanes, and only when feedback
+ * turns on or off, not the four operator rows.
+ */
+function OperatorLanes({ side }: { side: 'modulation' | 'carrier' }) {
+  const algorithm = useParamSelect(VOICE.ALGORITHM, (p) => algorithmAt(p?.value ?? 0));
+  const feedbackOn = useParamSelect(
+    VOICE.FEEDBACK,
+    (p) => rawOf(VOICE_RANGES.FEEDBACK, p?.value) > 0,
+  );
+  return (
+    <FlowLanes
+      algorithm={algorithm}
+      side={side}
+      rowCenters={OP_ROW_CENTERS}
+      width={LANE_W}
+      height={TOP_H}
+      feedbackOn={side === 'modulation' ? feedbackOn : undefined}
+    />
+  );
+}
+
 function OperatorBlock() {
-  const algorithm = algorithmAt(useParam(VOICE.ALGORITHM).param?.value ?? 0);
-  const feedback = rawOf(VOICE_RANGES.FEEDBACK, useParam(VOICE.FEEDBACK).param?.value);
   return (
     <OperatorPanel>
       <Box sx={{ display: 'flex', gap: `${LANE_GAP}px`, flex: 1, minWidth: 0, height: TOP_H }}>
-        <FlowLanes
-          algorithm={algorithm}
-          side="modulation"
-          rowCenters={OP_ROW_CENTERS}
-          width={LANE_W}
-          height={TOP_H}
-          feedbackOn={feedback > 0}
-        />
+        <OperatorLanes side="modulation" />
         <Box
           sx={{
             flex: 1,
@@ -104,13 +118,7 @@ function OperatorBlock() {
             <OperatorRow key={op} op={op} height={OP_ROW_H} />
           ))}
         </Box>
-        <FlowLanes
-          algorithm={algorithm}
-          side="carrier"
-          rowCenters={OP_ROW_CENTERS}
-          width={LANE_W}
-          height={TOP_H}
-        />
+        <OperatorLanes side="carrier" />
       </Box>
     </OperatorPanel>
   );

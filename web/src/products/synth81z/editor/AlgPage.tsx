@@ -9,7 +9,7 @@ import Box from '@mui/material/Box';
 import ButtonBase from '@mui/material/ButtonBase';
 import { alpha } from '@mui/material/styles';
 import { useEffect, useState } from 'react';
-import { useActiveInstance, useParam } from '../../../core';
+import { useActiveInstance, useParam, useParamSelect } from '../../../core';
 import { monoFontFamily } from '../../../design';
 import { Fader, KnobArc, Section, usePanelStyle } from '../../synth80/editor/panel';
 import { metalFaceplateSx, prepareBrushedNoise } from '../../synth80fx/lcd';
@@ -492,14 +492,28 @@ function AlgorithmChooser({ vertical }: { vertical: boolean }) {
   );
 }
 
+/**
+ * The board, following ALGORITHM and whether FEEDBACK is on by itself (useParamSelect): a Feedback
+ * drag redraws the board only when feedback turns on or off, not the whole page every step.
+ */
+function LiveBoard() {
+  const algorithm = useParamSelect(
+    VOICE.ALGORITHM,
+    (p) => ALGORITHMS[algorithmIndex(p?.value ?? 0)],
+  );
+  const feedbackOn = useParamSelect(
+    VOICE.FEEDBACK,
+    (p) => rawOf(VOICE_RANGES.FEEDBACK, p?.value) > 0,
+  );
+  return <Board algorithm={algorithm} feedbackOn={feedbackOn} />;
+}
+
 // ---- the page -------------------------------------------------------------------------------------
 
 export function AlgPage() {
   // One justified effect: the faceplate's noise bitmap is drawn once (a canvas, outside React).
   useEffect(prepareBrushedNoise, []);
   const [measure, size] = useElementSize();
-  const algorithm = ALGORITHMS[algorithmIndex(useParam(VOICE.ALGORITHM).param?.value ?? 0)];
-  const feedbackOn = rawOf(VOICE_RANGES.FEEDBACK, useParam(VOICE.FEEDBACK).param?.value) > 0;
   const portrait = size.w < size.h;
   // The ◀ ▶ and Feedback grow with the screen as the other pages' controls do (a tablet: ×1.6).
   const sideZoom = Math.min(1.6, Math.max(1, Math.min(size.w, size.h) / 420));
@@ -545,7 +559,7 @@ export function AlgPage() {
                 overflowX: 'hidden',
               }}
             >
-              <Board algorithm={algorithm} feedbackOn={feedbackOn} />
+              <LiveBoard />
               <Box sx={{ display: 'flex', flexShrink: 0 }} style={{ zoom: sideZoom }}>
                 <Fader p={{ id: VOICE.FEEDBACK }} label="Feedback" scale="none" />
               </Box>

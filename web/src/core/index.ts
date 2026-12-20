@@ -31,6 +31,7 @@ export {
   useParam,
   useParamAccess,
   useParamIds,
+  useParamSelect,
   useRequestCommand,
 } from './hooks';
 export { type InstanceLabel, instanceLabel } from './instanceLabel';

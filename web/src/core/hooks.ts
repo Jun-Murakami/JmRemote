@@ -48,6 +48,19 @@ export function useParam(paramId: string): ParamControl {
   return { param, ...actions };
 }
 
+/**
+ * A value derived from one parameter, for a view that needs only part of it (an index, an on/off
+ * flag). Re-renders only when what `select` returns changes (Object.is), not on every change of the
+ * parameter, so a drag of that parameter doesn't redraw the view until the derived value moves.
+ * `select` must return a primitive or a stable reference.
+ */
+export function useParamSelect<T>(
+  paramId: string,
+  select: (param: ParamDescriptor | undefined) => T,
+): T {
+  return useRemoteStore((s) => select(s.params[paramId]));
+}
+
 export interface ParamAccess {
   /** The parameter as the store holds it now (outside render: no re-render on change). */
   get: (paramId: string) => ParamDescriptor | undefined;

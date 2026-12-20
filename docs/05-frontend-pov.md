@@ -134,6 +134,7 @@
      - **GLOBAL**: MOD WHEEL・PORTAMENT・FUNCTION（Hardware Params を含む）と、液晶に MASTER TUNE と POLYPHONY。縦向きは 2 段、横向きは 1 段。
      - **EFFECT**: Synth-80 FX の金属パネル（`FxPanel`）に EFFECT LOCK と Synth81Z の VOLUME の範囲（-30〜+12 dB）。
      - PERFORMANCE のとき: ALG・LFO・OP のページは編集するものが無いので案内だけ（EFFECT ページは両方のモードで使える）。GLOBAL は案内と MASTER TUNE・POLYPHONY だけ。EFFECT はそのまま。
+     - 描画の負荷: Algorithm と Feedback は、それを描く部品だけが `useParamSelect` で購読する（FULL は OP の行の左右の信号線 `OperatorLanes`、ALG ページは図 `LiveBoard`。Feedback は「0 より大きいか」だけ）。前は FULL の OP ブロック全体・ALG ページ全体が購読していて、Feedback を動かすたびに OP の 4 行（約 1150 部品）が描き直されていた。デモで測った 1 回動かすあたりの時間（開発ビルド、PC）: FULL 36〜41 → 1.6 ms、ALG 5.7〜6.7 → 1 ms。
    - **Synth81Z ビュー（PERFORMANCE：ミキサー）**（`products/synth81z/mixer/`）: PERFORMANCE のときは、ページのタブが MIXER / OPTION / EFFECT に替わる（SINGLE のページとは別に、開いていたページを覚える）。値はプラグインから届く `mixer`（[02](02-protocol.md)）、編集は `synth81z.editPart` / `editCommon` / `setSolo` / `stepPartVoice`（Performance の generation 付き）。ドラッグ中の送信は 40ms に間引き、送った値はプラグインの状態が追いつくまで（最長 1.5 秒）表示する（プラグインのミキサーと同じ）。
      - **MIXER**: プラグインの 8 パートのミキサー。各行に # ・M / S（Mute は琥珀、Solo は赤）・Voice（◀ 名前 ▶。編集済みは `*`）・Voices（Max Notes。polyphony を超えない、超過中は減らす方向だけ、超過は見出しとともにオレンジ）・Key Lo / Hi・Detune・Shift（上下ドラッグの読み出し箱。ダブルタップで既定値）・Pan / Volume（横フェーダー。ドラッグした分だけ動く）。幅 680px 未満は 1 パートを 2 行にし、列の見出しは出さずに各値の左にラベルを付ける。左端にパート番号と、その下に M / S（2 行ぶん）。1 行目は Voice・Pan・Vol、2 行目は Voices（右に /polyphony。超過中はオレンジ）・Lo・Hi・Det・Sft。実機の列も 1 行目に LFO、2 行目に Ch と µT（ラベル付き）。見出しの行は ＞ だけになる。Max Notes が 0 のパートは薄くする。行は余った高さを分け合う（タブレット）。
      - **パートの音色**: 音色名をタップすると Open Browser / From Single / Edit in Single のメニュー。Open Browser は SINGLE と同じ Voice のブラウザを「PART n」として開き（絞り込み・★・タグは SINGLE のブラウザと共通、Restore は無し、今のパートの音色に印）、タップした音色をパートに読み込んでミキサーへ戻る（`synth81z.loadPartVoice`）。From Single は SINGLE の音色を取り込む（`capturePartVoice`）。Edit in Single は確認してから SINGLE に切り替え、パートの音色を SINGLE の音色にする（`editPartVoiceInSingle`。SINGLE の音色は置き換わる）。◀ ▶ はライブラリ由来の音色だけ（`path` が null なら無効）。
@@ -180,7 +181,7 @@
     protocol/           生成型（generated/）・受信ヘルパ・メーターのデコーダ。生成先のパスを固定するため core の外に置くが、core の一部として扱う
     core/               製品非依存。製品からは core/index.ts の公開分だけを使う
       store/            WS クライアント（接続・再接続・購読）、ジェスチャー（begin → rAF 間引きの set → end）、エコー抑制と trailing reconciliation、メーター受信、Demo Mode の駆動
-      hooks.ts          useParam（begin / set / end / commit）・useActiveInstance・useInstanceState・useInvokeCommand・useRequestCommand（答えを待つ）・useParamAccess（購読せずに読む・動かす）・subscribeParamChanges（React の外の描画用）
+      hooks.ts          useParam（begin / set / end / commit）・useActiveInstance・useInstanceState・useInvokeCommand・useRequestCommand（答えを待つ）・useParamAccess（購読せずに読む・動かす）・useParamSelect（パラメータから求めた値だけを購読し、その値が変わったときだけ再レンダする）・subscribeParamChanges（React の外の描画用）
       components/       TouchFader・ParamFader・LevelMeterCanvas・ControlScreen（共通ヘッダ＋消失バナー）
       zero/             Zero シリーズの操作子（製品ビューで共有）: ZeroVerticalFader・ZeroHorizontalSlider・ZeroMeterBar・ZeroMeterScale・useMeterHold / useMeterHoldText / useMeterValue・meterScale・frameCoalescer
       views/            ペアリング・インスタンス一覧・汎用ビュー
