@@ -4,8 +4,11 @@ import { ControlScreen, useActiveInstance, useInstanceState, useInvokeCommand } 
 import { BrowserScreen } from '../presetBrowser/BrowserScreen';
 import { ACCENT, ACCENT_INK, TEXT_MUTED } from '../presetBrowser/parts';
 import { SYNTH81Z_BROWSER_THEME, useSynth81zBrowser } from './browser';
+import { AlgPage } from './editor/AlgPage';
 import { EditorHeader } from './editor/EditorHeader';
-import { FullEditor } from './editor/FullEditor';
+import { FullEditor, PerformanceNotice } from './editor/FullEditor';
+import { type EditorPage, isVoicePage, opOfPage } from './editor/modes';
+import { EffectPage, GlobalPage, LfoPage, OpPage } from './editor/pages';
 import { kindOfMode, readSynth81zState, type SynthMode } from './state';
 
 // Synth81Z on the phone: the editor (the loaded voice's or performance's name on top; a tap opens
@@ -104,8 +107,45 @@ function Synth81zBrowser({ onBack }: { onBack: () => void }) {
   );
 }
 
-/** The editor: the bar with the loaded preset's name and the mode tabs over the panel. */
-function EditorScreen({ onBrowse }: { onBrowse: () => void }) {
+/** The panel in Full mode or one of the pages. */
+function EditorPageView({ page, performance }: { page: EditorPage; performance: boolean }) {
+  // PERFORMANCE: the voice's pages have nothing to edit (the plugin shows its mixer).
+  if (performance && isVoicePage(page)) {
+    return <PerformanceNotice shared="the EFFECT page works in both modes." />;
+  }
+  const op = opOfPage(page);
+  if (op !== null) return <OpPage op={op} />;
+  switch (page) {
+    case 'alg':
+      return <AlgPage />;
+    case 'lfo':
+      return <LfoPage />;
+    case 'global':
+      return (
+        <>
+          {performance && (
+            <PerformanceNotice shared="MASTER TUNE and POLYPHONY below work in both modes." />
+          )}
+          <GlobalPage performance={performance} />
+        </>
+      );
+    case 'effect':
+      return <EffectPage />;
+    default:
+      return <FullEditor />;
+  }
+}
+
+/** The editor: the bar with the loaded preset's name, the mode and page tabs over the panel. */
+function EditorScreen({
+  onBrowse,
+  page,
+  onPage,
+}: {
+  onBrowse: () => void;
+  page: EditorPage;
+  onPage: (page: EditorPage) => void;
+}) {
   const view = readSynth81zState(useInstanceState());
   const { missing } = useActiveInstance();
   const invoke = useInvokeCommand();
@@ -119,20 +159,24 @@ function EditorScreen({ onBrowse }: { onBrowse: () => void }) {
         onMode={(mode) => {
           if (!missing) invoke({ command: 'synth81z.selectMode', args: { mode } });
         }}
+        page={page}
+        onPage={onPage}
       />
-      <FullEditor />
+      <EditorPageView page={page} performance={view.mode === 'performance'} />
     </Box>
   );
 }
 
 export function Synth81zView() {
   const [screen, setScreen] = useState<'editor' | 'browser'>('editor');
+  // The page stays as it was while the browser is open.
+  const [page, setPage] = useState<EditorPage>('full');
   return (
     <ControlScreen title="Synth81Z">
       {screen === 'browser' ? (
         <Synth81zBrowser onBack={() => setScreen('editor')} />
       ) : (
-        <EditorScreen onBrowse={() => setScreen('browser')} />
+        <EditorScreen onBrowse={() => setScreen('browser')} page={page} onPage={setPage} />
       )}
     </ControlScreen>
   );

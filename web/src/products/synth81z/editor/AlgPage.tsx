@@ -1,0 +1,541 @@
+// ALG page: the algorithm drawn large, each operator's box holding its On / Off and a frequency
+// knob (the frequency box's drag: up / down by whole ratios, or 16 fixed steps; left / right by
+// the finest step), with the algorithm's ◀ ▶ and picker and Feedback beside it.
+//
+// The boards are laid out in screen px for the space at hand (no page scaling): the boxes are as
+// large as the current algorithm allows, tall (knob under the name) when the space is tall and
+// wide (knob beside the name) when it is wide.
+import Box from '@mui/material/Box';
+import ButtonBase from '@mui/material/ButtonBase';
+import { alpha } from '@mui/material/styles';
+import { useEffect, useState } from 'react';
+import { useActiveInstance, useParam } from '../../../core';
+import { monoFontFamily } from '../../../design';
+import { Fader, KnobArc, Section, usePanelStyle } from '../../synth80/editor/panel';
+import { metalFaceplateSx, prepareBrushedNoise } from '../../synth80fx/lcd';
+import {
+  normOf,
+  OP,
+  OP_RANGES,
+  PANEL_OPS,
+  type PanelOp,
+  rawOf,
+  VOICE,
+  VOICE_RANGES,
+} from '../params';
+import { AlgorithmDiagram } from './AlgorithmDiagram';
+import { AlgorithmPicker } from './AlgorithmPicker';
+import {
+  ALGORITHMS,
+  type Algorithm,
+  algorithmIndex,
+  FEEDBACK_OP,
+  layoutAlgorithm,
+} from './algorithms';
+import { currentCandidateIndex, freqCandidates } from './frequency';
+import { useElementSize } from './hooks';
+import { OP_BOX_FILL_ALPHA, OP_COLORS, VOICE_STRIP } from './labels';
+import { useFreqDrag, useOpFreqText, useOpParam } from './parts';
+import { VoicePanel } from './sections';
+
+const TEXT = '#e0e0e0';
+const TEXT_SOFT = '#a0a0a0';
+
+// ---- the board's geometry ------------------------------------------------------------------------
+
+/** Between columns: less when four share a row (algorithm 8). */
+const gapX = (cols: number) => (cols >= 4 ? 10 : 18);
+/** Room between rows for the modulation paths: less when four rows share the height. */
+const gapY = (rows: number) => (rows >= 4 ? 16 : 26);
+/** OP4's feedback arm, right of its box. */
+const FB_ARM = 16;
+/** The feedback loop above OP4's box. */
+const TOP_PAD = 14;
+/** The carriers' outputs under the bottom row. */
+const OUT_H = 14;
+const SIDE_PAD = 4;
+
+/**
+ * tall: the knob under the name; wide: beside it; line: everything on one line (a short screen in
+ * landscape with four rows, e.g. algorithm 1 on a small phone).
+ */
+export type BoxStyle = 'tall' | 'wide' | 'line';
+const STYLES: readonly BoxStyle[] = ['tall', 'wide', 'line'];
+/** Width / height a box may take in each style. */
+const ASPECT: Record<BoxStyle, { min: number; max: number }> = {
+  tall: { min: 0.5, max: 0.95 },
+  wide: { min: 1.8, max: 3 },
+  line: { min: 3.6, max: 6 },
+};
+/** The smallest box its content fits in (a narrow tall box stacks it all: see OperatorBox). */
+const MIN_BOX: Record<BoxStyle, { w: number; h: number }> = {
+  tall: { w: 48, h: 100 },
+  wide: { w: 132, h: 52 },
+  line: { w: 160, h: 32 },
+};
+const MAX_H: Record<BoxStyle, number> = { tall: 250, wide: 120, line: 48 };
+/** Prefer the roomier styles when they fit about as large. */
+const STYLE_WEIGHT: Record<BoxStyle, number> = { tall: 1, wide: 1, line: 0.6 };
+
+export interface BoardGeometry {
+  style: BoxStyle;
+  w: number;
+  h: number;
+  /** Each operator's box, top-left, in the board's px. */
+  boxes: Record<PanelOp, { x: number; y: number }>;
+}
+
+/**
+ * The least height the board needs for `algorithm` (its rows of one-line boxes): a shorter screen
+ * (a small phone in landscape) scrolls the board rather than shrinking the boxes further.
+ */
+export function boardMinHeight(algorithm: Algorithm): number {
+  const rows = layoutAlgorithm(algorithm).rows;
+  return TOP_PAD + OUT_H + rows * MIN_BOX.line.h + (rows - 1) * gapY(rows);
+}
+
+/** Lays `algorithm` out on a w × h board: the box style and size that give the largest boxes. */
+export function boardGeometry(algorithm: Algorithm, width: number, height: number): BoardGeometry {
+  const layout = layoutAlgorithm(algorithm);
+  const cols = layout.maxCol + 1;
+  const rows = layout.rows;
+  const gx = gapX(cols);
+  const maxW = (width - 2 * SIDE_PAD - FB_ARM - (cols - 1) * gx) / cols;
+  const gy = gapY(rows);
+  const maxH = (height - TOP_PAD - OUT_H - (rows - 1) * gy) / rows;
+  const sizeFor = (style: BoxStyle) => {
+    const { min, max } = ASPECT[style];
+    let h = Math.max(0, Math.min(maxH, MAX_H[style]));
+    const w = Math.max(0, Math.min(maxW, h * max));
+    // Not narrower than the style allows: lower instead.
+    if (w < h * min) h = w / min;
+    const fits = w >= MIN_BOX[style].w && h >= MIN_BOX[style].h;
+    return { style, w, h, score: w * h * (fits ? 1 : 0.1) * STYLE_WEIGHT[style] };
+  };
+  const best = STYLES.map(sizeFor).reduce((a, b) => (b.score > a.score ? b : a));
+  const { w, h } = best;
+  const layoutW = cols * w + (cols - 1) * gx + FB_ARM;
+  const layoutH = TOP_PAD + rows * h + (rows - 1) * gy + OUT_H;
+  const x0 = (width - layoutW) / 2;
+  const y0 = (height - layoutH) / 2 + TOP_PAD;
+  const boxes = {} as Record<PanelOp, { x: number; y: number }>;
+  for (const b of layout.boxes) {
+    boxes[b.op] = { x: x0 + b.col * (w + gx), y: y0 + (rows - 1 - b.row) * (h + gy) };
+  }
+  return { style: best.style, w, h, boxes };
+}
+
+// ---- an operator's box ----------------------------------------------------------------------------
+
+/** The frequency's place among the values the operator can take (log scale), for the knob. */
+function useFreqKnobValue(op: PanelOp): number {
+  const fixedN = useOpParam(op, OP.FIXED_FREQUENCY).param?.value;
+  const rangeN = useOpParam(op, OP.FIXED_FREQUENCY_RANGE).param?.value;
+  const coarseN = useOpParam(op, OP.FREQUENCY).param?.value;
+  const fineN = useOpParam(op, OP.FREQUENCY_FINE).param?.value;
+  const fixed = rawOf(OP_RANGES.FIXED_FREQUENCY, fixedN) !== 0;
+  const range = rawOf(OP_RANGES.FIXED_FREQUENCY_RANGE, rangeN);
+  const coarse = rawOf(OP_RANGES.FREQUENCY, coarseN);
+  const fine = rawOf(OP_RANGES.FREQUENCY_FINE, fineN);
+  const cands = freqCandidates(fixed, range);
+  const i = currentCandidateIndex(cands, { fixed, range, coarse, fine });
+  const lo = cands[0]?.value ?? 1;
+  const hi = cands.at(-1)?.value ?? 1;
+  const v = cands[i]?.value ?? lo;
+  return hi > lo && lo > 0 ? Math.log(v / lo) / Math.log(hi / lo) : 0;
+}
+
+/** On / Off as one switch, lit in the operator's colour. */
+function EnableToggle({ op, height }: { op: PanelOp; height: number }) {
+  const { locked } = usePanelStyle();
+  const control = useOpParam(op, OP.OPERATOR_ENABLE);
+  const on = rawOf(OP_RANGES.OPERATOR_ENABLE, control.param?.value) === 1;
+  const color = OP_COLORS[op];
+  return (
+    <ButtonBase
+      disableRipple
+      role="switch"
+      aria-checked={on}
+      aria-label={`OP${op} ${on ? 'on' : 'off'}`}
+      disabled={locked || control.param === undefined}
+      onClick={() => control.commit(normOf(OP_RANGES.OPERATOR_ENABLE, on ? 0 : 1))}
+      sx={{
+        height,
+        minWidth: 36,
+        px: 1,
+        borderRadius: `${height / 2}px`,
+        border: `1px solid ${on ? color : alpha(color, 0.45)}`,
+        bgcolor: on ? color : 'transparent',
+        color: on ? '#141414' : alpha(color, 0.85),
+        fontSize: 11,
+        fontWeight: 700,
+        letterSpacing: '0.08em',
+        lineHeight: 1,
+        // A finger-sized target around the small switch.
+        position: 'relative',
+        '&::after': { content: '""', position: 'absolute', inset: '-8px -4px' },
+      }}
+    >
+      {on ? 'ON' : 'OFF'}
+    </ButtonBase>
+  );
+}
+
+function FreqKnob({ op, size }: { op: PanelOp; size: number }) {
+  const { disabled, ...events } = useFreqDrag(op);
+  const text = useOpFreqText(op);
+  const value = useFreqKnobValue(op);
+  return (
+    <Box
+      role="slider"
+      aria-label={`OP${op} frequency`}
+      aria-valuetext={text}
+      {...events}
+      sx={{
+        touchAction: 'none',
+        cursor: disabled ? 'default' : 'ns-resize',
+        // A finger-sized target around small knobs.
+        p: '6px',
+        m: '-6px',
+      }}
+    >
+      <KnobArc value={value} size={size} color={OP_COLORS[op]} />
+    </Box>
+  );
+}
+
+function FreqText({ op, fontSize }: { op: PanelOp; fontSize: number }) {
+  const text = useOpFreqText(op);
+  return (
+    <Box
+      sx={{
+        fontFamily: monoFontFamily,
+        fontSize,
+        lineHeight: 1.1,
+        color: TEXT,
+        whiteSpace: 'nowrap',
+      }}
+    >
+      {text}
+    </Box>
+  );
+}
+
+function OperatorBox({ op, style, w, h }: { op: PanelOp; style: BoxStyle; w: number; h: number }) {
+  const color = OP_COLORS[op];
+  const on =
+    rawOf(OP_RANGES.OPERATOR_ENABLE, useOpParam(op, OP.OPERATOR_ENABLE).param?.value) === 1;
+  const tall = style === 'tall';
+  /** A narrow tall box (four in a row on a phone): the name over the switch. */
+  const narrow = tall && w < 76;
+  const line = style === 'line';
+  const knob = Math.round(
+    tall
+      ? Math.min(w * 0.62, h * (narrow ? 0.32 : 0.42))
+      : line
+        ? h - 8
+        : Math.min(h * 0.72, w * 0.32),
+  );
+  const fontSize = Math.round(line ? 12 : Math.max(10, Math.min(16, (tall ? w : h) * 0.16)));
+  const name = (
+    <Box sx={{ color, fontWeight: 700, fontSize: fontSize - 1, letterSpacing: '0.06em' }}>
+      {`OP${op}`}
+    </Box>
+  );
+  return (
+    <Box
+      aria-label={`OP${op}`}
+      sx={{
+        position: 'absolute',
+        boxSizing: 'border-box',
+        border: `1.5px solid ${color}`,
+        borderRadius: '6px',
+        bgcolor: alpha(color, OP_BOX_FILL_ALPHA),
+        display: 'flex',
+        flexDirection: tall ? 'column' : 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        p: narrow ? '6px 3px 8px' : tall ? '6px 6px 8px' : line ? '2px 8px' : '6px 10px',
+        gap: tall ? 0.5 : 1,
+      }}
+      style={{ width: w, height: h }}
+    >
+      {tall ? (
+        <>
+          <Box
+            sx={{
+              display: 'flex',
+              flexDirection: narrow ? 'column' : 'row',
+              alignItems: 'center',
+              gap: narrow ? 0.5 : 0.75,
+            }}
+          >
+            {name}
+            <EnableToggle op={op} height={narrow ? 20 : 22} />
+          </Box>
+          <Box
+            sx={{
+              opacity: on ? 1 : 0.4,
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              gap: 0.5,
+            }}
+          >
+            <FreqKnob op={op} size={knob} />
+            <FreqText op={op} fontSize={fontSize} />
+          </Box>
+        </>
+      ) : line ? (
+        <>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
+            {name}
+            <EnableToggle op={op} height={Math.min(22, h - 10)} />
+          </Box>
+          <Box sx={{ opacity: on ? 1 : 0.4, display: 'flex', alignItems: 'center', gap: 1 }}>
+            <FreqKnob op={op} size={knob} />
+            <Box sx={{ minWidth: fontSize * 3.6 }}>
+              <FreqText op={op} fontSize={fontSize} />
+            </Box>
+          </Box>
+        </>
+      ) : (
+        <>
+          <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 0.75 }}>
+            {name}
+            <EnableToggle op={op} height={22} />
+          </Box>
+          <Box sx={{ opacity: on ? 1 : 0.4, display: 'flex', alignItems: 'center', gap: 1.25 }}>
+            <FreqKnob op={op} size={knob} />
+            <Box sx={{ minWidth: fontSize * 4 }}>
+              <FreqText op={op} fontSize={fontSize} />
+            </Box>
+          </Box>
+        </>
+      )}
+    </Box>
+  );
+}
+
+// ---- the board ---------------------------------------------------------------------------------------
+
+function Board({ algorithm, feedbackOn }: { algorithm: Algorithm; feedbackOn: boolean }) {
+  const [measure, size] = useElementSize();
+  const g = boardGeometry(algorithm, size.w, size.h);
+  const ready = size.w > 0 && size.h > 0 && g.h > 0;
+  const cx = (op: PanelOp) => g.boxes[op].x + g.w / 2;
+  const top = (op: PanelOp) => g.boxes[op].y;
+  const bottom = (op: PanelOp) => g.boxes[op].y + g.h;
+  const fb = g.boxes[FEEDBACK_OP];
+  return (
+    <Box
+      ref={measure}
+      sx={{ position: 'relative', flex: 1, minWidth: 0 }}
+      style={{ minHeight: boardMinHeight(algorithm) }}
+    >
+      {ready && (
+        <>
+          <svg
+            width={size.w}
+            height={size.h}
+            aria-hidden
+            style={{ position: 'absolute', inset: 0, overflow: 'visible' }}
+          >
+            {algorithm.modulations.map((m) => {
+              const x1 = cx(m.from);
+              const y1 = bottom(m.from);
+              const x2 = cx(m.to);
+              const y2 = top(m.to);
+              const mid = (y1 + y2) / 2;
+              const d =
+                Math.abs(x1 - x2) < 0.5
+                  ? `M ${x1} ${y1} L ${x2} ${y2}`
+                  : `M ${x1} ${y1} L ${x1} ${mid} L ${x2} ${mid} L ${x2} ${y2}`;
+              return (
+                <path
+                  key={`${m.from}-${m.to}`}
+                  d={d}
+                  fill="none"
+                  stroke={VOICE_STRIP}
+                  strokeWidth={3}
+                />
+              );
+            })}
+            <path
+              d={`M ${fb.x + g.w} ${fb.y + g.h * 0.3} h ${FB_ARM * 0.75} V ${fb.y - 9} H ${cx(FEEDBACK_OP)} V ${fb.y}`}
+              fill="none"
+              stroke={VOICE_STRIP}
+              strokeWidth={2.5}
+              strokeDasharray={feedbackOn ? undefined : '4 4'}
+              opacity={feedbackOn ? 1 : 0.5}
+            />
+            {algorithm.carriers.map((op) => (
+              <path
+                key={`out-${op}`}
+                d={`M ${cx(op)} ${bottom(op)} v ${OUT_H - 4}`}
+                stroke={TEXT_SOFT}
+                strokeWidth={3}
+              />
+            ))}
+          </svg>
+          {PANEL_OPS.map((op) => (
+            <Box
+              key={op}
+              sx={{ position: 'absolute', left: 0, top: 0 }}
+              style={{ transform: `translate(${g.boxes[op].x}px, ${g.boxes[op].y}px)` }}
+            >
+              <OperatorBox op={op} style={g.style} w={g.w} h={g.h} />
+            </Box>
+          ))}
+        </>
+      )}
+    </Box>
+  );
+}
+
+// ---- the algorithm's ◀ ▶ and picker ---------------------------------------------------------------
+
+function StepButton({
+  dir,
+  disabled,
+  onClick,
+}: {
+  dir: -1 | 1;
+  disabled: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <ButtonBase
+      onClick={onClick}
+      disabled={disabled}
+      aria-label={dir < 0 ? 'Previous algorithm' : 'Next algorithm'}
+      sx={{
+        width: 40,
+        height: 40,
+        flexShrink: 0,
+        borderRadius: '6px',
+        border: '1px solid rgba(255,255,255,0.25)',
+        bgcolor: '#2a2a2a',
+        color: TEXT,
+        fontSize: 14,
+        '&.Mui-disabled': { opacity: 0.3 },
+      }}
+    >
+      {dir < 0 ? '◀' : '▶'}
+    </ButtonBase>
+  );
+}
+
+function AlgorithmChooser({ vertical }: { vertical: boolean }) {
+  const control = useParam(VOICE.ALGORITHM);
+  const { missing } = useActiveInstance();
+  const [open, setOpen] = useState(false);
+  const index = algorithmIndex(control.param?.value ?? 0);
+  const algorithm = ALGORITHMS[index];
+  const disabled = missing || control.param === undefined;
+  const last = ALGORITHMS.length - 1;
+  const select = (i: number) => control.commit(Math.min(last, Math.max(0, i)) / last);
+  return (
+    <Box
+      sx={{
+        display: 'flex',
+        flexDirection: vertical ? 'column' : 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 1,
+        flexShrink: 0,
+      }}
+    >
+      <StepButton dir={-1} disabled={disabled || index === 0} onClick={() => select(index - 1)} />
+      <ButtonBase
+        disableRipple
+        disabled={disabled}
+        onClick={() => setOpen(true)}
+        aria-label={`Algorithm ${algorithm.label}: choose another`}
+        sx={{
+          gap: 1,
+          px: 1,
+          height: vertical ? 'auto' : 48,
+          py: vertical ? 0.75 : 0,
+          flexDirection: vertical ? 'column' : 'row',
+          borderRadius: '6px',
+          border: `1px solid ${alpha(TEXT_SOFT, 0.3)}`,
+        }}
+      >
+        <Box sx={{ width: 44, height: 40 }}>
+          <AlgorithmDiagram algorithm={algorithm} boxSize={14} selected />
+        </Box>
+        <Box sx={{ fontFamily: monoFontFamily, fontSize: 20, color: TEXT, lineHeight: 1 }}>
+          {algorithm.label}
+        </Box>
+      </ButtonBase>
+      <StepButton dir={1} disabled={disabled || index === last} onClick={() => select(index + 1)} />
+      <AlgorithmPicker open={open} value={index} onSelect={select} onClose={() => setOpen(false)} />
+    </Box>
+  );
+}
+
+// ---- the page -------------------------------------------------------------------------------------
+
+export function AlgPage() {
+  // One justified effect: the faceplate's noise bitmap is drawn once (a canvas, outside React).
+  useEffect(prepareBrushedNoise, []);
+  const [measure, size] = useElementSize();
+  const algorithm = ALGORITHMS[algorithmIndex(useParam(VOICE.ALGORITHM).param?.value ?? 0)];
+  const feedbackOn = rawOf(VOICE_RANGES.FEEDBACK, useParam(VOICE.FEEDBACK).param?.value) > 0;
+  const portrait = size.w < size.h;
+  // The ◀ ▶ and Feedback grow with the screen as the other pages' controls do (a tablet: ×1.6).
+  const sideZoom = Math.min(1.6, Math.max(1, Math.min(size.w, size.h) / 420));
+  return (
+    <VoicePanel>
+      <Box
+        ref={measure}
+        sx={{
+          flex: 1,
+          minHeight: 0,
+          minWidth: 0,
+          display: 'flex',
+          borderRadius: 1,
+          bgcolor: '#0b0b0b',
+          p: '10px',
+          ...metalFaceplateSx,
+        }}
+      >
+        <Section title="ALGORITHM" sx={{ flex: 1, minWidth: 0 }}>
+          <Box
+            sx={{
+              flex: 1,
+              minWidth: 0,
+              minHeight: 0,
+              display: 'flex',
+              flexDirection: portrait ? 'column' : 'row',
+              gap: 1,
+              pt: 0.5,
+            }}
+          >
+            <Box sx={{ display: 'flex', justifyContent: 'center' }} style={{ zoom: sideZoom }}>
+              <AlgorithmChooser vertical={!portrait} />
+            </Box>
+            <Box
+              sx={{
+                flex: 1,
+                minHeight: 0,
+                minWidth: 0,
+                display: 'flex',
+                gap: 1,
+                // Only on a very short screen (see boardMinHeight); never sideways.
+                overflowY: 'auto',
+                overflowX: 'hidden',
+              }}
+            >
+              <Board algorithm={algorithm} feedbackOn={feedbackOn} />
+              <Box sx={{ display: 'flex', flexShrink: 0 }} style={{ zoom: sideZoom }}>
+                <Fader p={{ id: VOICE.FEEDBACK }} label="Feedback" scale="none" />
+              </Box>
+            </Box>
+          </Box>
+        </Section>
+      </Box>
+    </VoicePanel>
+  );
+}

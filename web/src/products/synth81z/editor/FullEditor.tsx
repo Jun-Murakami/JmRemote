@@ -32,7 +32,7 @@ import {
 } from './sections';
 
 /** VOLUME: -30 .. +12 dB, marked as the plugin's (12 / 0 / -8 / -16 / -24). */
-const SYNTH81Z_MASTER: MasterRange = { maxDb: 12, marks: [12, 0, -8, -16, -24] };
+export const SYNTH81Z_MASTER: MasterRange = { maxDb: 12, marks: [12, 0, -8, -16, -24] };
 
 /** The plugin window's content width at full size (its 1420 px window less the frame). */
 export const PANEL_W = 1388;
@@ -117,7 +117,12 @@ function OperatorBlock() {
 }
 
 /** PERFORMANCE: what the plugin shows in place of the voice editor, and the way back. */
-function PerformanceNotice() {
+export function PerformanceNotice({
+  shared = 'the effects and VOLUME below work in both modes.',
+}: {
+  /** What still works in PERFORMANCE on this screen. */
+  shared?: string;
+} = {}) {
   return (
     <Box
       role="note"
@@ -136,9 +141,7 @@ function PerformanceNotice() {
       <Box component="span" sx={{ fontWeight: 700, letterSpacing: '0.1em', color: '#e0e0e0' }}>
         PERFORMANCE
       </Box>
-      {
-        " — the parts are edited in the plugin's mixer. Switch to SINGLE to edit the voice here; the effects and VOLUME below work in both modes."
-      }
+      {` — the parts are edited in the plugin's mixer. Switch to SINGLE to edit the voice here; ${shared}`}
     </Box>
   );
 }

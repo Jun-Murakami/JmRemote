@@ -254,49 +254,67 @@ function AmpEnableColumn() {
   );
 }
 
-export function LfoSection() {
+/**
+ * LFO. On a page (`page`) it stands alone (no shared border); `part` splits it in two for a page in
+ * portrait: the wave, speed, delay and Amp Enable, then the depths and sensitivities.
+ */
+export function LfoSection({
+  page = false,
+  part = 'all',
+}: {
+  page?: boolean;
+  part?: 'all' | 'wave' | 'depth';
+} = {}) {
+  const wave = part !== 'depth';
+  const depth = part !== 'wave';
   return (
-    <Section title="LFO" spread sx={JOIN_TOP}>
-      <SelectorStack
-        width={40}
-        top={{
-          p: vp(VOICE.LFO_WAVE),
-          label: 'Wave\nForm',
-          options: LFO_WAVE_LABELS,
-          render: lfoWaveOption,
-        }}
-        bottom={{
-          p: vp(VOICE.LFO_SYNC),
-          label: 'Sync',
-          options: ON_OFF_LABELS,
-          valueOrder: ON_OFF_ORDER,
-        }}
-      />
-      <Fader p={vp(VOICE.LFO_SPEED)} label="Speed" scale="none" />
-      <Fader p={vp(VOICE.LFO_DELAY)} label="Delay" scale="none" />
-      <Fader p={vp(VOICE.LFO_PITCH_MOD_DEPTH)} label={'Pitch\nDepth'} scale="none" />
-      <Fader p={vp(VOICE.PITCH_MOD_SENSITIVITY)} label={'Pitch\nSens'} scale="none" />
-      <Fader p={vp(VOICE.LFO_AMP_MOD_DEPTH)} label={'Amp\nDepth'} scale="none" />
-      <Fader p={vp(VOICE.AMP_MOD_SENSITIVITY)} label={'Amp\nSens'} scale="none" />
-      <AmpEnableColumn />
+    <Section
+      title={part === 'depth' ? 'LFO DEPTH / SENS' : 'LFO'}
+      spread
+      sx={page ? undefined : JOIN_TOP}
+    >
+      {wave && (
+        <SelectorStack
+          width={40}
+          top={{
+            p: vp(VOICE.LFO_WAVE),
+            label: 'Wave\nForm',
+            options: LFO_WAVE_LABELS,
+            render: lfoWaveOption,
+          }}
+          bottom={{
+            p: vp(VOICE.LFO_SYNC),
+            label: 'Sync',
+            options: ON_OFF_LABELS,
+            valueOrder: ON_OFF_ORDER,
+          }}
+        />
+      )}
+      {wave && <Fader p={vp(VOICE.LFO_SPEED)} label="Speed" scale="none" />}
+      {wave && <Fader p={vp(VOICE.LFO_DELAY)} label="Delay" scale="none" />}
+      {depth && <Fader p={vp(VOICE.LFO_PITCH_MOD_DEPTH)} label={'Pitch\nDepth'} scale="none" />}
+      {depth && <Fader p={vp(VOICE.PITCH_MOD_SENSITIVITY)} label={'Pitch\nSens'} scale="none" />}
+      {depth && <Fader p={vp(VOICE.LFO_AMP_MOD_DEPTH)} label={'Amp\nDepth'} scale="none" />}
+      {depth && <Fader p={vp(VOICE.AMP_MOD_SENSITIVITY)} label={'Amp\nSens'} scale="none" />}
+      {wave && <AmpEnableColumn />}
     </Section>
   );
 }
 
 // ---- MOD WHEEL / PORTAMENT / FUNCTION ------------------------------------------------------------
 
-export function ModWheelSection() {
+export function ModWheelSection({ page = false }: { page?: boolean } = {}) {
   return (
-    <Section title="MOD WHEEL" spread sx={JOIN_TOP}>
+    <Section title="MOD WHEEL" spread sx={page ? undefined : JOIN_TOP}>
       <Fader p={vp(VOICE.MOD_WHEEL_PITCH)} label={'Pitch\nRange'} scale="none" />
       <Fader p={vp(VOICE.MOD_WHEEL_AMPLITUDE)} label={'Amp\nRange'} scale="none" />
     </Section>
   );
 }
 
-export function PortamentoSection() {
+export function PortamentoSection({ page = false }: { page?: boolean } = {}) {
   return (
-    <Section title="PORTAMENT" spread joinLeft sx={JOIN_TOP}>
+    <Section title="PORTAMENT" spread joinLeft={!page} sx={page ? undefined : JOIN_TOP}>
       <SelectorStack
         width={54}
         top={{ p: vp(VOICE.POLY_MONO), label: 'Mono/\nPoly', options: POLY_MONO_LABELS }}
@@ -344,10 +362,10 @@ function HardwareParamsButton({ onOpen }: { onOpen: () => void }) {
   );
 }
 
-export function FunctionSection() {
+export function FunctionSection({ page = false }: { page?: boolean } = {}) {
   const [open, setOpen] = useState(false);
   return (
-    <Section title="FUNCTION" spread joinLeft sx={JOIN_TOP}>
+    <Section title="FUNCTION" spread joinLeft={!page} sx={page ? undefined : JOIN_TOP}>
       <Fader p={vp(VOICE.PITCH_BEND_RANGE)} label={'Bend\nRange'} scale="none" />
       <Fader p={vp(VOICE.TRANSPOSE)} label="Transpose" scale="none" bipolar />
       <HardwareParamsButton onOpen={() => setOpen(true)} />
@@ -533,17 +551,32 @@ function Cell({ children, divider = false }: { children: ReactNode; divider?: bo
 }
 
 /** FIXED RANGE dims while the operator is a ratio (it still moves, to set it up beforehand). */
-function FixedRangeFader({ op }: { op: PanelOp }) {
+export function FixedRangeFader({ op, labelled = false }: { op: PanelOp; labelled?: boolean }) {
   const fixed = rawOf(OP_RANGES.FIXED_FREQUENCY, useOpParam(op, OP.FIXED_FREQUENCY).param?.value);
   return (
     <Box sx={{ display: 'flex', opacity: fixed ? 1 : 0.45, transition: 'opacity 140ms ease' }}>
-      <Fader p={opp(op, OP.FIXED_FREQUENCY_RANGE)} label="Fixed Range" hideLabel scale="none" />
+      <Fader
+        p={opp(op, OP.FIXED_FREQUENCY_RANGE)}
+        label={'Fixed\nRange'}
+        hideLabel={!labelled}
+        scale="none"
+      />
     </Box>
   );
 }
 
-function EgKnob({ op, name, label }: { op: PanelOp; name: OpParam; label: string }) {
-  return <Knob p={opp(op, name)} label={label} size={26} labelHeight={12} />;
+export function EgKnob({
+  op,
+  name,
+  label,
+  size = 26,
+}: {
+  op: PanelOp;
+  name: OpParam;
+  label: string;
+  size?: number;
+}) {
+  return <Knob p={opp(op, name)} label={label} size={size} labelHeight={12} />;
 }
 
 export function OperatorRow({ op, height }: { op: PanelOp; height: number }) {
