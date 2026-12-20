@@ -2,11 +2,14 @@
 
 #include "jmremote/Client.h"
 #include <juce_audio_processors/juce_audio_processors.h>
+#include <algorithm>
 #include <atomic>
 #include <functional>
+#include <iterator>
 #include <memory>
 #include <string>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace jmremote {
@@ -74,6 +77,7 @@ public:
             }
         }
         dirtyFlags_ = std::make_unique<std::atomic<bool>[]>(paramList_.size());
+        pendingOrigin_.assign(paramList_.size(), std::string());
         for (size_t i = 0; i < paramList_.size(); ++i) {
             dirtyFlags_[i].store(false, std::memory_order_relaxed);
             apvts_.addParameterListener(paramList_[i]->paramID, this);
@@ -186,10 +190,12 @@ public:
         cbs.onParamSet = [this, aliveFlag](const std::string& paramId, double norm, const std::string& origin) {
             juce::MessageManager::callAsync([this, aliveFlag, paramId, norm, origin]() {
                 if (!aliveFlag->load(std::memory_order_acquire)) return;
-                if (auto* p = findParam(paramId)) {
-                    lastOriginClientId_ = origin;
-                    p->setValueNotifyingHost(static_cast<float>(norm));
-                }
+                auto it = idToIndex_.find(paramId);
+                if (it == idToIndex_.end()) return;
+                // Remembered for this parameter only, until the next drain (timerCallback): a
+                // set that changes nothing (the same value again) leaves no trace behind.
+                pendingOrigin_[it->second] = origin;
+                paramList_[it->second]->setValueNotifyingHost(static_cast<float>(norm));
             });
         };
         cbs.onParamEnd = [this, aliveFlag](const std::string& paramId) {
@@ -264,24 +270,31 @@ private:
         }
     }
 
-    // Message thread 30Hz drain
+    // Message thread 30Hz drain. Changes go out grouped by the phone whose param.set caused them
+    // ("" = the host, the plugin's own editor or automation). The phone skips updates marked as
+    // its own, so a change made in the plugin must never carry a phone's ID: each parameter's
+    // origin lasts one drain, whether or not the value changed (as the iPlug2 adapter does).
     void timerCallback() override {
         if (!client_.isConnected()) return;
-        std::vector<ParamChange> batch;
+        std::vector<std::pair<std::string, std::vector<ParamChange>>> batches;
         for (size_t i = 0; i < paramList_.size(); ++i) {
-            if (dirtyFlags_[i].exchange(false, std::memory_order_acq_rel)) {
-                auto* p = paramList_[i];
-                ParamChange ch;
-                ch.id = p->paramID.toStdString();
-                ch.value = static_cast<double>(p->getValue());
-                ch.displayText = p->getCurrentValueAsText().toStdString();
-                batch.push_back(std::move(ch));
+            std::string origin;
+            origin.swap(pendingOrigin_[i]);
+            if (!dirtyFlags_[i].exchange(false, std::memory_order_acq_rel)) continue;
+            auto* p = paramList_[i];
+            ParamChange ch;
+            ch.id = p->paramID.toStdString();
+            ch.value = static_cast<double>(p->getValue());
+            ch.displayText = p->getCurrentValueAsText().toStdString();
+            auto it = std::find_if(batches.begin(), batches.end(),
+                                   [&origin](const auto& batch) { return batch.first == origin; });
+            if (it == batches.end()) {
+                batches.emplace_back(origin, std::vector<ParamChange>{});
+                it = std::prev(batches.end());
             }
+            it->second.push_back(std::move(ch));
         }
-        if (!batch.empty()) {
-            client_.sendParamUpdates(batch, lastOriginClientId_);
-            lastOriginClientId_.clear();
-        }
+        for (const auto& [origin, batch] : batches) client_.sendParamUpdates(batch, origin);
     }
 
     juce::AudioProcessorValueTreeState& apvts_;
@@ -303,7 +316,8 @@ private:
     std::shared_ptr<std::atomic<bool>> alive_;
     std::atomic<bool> enabled_{ false };
     std::atomic<bool> meterSubscribed_{ false };
-    std::string lastOriginClientId_;
+    /// Per parameter: the phone whose param.set arrived since the last drain (message thread).
+    std::vector<std::string> pendingOrigin_;
 
     CommandHandler commandHandler_;
     MeterCallback meterCb_;

@@ -81,7 +81,7 @@ JmRemote/cpp/
   - `param.begin` → `param->beginChangeGesture()`
   - `param.set` → `param->setValueNotifyingHost(normalizedValue)`
   - `param.end` → `param->endChangeGesture()`
-- 操作元の `clientId` を記録し、直後の変更通知へ `originClientId` を付与する。
+- 操作元の `clientId` をパラメータごとに記録し、次の変更通知（30Hz）で、そのパラメータの変更にだけ `originClientId` を付与する。記録は値が変わらなくても通知のたびに消す（iPlug2 アダプタの `pendingOrigin` と同じ）。スマホは自分の ID が付いた通知を自分の操作のこだまとして捨てるので、記録が残るとプラグイン側の次の変更がスマホに届かなくなる（以前は全パラメータで 1 つの記録を持ち、同じ値の `param.set` では消えず、ON / OFF がスマホとプラグインで逆に見えることがあった）。
 
 ### DAW のトラック名・色
 スマホのインスタンス一覧で、同じプラグインの複数インスタンスを見分けるために使う（`plugin.register` の `trackName` / `trackColor` と `track.update`、[02 §3.1・§3.3](02-protocol.md)）。
