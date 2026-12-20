@@ -96,7 +96,7 @@
        - 行の高さは `grow` の比で分け、grow 1 の行が最小の高さ（ページごと 150〜340px）を下回らない倍率にする。
        - **MOD**（`editor/ModPage.tsx`）: LFO-1・VCO MOD・PWM。縦向きは LFO-1 と VCO MOD を 1 段目に並べ、PWM を 2 段目。横向きはプラグインと同じく 1 段に 3 つ。
        - **VCO**（`editor/pages.tsx`）: KEY FOLLOW・VCO-1・VCO-2・MIXER と SYNC（ページでは SYNC を独立したセクションにする）。縦向きは KEY FOLLOW・SYNC・MIXER、VCO-1、VCO-2 の 3 段。タブレットの横向きは 2 段（上に KEY FOLLOW・SYNC・MIXER、下に VCO-1・VCO-2）。スマホの横向きは 1 段（SYNC は VCO-1 と VCO-2 の間）。
-       - **VCF**: HPF と VCF。縦向きは HPF の横に VCF を置き、VCF の 7 つを 2 行に分ける（FREQ・RES・ENV・POL と ENV・LFO-1・KEY FOLLOW）。横向きは 1 段。
+       - **VCF**: HPF と VCF。縦向きは逆 L 字: HPF を左上、VCF の 1 行目（FREQ・RES・ENV SOURCE・ENV POL）をその右に置き、2 行目（ENV・LFO-1・KEY FOLLOW）は HPF の下まで全幅に広げる（`HpfVcfPortrait`）。1 行目はタイトルの帯の分だけ高くしてあり、HPF も含めてページのフェーダーはすべて同じ長さ。横向きは 1 段。VCF の 2 つの切り替えは、下の ENV フェーダー（量）と区別するため `ENV\nSOURCE`・`ENV\nPOL`（プラグインも同じ）。
        - **VCA**: VCA・DYNAMICS・ENV-1・ENV-2。縦向きは VCA と DYNAMICS、ENV-1、ENV-2 の 3 段。タブレットの横向きは 2 段（上に VCA・DYNAMICS、下に ENV-1・ENV-2）。スマホの横向きは 1 段。タブレットかどうかは、横向きのページの高さ（480px 以上。`TABLET_PAGE_MIN_H`）で決める。
        - **EFFECT**: Synth-80 FX ビューの金属パネル（`FxPanel`。液晶のチェーンと選んだスロット、PATCH VOLUME、VOLUME とメーター）をそのまま使い、EFFECT CHAIN の行の右に EFFECT LOCK を足す。
        - **GLOBAL**: MASTER〜MOD & AFTER TOUCH と、液晶の OVERSAMPLING / POLYPHONY。水色の帯で、Lower の暗転はしない（演奏系は編集中のトーン）。縦向きは 4 段（液晶は MOD & AFTER TOUCH の横で 2 つを縦に積む）、横向きはプラグインの演奏系の段を 2 段に。

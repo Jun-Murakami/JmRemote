@@ -29,6 +29,8 @@ export interface PageArrangement {
 
 const GAP = 6;
 const PAD = 10;
+/** The space between a page's sections (plugin px). */
+export const PAGE_GAP = GAP;
 
 /**
  * A landscape page box at least this tall (screen px) is a tablet's: pages that give a `tablet`

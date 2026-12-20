@@ -22,6 +22,7 @@ import {
   EnvSection,
   GlideSection,
   HpfSection,
+  HpfVcfPortrait,
   KeyFollowSection,
   KeyModeSection,
   MasterSection,
@@ -79,17 +80,11 @@ export function VcoPage({ slot }: { slot: ToneSlot }) {
 
 // ---- VCF: HPF and VCF ---------------------------------------------------------------------------
 
-/** Portrait: HPF beside VCF, whose seven controls go on two lines. */
+/** Portrait: HPF and VCF as a reverse L (HPF beside VCF's first line, VCF's amounts below both),
+ *  so HPF's fader is as long as VCF's. */
 export const VCF_PORTRAIT: PageArrangement = {
   minRowH: 340,
-  rows: [
-    {
-      items: [
-        item('hpf', <HpfSection page />, 0.6, 62),
-        item('vcf', <VcfSection page twoLines />, 2, 190),
-      ],
-    },
-  ],
+  rows: [{ items: [item('hpf-vcf', <HpfVcfPortrait />, 1, 260)] }],
 };
 
 /** Landscape: one row as the plugin. */

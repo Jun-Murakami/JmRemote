@@ -8,6 +8,7 @@
 // the SYNC switch laid over their divider; on a page each section stands alone and SYNC has a
 // section of its own.
 import Box from '@mui/material/Box';
+import { useEffect, useRef, useState } from 'react';
 import { GLOBAL } from '../params';
 import { EnvelopePanel, Lfo1RateFader, Lfo2RateKnob, Muted, VcoRange } from './compound';
 import {
@@ -32,6 +33,7 @@ import {
   VCO2_WAVES,
 } from './labels';
 import { KEY_MODE_WHOLE, keyModeIndex, useKeyModeParam, useSectionParam } from './model';
+import { PAGE_GAP } from './PageLayout';
 import { Fader, Knob, polarityOption, Section, Selector, waveOption } from './panel';
 
 export interface SectionProps {
@@ -199,59 +201,124 @@ export function HpfSection({ page }: SectionProps) {
   );
 }
 
-/**
- * VCF. `twoLines` (a page in portrait): the cutoff, resonance and the envelope's choice on the
- * first line, the three amounts on the second, so the section fits a phone's width.
- */
-export function VcfSection({ page, twoLines = false }: SectionProps & { twoLines?: boolean }) {
-  const first = (
+/** VCF's first part: cutoff, resonance, and the envelope's source and polarity. The two switches
+ *  say ENV in their labels: the ENV fader below (the amount) is a different thing. */
+function VcfFirstLine({ page }: SectionProps) {
+  return (
     <>
       <Fader p={{ tone: 'VCF_CUTOFF' }} label="FREQ" scale="left" />
       <Fader p={{ tone: 'VCF_RESONANCE' }} label="RES" scale="right" />
       <Selector
         p={{ tone: 'VCF_ENV_SELECT' }}
-        label="ENV"
+        label={'ENV\nSOURCE'}
         options={VCF_ENV_LABELS}
         rows={selectorRows(page, VCF_ENV_LABELS.length)}
       />
       <Selector
         p={{ tone: 'VCF_ENV_POLARITY' }}
-        label="POL"
+        label={'ENV\nPOL'}
         options={POLARITY_LABELS}
         rows={selectorRows(page, POLARITY_LABELS.length)}
         render={polarityOption}
       />
     </>
   );
-  const second = (
+}
+
+/** VCF's amounts: envelope, LFO-1 and key follow. */
+function VcfSecondLine() {
+  return (
     <>
       <Fader p={{ tone: 'VCF_ENV_AMOUNT' }} label="ENV" scale="left" />
       <Fader p={{ tone: 'VCF_LFO_AMOUNT' }} label="LFO-1" scale="none" />
       <Fader p={{ tone: 'VCF_KEY_FOLLOW' }} label={'KEY\nFOLLOW'} scale="right" />
     </>
   );
-  if (!twoLines) {
-    return (
-      <Section title="VCF" spread={page}>
-        {first}
-        {second}
-      </Section>
-    );
-  }
-  const line = {
-    flex: 1,
-    minHeight: 0,
-    display: 'flex',
-    alignItems: 'stretch',
-    justifyContent: 'space-evenly',
-  } as const;
+}
+
+/** VCF in one row (Full mode and pages in landscape). */
+export function VcfSection({ page }: SectionProps) {
   return (
-    <Section title="VCF" spread>
-      <Box sx={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 1 }}>
-        <Box sx={line}>{first}</Box>
-        <Box sx={line}>{second}</Box>
-      </Box>
+    <Section title="VCF" spread={page}>
+      <VcfFirstLine page={page} />
+      <VcfSecondLine />
     </Section>
+  );
+}
+
+/** Height (plugin px) a section's title strip takes above its controls (Section's padding top). */
+const SECTION_TITLE_H = 22;
+/** Space (plugin px) above VCF's second line, where it has no title of its own. */
+const SECOND_LINE_TOP = 8;
+/** Section's padding below its controls (pb 0.6). */
+const SECTION_PAD_BOTTOM = 4.8;
+const SECTION_BORDER = '1px solid rgba(255,255,255,0.1)';
+
+/**
+ * A page in portrait: HPF and VCF as a reverse L. HPF sits top-left beside VCF's first line, as
+ * tall as it (same fader length); VCF's amounts run along the whole bottom, under HPF too. The
+ * top line is taller by the title strip, so every fader on the page has the same length.
+ */
+export function HpfVcfPortrait() {
+  const hpfRef = useRef<HTMLDivElement | null>(null);
+  const [hpfW, setHpfW] = useState(0);
+  // One justified effect: measures HPF's width (external system), where the L's inner border runs.
+  useEffect(() => {
+    const el = hpfRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver((entries) => {
+      const w = entries[0]?.borderBoxSize?.[0]?.inlineSize ?? el.offsetWidth;
+      setHpfW((prev) => (prev === w ? prev : w));
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  // Each line's fader length is its height less what sits around the faders: the top line loses
+  // the title strip, the gap under HPF and the section's padding below; the bottom one its top
+  // space, padding and border. A flex item's padding and border count in its base size, so the
+  // bottom box starts at those; the top line's basis is set so both get the same fader length.
+  const topExtra = SECTION_TITLE_H + PAGE_GAP + SECTION_PAD_BOTTOM + 1;
+  return (
+    <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
+      <Box sx={{ display: 'flex', gap: `${PAGE_GAP}px`, flex: `1 1 ${topExtra}px`, minHeight: 0 }}>
+        <Box ref={hpfRef} sx={{ flex: '0.6 1 0', minWidth: 62, pb: `${PAGE_GAP}px` }}>
+          <HpfSection page />
+        </Box>
+        <Box sx={{ flex: '2 1 0', minWidth: 0 }}>
+          <Section
+            title="VCF"
+            spread
+            sx={{ borderBottomWidth: 0, pb: `${PAGE_GAP + SECTION_PAD_BOTTOM}px` }}
+          >
+            <VcfFirstLine page />
+          </Section>
+        </Box>
+      </Box>
+      <Box
+        sx={{
+          position: 'relative',
+          flex: '1 1 0',
+          minHeight: 0,
+          border: SECTION_BORDER,
+          borderTopWidth: 0,
+          px: 0.75,
+          pt: `${SECOND_LINE_TOP}px`,
+          pb: `${SECTION_PAD_BOTTOM}px`,
+          display: 'flex',
+          alignItems: 'stretch',
+          justifyContent: 'space-evenly',
+          gap: 0.4,
+        }}
+      >
+        {/* The L's inner border: under HPF, up to where VCF's first line begins. */}
+        <Box
+          aria-hidden="true"
+          sx={{ position: 'absolute', top: 0, left: '-1px', borderTop: SECTION_BORDER }}
+          style={{ width: hpfW + PAGE_GAP + 1 }}
+        />
+        <VcfSecondLine />
+      </Box>
+    </Box>
   );
 }
 
