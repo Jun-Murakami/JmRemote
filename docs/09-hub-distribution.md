@@ -38,7 +38,7 @@ cargo build -p jmremote-hub-tauri
 | ハブ ID | `hub-id` ファイルに永続化。Tauri 版と CLI 版で共通（Windows / macOS は `hub.json` と同じフォルダ、Linux は `$XDG_CONFIG_HOME/jmremote`） |
 | 管理ウィンドウ | 880×680 の 2 カラム。左にペアリング（QR と説明・待ち受け先・ネットワーク選択を横並び）、デバイス一覧、接続の注意書き。右にプラグイン一覧（トラック色・プラグイン名・トラック名・フォーマット・短縮 ID）。並び順はスマホでドラッグした順（ハブが `instance-order.json` に保存。最初は接続した順）。承認依頼が来ると QR の枠を承認カードに差し替える（QR はその時点で使用済み）。左右は等分。デバイス一覧は左カラムの空きを埋め、多いときは一覧の中だけがスクロールする。終了ボタンはどのスクロール領域にも入らないフッターの右端。幅 720px 未満では 1 列に積み、フッターの上だけがスクロールする。表記は「Device」（スマホに限らずタブレットも使うため） |
 | ウィンドウを閉じる | 非表示にするだけ（トレイに常駐し、ハブは動き続ける） |
-| トレイ | 左クリックでウィンドウ表示。メニュー：Show Window / Renew QR Code / Quit JmRemote Hub |
+| トレイ | 左クリックでウィンドウ表示。メニュー：Show Window / Renew QR Code / Quit JmRemote Hub。アイコンは macOS ではテンプレート画像（白黒をメニューバーが塗り分ける）、Windows ではアプリのアイコン（§4「アイコン」） |
 | 言語・見た目 | 英語のみ。Zero シリーズのデザインシステム（`web/src/design/`、ADR-11）。OS の設定にかかわらず常にダーク（ウィンドウ枠は `tauri.conf.json` の `theme: "Dark"`、ページは `color-scheme: dark`。明るいタイトルバーの下だと灰色の地とクレジットが暗く沈んで見えるため） |
 | クレジットとライセンス | 右上の「by Jun Murakami」で About／ライセンスダイアログを開く（プラグインと同じ）。ハブ自身（v、開発者、Made with Tauri、MIT License、ソースへのリンク、無保証の文言）、Backend Dependencies（アプリにリンクされる Rust クレート。入っている OS 付き）、Frontend Dependencies（2 つの web バンドルの npm パッケージ）。ライセンス名を押すと本文が開く（一度に 1 つ）。一覧はダイアログを初めて開いたときに読み込む（別チャンク）。リンクは `open_external` コマンドで OS のブラウザに開く（https のみ。ウィンドウ自身には opener の権限を与えていない） |
 | ライセンス一覧の生成 | `web/scripts/generate-licenses.ts`（`bun run licenses`。`bun run build:admin` が先に実行する）。npm は `package.json` の `dependencies` から `node_modules` を Node と同じ規則でたどり、Rust は `cargo metadata` で `jmremote-hub-tauri` から通常の依存だけをたどる（ビルドスクリプト・dev 依存・proc macro はバイナリに入らないので除く。Windows / macOS / Linux それぞれのターゲットで）。各パッケージの LICENSE 系ファイル（`A AND B` なら全部）と NOTICE を本文として入れ、同じ本文は 1 回だけ保存する。crates.io の公開物にライセンスファイルがないクレート（objc2 系、webview2-com など）は、宣言されたライセンスの標準の本文（`web/scripts/license-texts/`、選べるなら MIT）に作者名の著作権行を付けて入れ、ダイアログでもその旨を出す。それ以外で本文が見つからなければ失敗する。出力 `web/src/admin/third-party-licenses.json` はコミットし、依存が変わったときだけ差分が出る（`--check` で古いかどうかを確かめられる） |
@@ -52,7 +52,33 @@ cargo build -p jmremote-hub-tauri
 
 ## 4. 配布用ビルド
 
-Tauri の配布物は Tauri CLI（`cargo install tauri-cli --version "^2"`）で作る。アイコンは `hub/apps/hub-tauri/icons/`（仮のデザイン。正式なアイコンができたら `tauri icon` で一式を作り直す）。
+Tauri の配布物は Tauri CLI（`cargo install tauri-cli --version "^2"`）で作る。
+
+### アイコン（`hub/apps/hub-tauri/icons/`）
+
+Zero シリーズと MixCompare のインストーラーのアイコン（スイッチのレバー、各製品の `cmake/icon.png`、1024 px）を使う。元の絵は `icons/source/app-icon.png`。
+
+| 用途 | ファイル | 作り方 |
+| :--- | :--- | :--- |
+| Windows・Linux のアプリ（exe のアイコン、タスクバー、トレイ） | `icon.ico`・`32x32.png`・`128x128.png`・`128x128@2x.png`・`icon.png` | 元の絵のまま `cargo tauri icon`（製品のインストーラーと同じ見た目） |
+| macOS のアプリ（Dock・Finder） | `icon.icns` | `icons/source/app-icon-macos.png` を `cargo tauri icon` に通し、`icon.icns` だけを使う |
+| macOS のメニューバー（トレイ） | `tray-template.png` | `icons/source/make-macos-icons.swift` が描く（下記） |
+
+- **macOS のアプリアイコン**：macOS 26 以降は、アプリのアイコンをシステムの角丸（スクワークル）で切り抜く。形の合わないアイコン（REAPER など）は灰色の角丸の中に縮めて置かれる。元の絵はタイルの縁取りと外側の光を持つため、切り抜くと左右の端に縁取りの暗い線が残る。そこで、タイルの内側だけを Apple の格子（1024 の中央に 824 の角丸、角は連続曲率）に収めた `app-icon-macos.png` を作り、そこから `icon.icns` を作る。macOS 27.2 で、灰色の枠に入らず縁取りも出ないことを確かめた（NSWorkspace が描くアイコンで比較）。
+- **macOS のメニューバー**：メニューバーのアイコンは白固定ではなく、黒と透明だけのテンプレート画像にする。macOS がメニューバーの明暗に合わせて白か黒で描く（`TrayIconBuilder::icon_templated`）。44×44 px（22pt。tray-icon は高さ 22pt を上限に「ピクセル数 ÷ 1」で描く）で、絵は 34 px（17pt。Human Interface Guidelines の目安は 16pt 前後）。タイルの枠（線 3 px）とレバーの塗りで描き、レバーの中に見える辺（面取りした左端の折れ目と、上の面と前の面の境目）を 2 px の透明な線で抜いている。形は元の絵から手で取り、小さく見せるために整えた（面取りは 45°、上辺と面の境目は平行、縦横の辺と折れ目は整数のピクセル）。
+- **Windows のトレイ**：Windows はトレイのアイコンを塗り分けないので、アプリのアイコン（カラー）をそのまま使う（exe に埋め込んだ `icon.ico`）。
+
+作り直すとき（`hub/apps/hub-tauri/` で。`make-macos-icons.swift` は Mac で動かす）：
+
+```zsh
+cargo tauri icon icons/source/app-icon.png              # Windows・Linux 用（icons/ を上書き）
+swift icons/source/make-macos-icons.swift icons/source/app-icon.png icons/source --preview
+mv icons/source/tray-template.png icons/              # tray-preview.png は確認用（コミットしない）
+cargo tauri icon icons/source/app-icon-macos.png -o /tmp/hub-icons-macos
+cp /tmp/hub-icons-macos/icon.icns icons/              # macOS 用は icns だけ
+```
+
+`cargo tauri icon` は Windows ストア・iOS・Android 用の画像も作る（`icons/` の `Square*Logo.png`・`StoreLogo.png`・`64x64.png`・`ios/`・`android/`）が、使わないのでコミットしない。
 
 ### Windows（`hub/build_windows_release.ps1`）
 
@@ -85,4 +111,3 @@ cd hub
 - macOS の配布用ビルド・署名・公証（Dialog シリーズの `build_macos.zsh` を元に作る予定。Windows で確認できないため未着手）。
 - `Source on GitHub` のリンク先（`https://github.com/Jun-Murakami/JmRemote`）はまだ公開されていない。
 - OS ログイン時の自動起動（設計上は任意。未実装）。
-- 正式なアプリアイコン。
