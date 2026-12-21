@@ -44,7 +44,7 @@ Windows 11 で作ってきたハブと 8 製品のリモート対応を「一旦
 
 | リポジトリ | テストするブランチ（先頭） | 合わせる軽量化ブランチ | リモートを有効にする CMake オプション |
 | :--- | :--- | :--- | :--- |
-| JmRemote | `main` `b752044` | — | — |
+| JmRemote | `main`（コードは `b752044` の時点。その後はこの資料などドキュメントだけ） | — | — |
 | ZeroEQ | `jmremote` `a6508b7` | `perf/graph-layers` `e360853` | `ZEROEQ_ENABLE_REMOTE` |
 | ZeroComp | `jmremote` `16c585d` | `perf/lighter-ui` `ce1d117` | `ZEROCOMP_ENABLE_REMOTE` |
 | ZeroLimit | `jmremote` `ddc54e8` | `perf/lighter-ui` `90891ae` | `ZEROLIMIT_ENABLE_REMOTE` |
