@@ -17,7 +17,9 @@
         "minWidth": 400,
         "minHeight": 480,
         "center": true,
-        "theme": "Dark"
+        "theme": "Dark",
+        "titleBarStyle": "Overlay",
+        "hiddenTitle": true
       }
     ],
     "security": {

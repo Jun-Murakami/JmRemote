@@ -43,6 +43,19 @@ const QR_SIZE = 152;
 /** Below this window width the two columns are stacked (and the page scrolls). */
 const TWO_COLUMNS = '@media (min-width: 720px)';
 
+/**
+ * In the app on a Mac the window has no title bar of its own (tauri.conf.json: titleBarStyle
+ * Overlay, hiddenTitle): the close / minimise / zoom buttons sit at the left of the header, which
+ * leaves them room and moves the window when dragged (a double click zooms, as a title bar does).
+ * Windows and the browser preview keep the plain header under their own title bar.
+ */
+const OVERLAY_TITLE_BAR =
+  typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window && /Macintosh/.test(navigator.userAgent);
+/** Room for the window buttons, on top of the page's own 24 px: they end about 70 px from the edge. */
+const WINDOW_BUTTONS_ROOM = 60;
+/** The header row's height there: the window buttons are centred 16 px from the top. */
+const OVERLAY_HEADER_HEIGHT = 32;
+
 /** A confirmation step for actions that drop connections. */
 interface PendingConfirm {
   title: string;
@@ -62,21 +75,46 @@ export function AdminApp() {
     <ThemeProvider theme={zeroTheme}>
       <CssBaseline enableColorScheme />
       <Box sx={{ height: '100dvh', display: 'flex', flexDirection: 'column', px: 2 }}>
-        <ProductHeader
-          name="JmRemote Hub"
-          right={
-            // As in the plugins: the credit opens the About / licence dialog.
-            <Typography
-              variant="caption"
-              color="text.secondary"
-              onClick={() => setLicenseOpen(true)}
-              title="Licenses"
-              sx={{ cursor: 'pointer' }}
-            >
-              by Jun Murakami
-            </Typography>
+        <Box
+          data-tauri-drag-region={OVERLAY_TITLE_BAR ? 'deep' : undefined}
+          sx={
+            OVERLAY_TITLE_BAR
+              ? {
+                  pl: `${WINDOW_BUTTONS_ROOM}px`,
+                  minHeight: OVERLAY_HEADER_HEIGHT,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  justifyContent: 'center',
+                  userSelect: 'none',
+                }
+              : undefined
           }
-        />
+        >
+          <ProductHeader
+            name="JmRemote Hub"
+            right={
+              // As in the plugins: the credit opens the About / licence dialog. A button for the
+              // keyboard, and so that a click on it never starts a window drag.
+              <Typography
+                variant="caption"
+                color="text.secondary"
+                role="button"
+                tabIndex={0}
+                onClick={() => setLicenseOpen(true)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    setLicenseOpen(true);
+                  }
+                }}
+                title="Licenses"
+                sx={{ cursor: 'pointer' }}
+              >
+                by Jun Murakami
+              </Typography>
+            }
+          />
+        </Box>
         {/* Everything between the header and the footer; only this part may scroll. */}
         <Box
           sx={{
