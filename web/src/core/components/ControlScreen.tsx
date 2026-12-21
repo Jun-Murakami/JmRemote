@@ -16,7 +16,9 @@ interface ControlScreenProps {
 
 /**
  * The frame of every instance control screen (docs/05 §2): full-height, non-scrolling column
- * inside the safe area; header with back, product name, Identify and the connection state. When
+ * inside the safe area; header with back, product name, Identify and, in Demo Mode, a DEMO chip.
+ * No connection state otherwise: the screen is only there while connected, and a lost connection
+ * takes the phone to "Reconnecting…" and a closed plugin back to the list. When
  * the plugin is closed the controls lock and the phone goes back to the list, which says so
  * (remoteStore: closedNotice). Product views fill in the rest.
  */
@@ -93,10 +95,7 @@ export function ControlScreen({ title, children }: ControlScreenProps) {
                 >
                   Identify
                 </Button>
-                <StatusChip
-                  label={phase === 'demo' ? 'DEMO' : phase === 'connected' ? 'LIVE' : 'SYNC'}
-                  demo={phase === 'demo'}
-                />
+                {phase === 'demo' && <StatusChip label="DEMO" demo />}
               </Stack>
             }
           />

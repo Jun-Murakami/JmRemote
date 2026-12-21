@@ -1,13 +1,15 @@
 // @vitest-environment jsdom
 //
-// Two quiet states of the phone: the empty plugin list (only "No plugins connected." in the card,
-// the how-to under it) and waiting for the hub (grey "Reconnecting…", no spinner).
+// Quiet states of the phone: the empty plugin list (only "No plugins connected." in the card,
+// the how-to under it), waiting for the hub (grey "Reconnecting…", no spinner) and a plugin's
+// screen without a connection chip (only DEMO in Demo Mode).
 
 import { ThemeProvider } from '@mui/material/styles';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { zeroTheme } from '../../design';
+import { ControlScreen } from '../components/ControlScreen';
 import { useRemoteStore } from '../store/remoteStore';
 import { InstanceListView } from '../views/InstanceListView';
 import { PairingView } from '../views/PairingView';
@@ -56,5 +58,28 @@ describe('phone views', () => {
     expect(text?.className).toContain('MuiTypography-root');
     expect(getComputedStyle(text as Element).color).toBe('rgb(160, 160, 160)'); // text.secondary
     expect(container.querySelector('[role="progressbar"]')).toBeNull();
+  });
+
+  it("a plugin's screen shows no LIVE chip while connected, and DEMO in Demo Mode", () => {
+    const info = {
+      instanceId: 'i1',
+      instanceShortId: 1,
+      pluginType: 'zeroeq',
+      pluginName: 'ZeroEQ',
+      trackName: 'Vocal',
+      trackColor: '',
+      nickname: '',
+      format: 'VST3',
+      schemaHash: 'x',
+    };
+    act(() => useRemoteStore.setState({ phase: 'connected', activeInstance: info }));
+    render(<ControlScreen title="ZeroEQ">controls</ControlScreen>);
+    expect(container.textContent).toContain('Identify');
+    expect(container.textContent).not.toMatch(/LIVE|SYNC|DEMO/);
+    act(() => root.unmount());
+    container.remove();
+    act(() => useRemoteStore.setState({ phase: 'demo' }));
+    render(<ControlScreen title="ZeroEQ">controls</ControlScreen>);
+    expect(container.textContent).toContain('DEMO');
   });
 });
