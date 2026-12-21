@@ -91,12 +91,22 @@ export function InstanceListView() {
 
       <Box sx={{ flex: 1, overflowY: 'auto' }}>
         {instances.length === 0 ? (
-          <Paper elevation={2} sx={{ p: 3, textAlign: 'center', borderRadius: 2 }}>
-            <Typography variant="body2" color="text.secondary">
-              No plugins connected. Open a supported plugin in your DAW and turn its Remote button
-              on (it turns on by itself while JmRemote Hub is running).
+          <>
+            <Paper elevation={2} sx={{ p: 3, textAlign: 'center', borderRadius: 2 }}>
+              <Typography variant="body2" color="text.secondary">
+                No plugins connected.
+              </Typography>
+            </Paper>
+            {/* Under the card and grey: less important than the line in the card. */}
+            <Typography
+              variant="body2"
+              color="text.secondary"
+              sx={{ mt: 2, px: 1, textAlign: 'center', lineHeight: 1.6 }}
+            >
+              Open a supported plugin in your DAW and turn its Remote button on (it turns on by
+              itself while JmRemote Hub is running).
             </Typography>
-          </Paper>
+          </>
         ) : (
           <DndContext
             sensors={sensors}

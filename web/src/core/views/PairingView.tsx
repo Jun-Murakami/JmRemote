@@ -96,13 +96,11 @@ export function PairingView({ demoInstances }: PairingViewProps) {
             </>
           )}
 
+          {/* Quiet on purpose: grey text only, no spinner (it may wait a while for the hub). */}
           {phase === 'reconnecting' && (
-            <>
-              <CircularProgress size={28} color="secondary" />
-              <Typography variant="body2" color="secondary">
-                Reconnecting…
-              </Typography>
-            </>
+            <Typography variant="body2" color="text.secondary">
+              Reconnecting…
+            </Typography>
           )}
 
           {(phase === 'idle' || phase === 'fatal_auth') && (
