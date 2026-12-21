@@ -9,7 +9,8 @@
 //!   per-user lock also keeps the CLI and the app from running at the same time;
 //! - closing the window only hides it; the hub keeps running in the tray (on macOS the Dock icon
 //!   brings the window back too);
-//! - quitting stops the listeners, then deletes `hub.json`, then exits;
+//! - quitting stops the listeners, then deletes `hub.json`, then exits (also when macOS ends the
+//!   app without asking: Cmd+Q, Dock Quit, logout);
 //! - no auto-updater and no other outbound network access.
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
@@ -18,7 +19,7 @@ use jmremote_hub_core::admin::{admin_status, AdminStatus};
 use jmremote_hub_core::devices::default_device_store_path;
 use jmremote_hub_core::order::default_instance_order_path;
 use jmremote_hub_core::security::{
-    list_private_lan_interfaces, load_or_create_hub_id, LanInterface,
+    list_private_lan_interfaces, load_or_create_hub_id, remove_hub_lock_file, LanInterface,
 };
 use jmremote_hub_core::state::ApprovalDecision;
 use jmremote_hub_core::state::HubState;
@@ -38,6 +39,9 @@ use tokio::sync::Mutex;
 const HUB_CHANGED_EVENT: &str = "hub-changed";
 const MAIN_WINDOW: &str = "main";
 const SETTINGS_FILE: &str = "settings.json";
+/// How long the app may hold up its own exit to stop a hub that is still running (see
+/// `stop_hub_on_exit`). The ordered stop normally takes a few milliseconds.
+const EXIT_STOP_LIMIT: Duration = Duration::from_secs(2);
 
 type CmdResult<T = ()> = Result<T, String>;
 
@@ -321,6 +325,27 @@ fn request_quit(app: &AppHandle) {
     });
 }
 
+/// Stops a hub that is still running when the app is already ending. macOS ends the app without
+/// `RunEvent::ExitRequested` on Cmd+Q, the app menu's or the Dock's Quit and logout (AppKit's
+/// `terminate:`, then `applicationWillTerminate`), so `request_quit` never ran: without this,
+/// `hub.json` outlived the process. This runs on the main thread while AppKit waits, hence the
+/// time limit; past it, `hub.json` is still removed. After `request_quit` it has nothing to do.
+fn stop_hub_on_exit(app: &AppHandle) {
+    let state = app.state::<AppState>();
+    state.quitting.store(true, Ordering::SeqCst);
+    let stopped = tauri::async_runtime::block_on(async {
+        tokio::time::timeout(EXIT_STOP_LIMIT, async {
+            state.hub.lock().await.stop().await;
+        })
+        .await
+        .is_ok()
+    });
+    if !stopped {
+        tracing::warn!("the hub did not stop in time on exit; removing hub.json");
+        remove_hub_lock_file();
+    }
+}
+
 fn build_tray(app: &tauri::App) -> tauri::Result<()> {
     let show = MenuItemBuilder::with_id("show", "Show Window").build(app)?;
     let renew = MenuItemBuilder::with_id("renew", "Renew QR Code").build(app)?;
@@ -515,13 +540,16 @@ fn main() {
         .expect("failed to build the JmRemote Hub app");
 
     app.run(|app, event| match event {
-        // Any other exit path (OS logout, last window gone) still goes through the ordered stop.
+        // Any other exit path that asks first (Windows logout, last window gone) still goes
+        // through the ordered stop.
         RunEvent::ExitRequested { api, .. } => {
             if !app.state::<AppState>().quitting.load(Ordering::SeqCst) {
                 api.prevent_exit();
                 request_quit(app);
             }
         }
+        // The paths that do not ask (macOS Cmd+Q, Dock Quit, logout) stop the hub here.
+        RunEvent::Exit => stop_hub_on_exit(app),
         // macOS: a click on the Dock icon, or opening the app again from the Finder, brings back
         // the window that closing hid (the running app gets this, not a second launch).
         #[cfg(target_os = "macos")]
