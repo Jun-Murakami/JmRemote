@@ -236,6 +236,16 @@ async fn disconnect_all_devices(app: State<'_, AppState>) -> CmdResult {
     Ok(())
 }
 
+/// Reorders the plugins, as a drag in a phone's list does (`instances.reorder`): every phone gets
+/// the new order and it is saved. Ids that are not connected are ignored; connected plugins left
+/// out of the list keep their order after the others (see `InstanceOrder::reorder`).
+#[tauri::command]
+async fn reorder_plugins(app: State<'_, AppState>, instance_ids: Vec<String>) -> CmdResult {
+    let hub = app.hub.lock().await.running_state()?;
+    hub.reorder_instances(&instance_ids).await;
+    Ok(())
+}
+
 #[tauri::command]
 async fn renew_qr(app: State<'_, AppState>) -> CmdResult {
     let hub = app.hub.lock().await.running_state()?;
@@ -496,6 +506,7 @@ fn main() {
             disconnect_device,
             disconnect_all_devices,
             forget_device,
+            reorder_plugins,
             renew_qr,
             select_interface,
             retry_start,

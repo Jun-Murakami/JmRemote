@@ -9,6 +9,7 @@ Windows 向けテストビルドの README（`test-builds/2026-12-21-9/README*.m
 - [ ] 「by Jun Murakami」を押すとダイアログが開き、「Licensed under the MIT License」、MIT の書き方の無保証の一文、Backend Dependencies と Frontend Dependencies の一覧が出る。ライセンス名を押すと本文が開く。
 - [ ] ダイアログのリンク（Jun Murakami、パッケージ名、LICENSE、Source on GitHub）が OS の既定のブラウザで開く（リポジトリは未公開なので LICENSE と Source on GitHub は 404 で正常）。
 - [ ] ネットワークの切り替え（ドロップダウン）で別のネットワークを選ぶと、ハブがそのアドレスで待ち受け直し、スマホから新しいアドレスでつながる（画面からの操作は未確認）。
+- [ ] Plugins の行をドラッグ（または ≡ にフォーカスして Space と矢印）で並べ替えると、すぐその順になり、つながっているスマホの一覧も同じ順になる。ハブを起動し直しても順番が残る（macOS で画面の並べ替えと保存は確認済み。Windows とスマホへの反映は未確認）。
 
 ## スマホ共通（接続・ペアリング・一覧・ホーム画面）
 ### 接続・ペアリング

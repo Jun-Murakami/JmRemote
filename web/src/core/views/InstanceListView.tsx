@@ -23,7 +23,7 @@ import Paper from '@mui/material/Paper';
 import Snackbar from '@mui/material/Snackbar';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
-import { ProductHeader } from '../../design';
+import { DragHandleIcon, ProductHeader } from '../../design';
 import type { PublicInstanceInfo } from '../../protocol/generated/messages';
 import { StaleHomeScreenNotice } from '../components/HomeScreenNotice';
 import { StatusChip } from '../components/StatusChip';
@@ -155,20 +155,6 @@ const keepFromDrag = {
   onMouseDown: (e: { stopPropagation: () => void }) => e.stopPropagation(),
   onTouchStart: (e: { stopPropagation: () => void }) => e.stopPropagation(),
 };
-
-/** Three lines: the sign that the card can be dragged. */
-function DragHandleIcon() {
-  return (
-    <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true" focusable="false">
-      <path
-        d="M3 5.5h14M3 10h14M3 14.5h14"
-        stroke="currentColor"
-        strokeWidth="1.8"
-        strokeLinecap="round"
-      />
-    </svg>
-  );
-}
 
 function InstanceCard({
   inst,

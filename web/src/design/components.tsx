@@ -90,3 +90,15 @@ export function Panel({
     </Paper>
   );
 }
+
+/**
+ * Three lines: the sign that a row or card can be dragged to reorder it (the phone's plugin list
+ * and the hub window's Plugins panel).
+ */
+export function DragHandleIcon({ size = 20 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+      <path d="M3 5.5h14M3 10h14M3 14.5h14" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+    </svg>
+  );
+}

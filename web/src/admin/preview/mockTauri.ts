@@ -210,6 +210,13 @@ const commands: Record<string, (args: Record<string, unknown>) => unknown> = {
   disconnect_all_devices: () => {
     if (view.status) view.status.connectedClients = [];
   },
+  reorder_plugins: ({ instanceIds }) => {
+    if (!view.status) return;
+    const byId = new Map(view.status.instances.map((i) => [i.instanceId, i]));
+    const ordered = (instanceIds as string[]).flatMap((id) => byId.get(id) ?? []);
+    const rest = view.status.instances.filter((i) => !(instanceIds as string[]).includes(i.instanceId));
+    view.status.instances = [...ordered, ...rest];
+  },
   renew_qr: () => {
     if (view.status) {
       qrSeed += 1;

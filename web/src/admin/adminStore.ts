@@ -1,5 +1,6 @@
 import { listen } from '@tauri-apps/api/event';
 import { create } from 'zustand';
+import { orderInstances } from '../core/instanceOrder';
 import { HUB_CHANGED_EVENT, hubApi, type HubView } from './hubApi';
 
 /** Fallback refresh interval; changes normally arrive through the hub-changed event. */
@@ -16,6 +17,11 @@ export interface AdminState {
   refresh: () => Promise<void>;
   /** Runs a hub command, then refreshes. */
   run: (action: () => Promise<unknown>) => Promise<void>;
+  /**
+   * A drag in the Plugins panel: shows the new order at once (so the row does not jump back while
+   * the hub answers), then has the hub apply it, save it and send it to every phone.
+   */
+  reorderPlugins: (instanceIds: readonly string[]) => Promise<void>;
 }
 
 function message(e: unknown): string {
@@ -47,6 +53,15 @@ export const useAdminStore = create<AdminState>((set, get) => ({
       set({ busy: false });
       await get().refresh();
     }
+  },
+  reorderPlugins: async (instanceIds) => {
+    const view = get().view;
+    const status = view?.status;
+    if (!view || !status) return;
+    const instances = orderInstances(status.instances, instanceIds);
+    if (instances.every((inst, i) => inst === status.instances[i])) return;
+    set({ view: { ...view, status: { ...status, instances } } });
+    await get().run(() => hubApi.reorderPlugins(instances.map((inst) => inst.instanceId)));
   },
 }));
 

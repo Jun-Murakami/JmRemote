@@ -6,6 +6,24 @@
 // footer outside every scrolling area. A narrow window stacks the columns and scrolls them
 // together, still above the footer.
 
+import {
+  closestCenter,
+  DndContext,
+  type DragEndEvent,
+  KeyboardSensor,
+  MouseSensor,
+  TouchSensor,
+  useSensor,
+  useSensors,
+} from '@dnd-kit/core';
+import { restrictToVerticalAxis } from '@dnd-kit/modifiers';
+import {
+  SortableContext,
+  sortableKeyboardCoordinates,
+  useSortable,
+  verticalListSortingStrategy,
+} from '@dnd-kit/sortable';
+import { CSS } from '@dnd-kit/utilities';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
@@ -24,13 +42,16 @@ import { ThemeProvider } from '@mui/material/styles';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import { useState } from 'react';
+import { moveId } from '../core/instanceOrder';
 import {
+  DragHandleIcon,
   monoFontFamily,
   Panel,
   ProductHeader,
   TrackColorMark,
   zeroTheme,
 } from '../design';
+import type { PublicInstanceInfo } from '../protocol/generated/messages';
 import { useAdminStore } from './adminStore';
 import { LicenseDialog } from './LicenseDialog';
 import { type AdminStatus, type HostPlatform, hubApi, type HubView, type PendingApproval } from './hubApi';
@@ -602,6 +623,22 @@ function DevicesPanel({ status, onConfirm }: { status: AdminStatus; onConfirm: (
 
 function PluginsPanel({ status }: { status: AdminStatus }) {
   const instances = status.instances;
+  const reorderPlugins = useAdminStore((s) => s.reorderPlugins);
+  const ids = instances.map((i) => i.instanceId);
+
+  // As in the phone's list: the whole row is the drag handle. The mouse moves a few pixels before
+  // a drag starts; a touch screen holds briefly, so a swipe still scrolls; the keyboard picks a
+  // row up from its ≡ handle with Space. Every phone follows the new order.
+  const sensors = useSensors(
+    useSensor(MouseSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 6 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  );
+  const handleDragEnd = ({ active, over }: DragEndEvent) => {
+    if (!over || active.id === over.id) return;
+    void reorderPlugins(moveId(ids, ids.indexOf(String(active.id)), ids.indexOf(String(over.id))));
+  };
+
   return (
     <Panel
       label={instances.length > 0 ? `Plugins (${instances.length})` : 'Plugins'}
@@ -612,44 +649,96 @@ function PluginsPanel({ status }: { status: AdminStatus }) {
           Open a JmRemote-enabled plugin in your DAW. It connects by itself while the hub is running.
         </Typography>
       ) : (
-        <Stack spacing={0.5} sx={{ flex: 1, minHeight: 0, overflowY: 'auto', mx: -1 }}>
-          {instances.map((i) => {
-            const track = i.nickname || i.trackName;
-            return (
-              <Stack
-                key={i.instanceId}
-                direction="row"
-                alignItems="center"
-                spacing={1.25}
-                sx={{ px: 1, py: 0.75, borderRadius: 1, bgcolor: 'rgba(255, 255, 255, 0.03)' }}
-              >
-                <Box sx={{ width: 10, display: 'flex', justifyContent: 'center', flexShrink: 0 }}>
-                  <TrackColorMark color={i.trackColor} />
-                </Box>
-                <Box sx={{ flex: 1, minWidth: 0 }}>
-                  <Typography variant="body2" noWrap fontWeight={600}>
-                    {i.pluginName}
-                  </Typography>
-                  <Typography
-                    variant="caption"
-                    color="text.secondary"
-                    noWrap
-                    component="div"
-                    sx={track ? undefined : { fontStyle: 'italic' }}
-                  >
-                    {track || 'No Track Name'}
-                  </Typography>
-                </Box>
-                {i.format && <Chip size="small" variant="outlined" label={i.format} />}
-                <Typography variant="caption" color="text.secondary" sx={{ ...mono, minWidth: 24, textAlign: 'right' }}>
-                  #{i.instanceShortId}
-                </Typography>
-              </Stack>
-            );
-          })}
-        </Stack>
+        <DndContext
+          sensors={sensors}
+          collisionDetection={closestCenter}
+          modifiers={[restrictToVerticalAxis]}
+          onDragEnd={handleDragEnd}
+        >
+          <SortableContext items={ids} strategy={verticalListSortingStrategy}>
+            <Stack spacing={0.5} sx={{ flex: 1, minHeight: 0, overflowY: 'auto', mx: -1 }}>
+              {instances.map((i) => (
+                <PluginRow key={i.instanceId} inst={i} />
+              ))}
+            </Stack>
+          </SortableContext>
+        </DndContext>
       )}
     </Panel>
+  );
+}
+
+/** One plugin in the Plugins panel; drag it (or its ≡ handle) to change the order. */
+function PluginRow({ inst: i }: { inst: PublicInstanceInfo }) {
+  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } =
+    useSortable({ id: i.instanceId });
+  const track = i.nickname || i.trackName;
+  return (
+    <Stack
+      ref={setNodeRef}
+      {...listeners}
+      direction="row"
+      alignItems="center"
+      spacing={1.25}
+      sx={{
+        px: 1,
+        py: 0.75,
+        borderRadius: 1,
+        bgcolor: isDragging ? 'rgba(255, 255, 255, 0.08)' : 'rgba(255, 255, 255, 0.03)',
+        position: 'relative',
+        zIndex: isDragging ? 1 : 'auto',
+        transform: CSS.Translate.toString(transform),
+        transition,
+        cursor: isDragging ? 'grabbing' : 'grab',
+        userSelect: 'none',
+        WebkitUserSelect: 'none',
+        touchAction: 'manipulation',
+        outline: isDragging ? '1px solid' : 'none',
+        outlineColor: 'primary.main',
+        boxShadow: isDragging ? 6 : 'none',
+      }}
+    >
+      <Box sx={{ width: 10, display: 'flex', justifyContent: 'center', flexShrink: 0 }}>
+        <TrackColorMark color={i.trackColor} />
+      </Box>
+      <Box sx={{ flex: 1, minWidth: 0 }}>
+        <Typography variant="body2" noWrap fontWeight={600}>
+          {i.pluginName}
+        </Typography>
+        <Typography
+          variant="caption"
+          color="text.secondary"
+          noWrap
+          component="div"
+          sx={track ? undefined : { fontStyle: 'italic' }}
+        >
+          {track || 'No Track Name'}
+        </Typography>
+      </Box>
+      {i.format && <Chip size="small" variant="outlined" label={i.format} />}
+      <Typography variant="caption" color="text.secondary" sx={{ ...mono, minWidth: 24, textAlign: 'right' }}>
+        #{i.instanceShortId}
+      </Typography>
+      <Box
+        ref={setActivatorNodeRef}
+        {...attributes}
+        aria-label={`Reorder ${i.pluginName}`}
+        title="Drag to reorder"
+        sx={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          width: 24,
+          height: 28,
+          flexShrink: 0,
+          color: 'text.secondary',
+          borderRadius: 1,
+          '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main' },
+        }}
+      >
+        <DragHandleIcon size={18} />
+      </Box>
+    </Stack>
   );
 }
 

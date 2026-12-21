@@ -95,6 +95,8 @@ export const hubApi = {
   disconnect: (clientId: string) => invoke<void>('disconnect_device', { clientId }),
   disconnectAll: () => invoke<void>('disconnect_all_devices'),
   forget: (deviceId: string) => invoke<void>('forget_device', { deviceId }),
+  /** The plugins in this order (a drag in the Plugins panel): saved, and every phone follows. */
+  reorderPlugins: (instanceIds: string[]) => invoke<void>('reorder_plugins', { instanceIds }),
   renewQr: () => invoke<void>('renew_qr'),
   selectInterface: (name: string | null) => invoke<void>('select_interface', { name }),
   retryStart: () => invoke<void>('retry_start'),

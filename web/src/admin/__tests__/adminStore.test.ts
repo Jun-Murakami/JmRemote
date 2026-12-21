@@ -9,7 +9,7 @@ vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn(async () => () => {}) })
 
 const { useAdminStore } = await import('../adminStore');
 const { hubApi } = await import('../hubApi');
-import type { HubView } from '../hubApi';
+import type { AdminStatus, HubView } from '../hubApi';
 
 const view: HubView = {
   running: true,
@@ -44,6 +44,51 @@ describe('admin store', () => {
     expect(useAdminStore.getState().commandError).toBe('This request has expired or was already handled.');
     expect(useAdminStore.getState().syncError).toBeNull();
     expect(useAdminStore.getState().busy).toBe(false);
+  });
+});
+
+describe('reordering plugins', () => {
+  const plugin = (instanceId: string) =>
+    ({ instanceId, pluginName: instanceId.toUpperCase() }) as AdminStatus['instances'][number];
+  const withPlugins = (ids: string[]): HubView => ({
+    ...view,
+    status: { instances: ids.map(plugin) } as AdminStatus,
+  });
+
+  beforeEach(() => {
+    invoke.mockReset();
+    useAdminStore.setState({ view: withPlugins(['a', 'b', 'c']), commandError: null, syncError: null, busy: false });
+  });
+
+  it('shows the new order at once, then sends it to the hub and refreshes', async () => {
+    let orderWhileSending: string[] = [];
+    invoke.mockImplementationOnce(async () => {
+      orderWhileSending = useAdminStore.getState().view?.status?.instances.map((i) => i.instanceId) ?? [];
+    });
+    invoke.mockResolvedValueOnce(withPlugins(['c', 'a', 'b']));
+    await useAdminStore.getState().reorderPlugins(['c', 'a', 'b']);
+    expect(orderWhileSending).toEqual(['c', 'a', 'b']);
+    expect(invoke.mock.calls[0].slice(0, 2)).toEqual(['reorder_plugins', { instanceIds: ['c', 'a', 'b'] }]);
+    expect(invoke.mock.calls[1][0]).toBe('hub_view');
+  });
+
+  it('sends nothing when the order is unchanged', async () => {
+    await useAdminStore.getState().reorderPlugins(['a', 'b', 'c']);
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it('keeps a plugin that connected during the drag, after the others', async () => {
+    useAdminStore.setState({ view: withPlugins(['a', 'b', 'c', 'new']) });
+    invoke.mockResolvedValue(withPlugins(['b', 'a', 'c', 'new']));
+    await useAdminStore.getState().reorderPlugins(['b', 'a', 'c']);
+    expect(invoke.mock.calls[0][1]).toEqual({ instanceIds: ['b', 'a', 'c', 'new'] });
+  });
+
+  it('a refused reorder shows the error and the hub order comes back with the refresh', async () => {
+    invoke.mockRejectedValueOnce('The hub is not running.').mockResolvedValueOnce(withPlugins(['a', 'b', 'c']));
+    await useAdminStore.getState().reorderPlugins(['b', 'a', 'c']);
+    expect(useAdminStore.getState().commandError).toBe('The hub is not running.');
+    expect(useAdminStore.getState().view?.status?.instances.map((i) => i.instanceId)).toEqual(['a', 'b', 'c']);
   });
 });
 
