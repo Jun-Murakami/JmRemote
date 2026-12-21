@@ -77,6 +77,13 @@ const WINDOW_BUTTONS_ROOM = 60;
 /** The header row's height there: the window buttons are centred 16 px from the top. */
 const OVERLAY_HEADER_HEIGHT = 32;
 
+/**
+ * The credit and the Quit button are as bright as the plugins' credit. The plugins' webui (MUI 9)
+ * no longer reads Typography's `color="text.secondary"`, so their credit shows in the body text
+ * colour (#e0e0e0); here (MUI 7) the same prop would draw it dimmer (#a0a0a0).
+ */
+const CREDIT_COLOR = 'text.primary';
+
 /** A confirmation step for actions that drop connections. */
 interface PendingConfirm {
   title: string;
@@ -118,7 +125,7 @@ export function AdminApp() {
               // keyboard, and so that a click on it never starts a window drag.
               <Typography
                 variant="caption"
-                color="text.secondary"
+                color={CREDIT_COLOR}
                 role="button"
                 tabIndex={0}
                 onClick={() => setLicenseOpen(true)}
@@ -233,7 +240,7 @@ function QuitFooter({ onConfirm }: { onConfirm: (c: PendingConfirm) => void }) {
       <Button
         color="inherit"
         size="small"
-        sx={{ color: 'text.secondary' }}
+        sx={{ color: CREDIT_COLOR }}
         onClick={() =>
           onConfirm({
             title: 'Quit JmRemote Hub?',
