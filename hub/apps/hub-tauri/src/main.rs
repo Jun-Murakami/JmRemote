@@ -7,7 +7,8 @@
 //! Lifecycle rules (docs/01-architecture.md §4):
 //! - one hub per user: the Tauri single-instance plugin focuses the running app, and hub-core's
 //!   per-user lock also keeps the CLI and the app from running at the same time;
-//! - closing the window only hides it; the hub keeps running in the tray;
+//! - closing the window only hides it; the hub keeps running in the tray (on macOS the Dock icon
+//!   brings the window back too);
 //! - quitting stops the listeners, then deletes `hub.json`, then exits;
 //! - no auto-updater and no other outbound network access.
 
@@ -513,13 +514,18 @@ fn main() {
         .build(tauri::generate_context!())
         .expect("failed to build the JmRemote Hub app");
 
-    app.run(|app, event| {
+    app.run(|app, event| match event {
         // Any other exit path (OS logout, last window gone) still goes through the ordered stop.
-        if let RunEvent::ExitRequested { api, .. } = event {
+        RunEvent::ExitRequested { api, .. } => {
             if !app.state::<AppState>().quitting.load(Ordering::SeqCst) {
                 api.prevent_exit();
                 request_quit(app);
             }
         }
+        // macOS: a click on the Dock icon, or opening the app again from the Finder, brings back
+        // the window that closing hid (the running app gets this, not a second launch).
+        #[cfg(target_os = "macos")]
+        RunEvent::Reopen { .. } => show_main_window(app),
+        _ => {}
     });
 }
