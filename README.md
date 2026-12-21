@@ -40,6 +40,8 @@
 | [docs/07-pov-report.md](docs/07-pov-report.md) | MixCompare での PoV 結果、守るべき体験、本開発の受け入れ基準、PoV コードの課題 | All |
 | [docs/08-roadmap.md](docs/08-roadmap.md) | 本開発のフェーズ・作業順序・完了条件・既知の課題 | Tech Lead |
 | [docs/09-hub-distribution.md](docs/09-hub-distribution.md) | Tauri 版ハブのビルド・振る舞い・署名と配布の手順 | Tech Lead / Release |
+| [docs/10-macos-handoff.md](docs/10-macos-handoff.md) | macOS での実機確認の引き継ぎ（コードの取り出し方・ビルド・macOS 固有の確認項目・結果の渡し方） | Mac で作業するエージェント |
+| [docs/11-device-test-checklist.md](docs/11-device-test-checklist.md) | ハブ・スマホ・8 製品の実機確認チェックリスト（2026-12-21-9 時点） | QA |
 | [protocol/README.md](protocol/README.md) | プロトコル v1 の正（JSON Schema・フィクスチャ）と互換性ルール | Architect / 全実装者 |
 
 ## リポジトリ構成とビルド
