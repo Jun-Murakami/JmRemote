@@ -108,10 +108,14 @@ export function lpfNormFromFreq(freq: number, param: ParamDescriptor | undefined
   return Math.min(1, Math.max(0, (freq - lo) / (hi - lo)));
 }
 
-/** "20.0k" from 1 kHz up, whole Hz below (Controls.tsx formatFreqDisplay). */
+/**
+ * "20.0k" from 1 kHz up, whole Hz below (Controls.tsx formatFreqDisplay). The value comes from a
+ * normalized 32-bit float, so 120 Hz arrives as 119.99999: allow for that before cutting.
+ */
 export function formatLpfFreq(freq: number): string {
-  if (freq >= 1000) return `${(Math.floor(freq / 100) / 10).toFixed(1)}k`;
-  return Math.floor(freq).toString();
+  const f = freq + 0.01;
+  if (f >= 1000) return `${(Math.floor(f / 100) / 10).toFixed(1)}k`;
+  return Math.floor(f).toString();
 }
 
 /** "2k", "2.5khz", "800hz", "800" → Hz; anything else → null. */

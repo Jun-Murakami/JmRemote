@@ -75,6 +75,19 @@ describe('low pass filter (Controls.tsx)', () => {
     expect(lpfNormFromFreq(2000, undefined)).toBeCloseTo(1980 / 19980, 9);
   });
 
+  it('shows a round cutoff as set, although the plugin sends a 32-bit normalized value', () => {
+    for (const [hz, text] of [
+      [120, '120'],
+      [999, '999'],
+      [1000, '1.0k'],
+      [2000, '2.0k'],
+      [12000, '12.0k'],
+    ] as const) {
+      const sent = Math.fround(lpfNormFromFreq(hz, undefined));
+      expect(formatLpfFreq(lpfFreqFromNorm(sent, undefined))).toBe(text);
+    }
+  });
+
   it('formats and parses the cutoff like the plugin', () => {
     expect(formatLpfFreq(20000)).toBe('20.0k');
     expect(formatLpfFreq(1250)).toBe('1.2k');
