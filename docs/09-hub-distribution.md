@@ -1,6 +1,6 @@
-# 09. ハブ（Tauri アプリ）のビルドと配布（v1.2）
+# 09. ハブ（Tauri アプリ）のビルドと配布（v1.3）
 
-ロードマップ Phase 1-B（[08](08-roadmap.md)）で作った Tauri 版ハブ `hub/apps/hub-tauri` のビルド方法と、配布に向けた署名・公証の手順をまとめる。Windows の署名付きビルドは `hub/build_windows_release.ps1`（§4）。macOS はまだ。
+ロードマップ Phase 1-B（[08](08-roadmap.md)）で作った Tauri 版ハブ `hub/apps/hub-tauri` のビルド方法と、配布に向けた署名・公証の手順をまとめる。Windows の署名付きビルドは `hub/build_windows_release.ps1`、Linux のパッケージは `hub/build_linux_release.sh`（§4）。macOS はまだ。
 
 ## 1. 構成
 
@@ -37,8 +37,8 @@ cargo build -p jmremote-hub-tauri
 | 二重起動防止 | (1) Tauri の single-instance プラグイン：2 つ目の起動は既存ウィンドウを前面に出して終了する。(2) `hub-core` のユーザー単位の排他ロック（`hub.lock` に OS のファイルロック）：Tauri 版と CLI 版も同時には動かない（後から起動した方が「別の JmRemote Hub が起動しています」で止まる） |
 | ハブ ID | `hub-id` ファイルに永続化。Tauri 版と CLI 版で共通（Windows / macOS は `hub.json` と同じフォルダ、Linux は `$XDG_CONFIG_HOME/jmremote`） |
 | 管理ウィンドウ | 880×680 の 2 カラム。左にペアリング（QR と説明・待ち受け先・ネットワーク選択を横並び）、デバイス一覧、接続の注意書き。右にプラグイン一覧（トラック色・プラグイン名・トラック名・フォーマット・短縮 ID）。並び順はスマホかこの画面でドラッグした順（ハブが `instance-order.json` に保存し、どちらで変えても全スマホに送る。最初は接続した順）。Plugins の行は全体がドラッグハンドル（右端に ≡ の印。スマホの一覧と同じ dnd-kit。マウスは 5px 動かすと掴み、タッチは 200ms 押してから、キーボードは ≡ にフォーカスして Space）。離すと画面はすぐその順になり、アプリのコマンド `reorder_plugins`（`HubState::reorder_instances`、スマホの `instances.reorder` と同じ処理）で保存と送信をする。承認依頼が来ると QR の枠を承認カードに差し替える（QR はその時点で使用済み）。左右は等分。デバイス一覧は左カラムの空きを埋め、多いときは一覧の中だけがスクロールする。終了ボタンはどのスクロール領域にも入らないフッターの右端。幅 720px 未満では 1 列に積み、フッターの上だけがスクロールする。表記は「Device」（スマホに限らずタブレットも使うため） |
-| ウィンドウを閉じる | 非表示にするだけ（トレイに常駐し、ハブは動き続ける） |
-| トレイ | 左クリックでウィンドウ表示。メニュー：Show Window / Renew QR Code / Quit JmRemote Hub。アイコンは macOS ではテンプレート画像（白黒をメニューバーが塗り分ける）、Windows ではアプリのアイコン（§4「アイコン」） |
+| ウィンドウを閉じる | 非表示にするだけ（トレイに常駐し、ハブは動き続ける）。Linux でトレイを表示しないデスクトップ（標準の GNOME など）では、隠すと戻す手段がなくなるので、代わりに最小化する。閉じるたびに調べる（D-Bus の `org.kde.StatusNotifierWatcher` にホストがいるか。GNOME は拡張機能で後から変わる）。もう一度起動しても、動いているハブのウィンドウが前に出る |
+| トレイ | 左クリックでウィンドウ表示。メニュー：Show Window / Renew QR Code / Quit JmRemote Hub。アイコンは macOS ではテンプレート画像（白黒をメニューバーが塗り分ける）、Windows ではアプリのアイコン（§4「アイコン」）。Linux は共通の仕組み（StatusNotifierItem、`libayatana-appindicator3`）で出す。左クリックの扱いはデスクトップ次第なので、操作はメニューから。ライブラリがない環境では、トレイなしで起動する（ログに警告） |
 | タイトルバー（macOS） | 描かない（`tauri.conf.json` の `titleBarStyle: "Overlay"`・`hiddenTitle: true`）。閉じる・しまう・拡大のボタンは管理画面のヘッダーの左に重なり、ヘッダーはその分（60px）左を空ける。ヘッダーをドラッグすると窓が動き、ダブルクリックで拡大する（`data-tauri-drag-region="deep"`、権限 `core:window:allow-start-dragging`）。クレジットはボタン扱いなのでドラッグにならない。Windows はこれまでどおり OS のタイトルバー（ダーク）の下にヘッダーを出す |
 | 言語・見た目 | 英語のみ。Zero シリーズのデザインシステム（`web/src/design/`、ADR-11）。OS の設定にかかわらず常にダーク（ウィンドウ枠は `tauri.conf.json` の `theme: "Dark"`、ページは `color-scheme: dark`。明るいタイトルバーの下だと灰色の地とクレジットが暗く沈んで見えるため） |
 | クレジットとライセンス | 右上の「by Jun Murakami」で About／ライセンスダイアログを開く（プラグインと同じ）。ハブ自身（v、開発者、Made with Tauri、MIT License、ソースへのリンク、無保証の文言）、Backend Dependencies（アプリにリンクされる Rust クレート。入っている OS 付き）、Frontend Dependencies（2 つの web バンドルの npm パッケージ）。ライセンス名を押すと本文が開く（一度に 1 つ）。一覧はダイアログを初めて開いたときに読み込む（別チャンク）。リンクは `open_external` コマンドで OS のブラウザに開く（https のみ。ウィンドウ自身には opener の権限を与えていない） |
@@ -48,7 +48,8 @@ cargo build -p jmremote-hub-tauri
 | 覚えた端末 | Devices 一覧の先頭に「Remembered」の印付きで出す（つながっていれば IP、なければ「Seen 3 days ago」）。Forget で忘れさせる（つながっていれば切れ、次は QR が必要）。保存先はハブ ID の隣の `devices.json`（公開鍵・名前・日時だけ。秘密の値はない）。開発用 CLI では承認時に `y`（覚える）/ `o`（今回だけ）、`f <番号>` で忘れさせる |
 | ネットワークの切り替え | ハブを同じプロセス内で再起動する（スマホとプラグインはいったん切断。プラグインは自動再接続）。選択はアプリの設定フォルダの `settings.json` に保存 |
 | 自動選択 | デフォルトルート側のプライベート IPv4 を優先し、VMware / VirtualBox などの仮想アダプタは後ろに回す。VPN・Docker・WSL のインターフェースは候補に出さない |
-| 終了 | 全接続を閉じてリスナーを止める → `hub.json` を削除 → ロックを解放 → 終了（3 秒の猶予つき。実測は 1 ミリ秒未満） |
+| 終了 | 全接続を閉じてリスナーを止める → `hub.json` を削除 → ロックを解放 → 終了（3 秒の猶予つき。実測は 1 ミリ秒未満）。Linux ではログアウトや `kill` のシグナル（SIGTERM / SIGINT / SIGHUP）でも同じ順で終わる |
+| Linux の描画 | WebKitGTK の GPU を使う描画経路は、ドライバによって空のウィンドウになるので使わない（プラグインと同じく `WEBKIT_DISABLE_DMABUF_RENDERER` と `WEBKIT_DISABLE_COMPOSITING_MODE` を立てる。利用者が値を決めていればそれを尊重する） |
 | 外部通信 | なし。自動アップデータは入れていない（ADR-04） |
 
 ## 4. 配布用ビルド
@@ -100,6 +101,26 @@ cd hub
 - 認証は `-kvm`（`AZURE_CLIENT_ID` / `AZURE_TENANT_ID` / `AZURE_CLIENT_SECRET`、または `az login`）。秘密情報は設定ファイルに書かない。
 - `cargo tauri build` を直接実行すると、`tauri.conf.json` の `signCommand` で署名しようとする（認証情報がなければ失敗する）。普段の開発は §2 の `cargo build` で、バンドルも署名もしない。
 
+### Linux（`hub/build_linux_release.sh`）
+
+```bash
+cd hub
+./build_linux_release.sh            # 配布用。Ubuntu 22.04 のコンテナで作る（docker か podman）
+./build_linux_release.sh --native   # この PC の環境で作る（テスト用）
+```
+
+`hub/releases/<version>/` に次の 3 つを作る。
+
+| ファイル | 対象 |
+| :--- | :--- |
+| `JmRemoteHub_<version>_Linux_x64.deb` | Ubuntu 22.04 以降、Debian 12 以降 |
+| `JmRemoteHub_<version>_Linux_x64.rpm` | Fedora |
+| `JmRemoteHub_<version>_Linux_x64.tar.gz` | そのほか（Arch など）。`~/.local` か `/usr/local` に展開する。WebKitGTK 4.1 は自分で入れる（トレイには libayatana-appindicator も） |
+
+- 配布用は、本物の Linux マシンの上のコンテナで作る（プラグインと同じ）。Ubuntu 22.04 で作るので、必要な glibc は 2.34 以上。`--native` で作ったものは、その PC より古い環境で動かない。
+- WebKitGTK は同梱せず、OS のものを使う（deb / rpm は依存として自動で入る）。AppImage は作らない。同梱した WebKitGTK が新しい OS の部品と合わず、空のウィンドウになるため。
+- 使うポートは TCP 8765（LAN）。受信を止めるファイアウォールがある環境（openSUSE の既定、ufw を有効にした Ubuntu など）では、利用者が許可する必要がある。
+
 ### macOS（署名・公証）
 
 - 署名 ID は `bundle.macOS.signingIdentity` か環境変数 `APPLE_SIGNING_IDENTITY`（`security find-identity -v -p codesigning` で確認）。
@@ -108,7 +129,8 @@ cd hub
 
 ## 5. 未確認・未実装
 
-- macOS / Linux でのビルドと動作（Windows 11 でのみ確認）。
+- Linux の実機のデスクトップ（GNOME / KDE の Wayland セッション）でのトレイの見え方と操作。確認したのは、まっさらな Ubuntu 22.04 / 24.04、Debian 13、Fedora 45 へのインストールと起動（コンテナ + 仮想ディスプレイ）、Arch の Xfce でのトレイ（表示、メニュー、ウィンドウの出し入れ、終了）、Arch での 6 製品との連携。
+- Linux の ARM64 版（x64 だけを作る）。
 - macOS の配布用ビルド・署名・公証（Dialog シリーズの `build_macos.zsh` を元に作る予定。Windows で確認できないため未着手）。
 - `Source on GitHub` のリンク先（`https://github.com/Jun-Murakami/JmRemote`）はまだ公開されていない。
 - OS ログイン時の自動起動（設計上は任意。未実装）。
