@@ -43,7 +43,7 @@ import { orderInstances } from '../instanceOrder';
 import { parseTextByReadout } from '../valueEntry';
 
 export type ConnectionPhase =
-  'idle' | 'connecting' | 'pending_approval' | 'connected' | 'reconnecting' | 'fatal_auth' | 'demo';
+  'idle' | 'connecting' | 'pending_approval' | 'connected' | 'reconnecting' | 'fatal_auth';
 
 export interface MeterSink {
   latestLevels: Float32Array | null;
@@ -67,7 +67,10 @@ export const meterSink: MeterSink = {
 };
 
 interface RemoteStoreState {
+  /** The connection to the hub. Goes on behind Demo Mode; `connected` ends it. */
   phase: ConnectionPhase;
+  /** Demo Mode: the instances below are simulated (never while `phase` is `connected`). */
+  demo: boolean;
   approvalCode: string | null;
   errorMessage: string | null;
   clientId: string | null;
@@ -80,10 +83,10 @@ interface RemoteStoreState {
   activeInstance: PublicInstanceInfo | null;
   activeInstanceMissing: boolean;
   /**
-   * The plugin that was open when it was closed in the DAW: the phone went back to the list and
-   * says so there (until dismissed or another plugin is opened).
+   * Why the phone went back to the list by itself; the list says so (until dismissed or another
+   * plugin is opened).
    */
-  closedNotice: ClosedNotice | null;
+  listNotice: ListNotice | null;
   snapshot: InstanceSnapshot | null;
   params: Record<string, ParamDescriptor>;
 
@@ -97,12 +100,16 @@ interface RemoteStoreState {
   resumeRememberedDevice: () => boolean;
   /** The QR link carried a pair parameter that is not a valid token: show an error, send nothing. */
   reportInvalidPairLink: () => void;
-  /** Runs without a hub against simulated instances; opens the first one. */
+  /**
+   * Lists simulated instances instead of a hub's. A connection being made goes on: once it is
+   * established, Demo Mode ends by itself and the list shows the hub's plugins (listNotice).
+   */
   enterDemoMode: (instances: readonly DemoInstance[]) => void;
+  /** Back to where the connection stands. */
   exitDemoMode: () => void;
   selectInstance: (instanceId: string) => void;
   leaveInstance: () => void;
-  dismissClosedNotice: () => void;
+  dismissListNotice: () => void;
   beginParam: (paramId: string) => void;
   setParam: (paramId: string, normValue: number) => void;
   endParam: (paramId: string) => void;
@@ -141,13 +148,17 @@ let pingTimer: number | null = null;
 let pongTimeoutTimer: number | null = null;
 let demoTimer: number | null = null;
 
-/** The open plugin's name and track, for the notice on the list after it was closed. */
-export interface ClosedNotice {
-  pluginName: string;
-  track: string;
-  /** True when `track` is the "(No Track Name #n)" placeholder. */
-  placeholder: boolean;
-}
+export type ListNotice =
+  /** The open plugin was closed in the DAW. */
+  | {
+      kind: 'closed';
+      pluginName: string;
+      track: string;
+      /** True when `track` is the "(No Track Name #n)" placeholder. */
+      placeholder: boolean;
+    }
+  /** The hub answered during Demo Mode. */
+  | { kind: 'connected' };
 
 /**
  * When the open instance leaves the hub's list, the phone waits this long before going back to
@@ -183,7 +194,8 @@ function scheduleClosedCheck() {
     if (info) {
       const label = instanceLabel(info);
       useRemoteStore.setState({
-        closedNotice: {
+        listNotice: {
+          kind: 'closed',
           pluginName: label.pluginName,
           track: label.track,
           placeholder: label.placeholder,
@@ -256,11 +268,25 @@ function clearTimers() {
   }
 }
 
-function stopDemoTimer() {
+/** Stops the simulated instances; returns the state without them. */
+function endDemo() {
   if (demoTimer !== null) {
     window.clearInterval(demoTimer);
     demoTimer = null;
   }
+  demoInstances = [];
+  activeDemo = null;
+  activeGestures.clear();
+  resetMeterSink();
+  return {
+    demo: false,
+    instances: [],
+    activeInstanceId: null,
+    activeInstance: null,
+    activeInstanceMissing: false,
+    snapshot: null,
+    params: {},
+  };
 }
 
 /** Sends one /client message. Typed as ClientToHubMessage: only schema-shaped messages compile. */
@@ -445,13 +471,14 @@ function handleHubMessage(msg: HubToClientMessage) {
         approvalCode: null,
         errorMessage: null,
         clientId: msg.payload.clientId,
+        ...(st.demo ? { ...endDemo(), listNotice: { kind: 'connected' } } : {}),
       });
       // Start 5s application-layer heartbeat
       pingTimer = window.setInterval(() => {
         sendJson({ v: PROTOCOL_VERSION, type: 'sys.ping', id: nextCommandId(), payload: {} });
       }, 5000);
       // Re-subscribe if returning from reconnect
-      if (st.activeInstanceId) {
+      if (st.activeInstanceId && !st.demo) {
         sendJson({
           v: PROTOCOL_VERSION,
           type: 'instance.subscribe',
@@ -646,7 +673,6 @@ function sendHello(challenge: string, pairCommitment: string) {
 
 function openWebSocket(intent: ConnectIntent) {
   clearTimers();
-  stopDemoTimer();
   if (ws) {
     ws.onclose = null;
     ws.close();
@@ -675,8 +701,8 @@ function openWebSocket(intent: ConnectIntent) {
     activeGestures.clear();
     rafPendingSets.clear();
     const cur = useRemoteStore.getState();
-    if (cur.phase === 'fatal_auth' || cur.phase === 'demo' || !canReconnect()) {
-      if (cur.phase !== 'fatal_auth' && cur.phase !== 'demo') {
+    if (cur.phase === 'fatal_auth' || !canReconnect()) {
+      if (cur.phase !== 'fatal_auth') {
         useRemoteStore.setState({
           phase: 'fatal_auth',
           errorMessage: 'The connection has ended. Scan the QR code on your computer again.',
@@ -726,6 +752,7 @@ if (typeof window !== 'undefined') {
 
 export const useRemoteStore = create<RemoteStoreState>((set, get) => ({
   phase: 'idle',
+  demo: false,
   approvalCode: null,
   errorMessage: null,
   clientId: null,
@@ -733,7 +760,7 @@ export const useRemoteStore = create<RemoteStoreState>((set, get) => ({
   activeInstanceId: null,
   activeInstance: null,
   activeInstanceMissing: false,
-  closedNotice: null,
+  listNotice: null,
   snapshot: null,
   params: {},
 
@@ -763,30 +790,16 @@ export const useRemoteStore = create<RemoteStoreState>((set, get) => ({
   },
 
   enterDemoMode: (instances: readonly DemoInstance[]) => {
-    clearTimers();
-    if (ws) {
-      ws.onclose = null;
-      ws.close();
-      ws = null;
-    }
-    demoInstances = instances;
-    activeDemo = null;
-    demoSeq = 0;
+    if (get().phase === 'connected') return;
+    cancelClosedCheck();
     set({
-      phase: 'demo',
-      clientId: 'demo-client',
+      ...endDemo(),
+      demo: true,
       instances: instances.map((d) => d.info),
-      activeInstanceId: null,
-      activeInstance: null,
-      activeInstanceMissing: false,
-      snapshot: null,
-      params: {},
-      errorMessage: null,
+      listNotice: null,
     });
-    const first = instances[0];
-    if (first) get().selectInstance(first.info.instanceId);
-
-    stopDemoTimer();
+    demoInstances = instances;
+    demoSeq = 0;
     const startTs = performance.now();
     demoTimer = window.setInterval(() => {
       const demo = activeDemo;
@@ -826,25 +839,14 @@ export const useRemoteStore = create<RemoteStoreState>((set, get) => ({
   },
 
   exitDemoMode: () => {
-    stopDemoTimer();
-    demoInstances = [];
-    activeDemo = null;
-    resetMeterSink();
-    set({
-      phase: 'idle',
-      instances: [],
-      activeInstanceId: null,
-      activeInstance: null,
-      snapshot: null,
-      params: {},
-    });
+    if (get().demo) set(endDemo());
   },
 
   selectInstance: (instanceId: string) => {
     const st = get();
     cancelClosedCheck();
-    if (st.closedNotice) set({ closedNotice: null });
-    if (st.phase === 'demo') {
+    if (st.listNotice) set({ listNotice: null });
+    if (st.demo) {
       const demo = demoInstances.find((d) => d.info.instanceId === instanceId);
       if (!demo) return;
       activeDemo = demo;
@@ -889,7 +891,7 @@ export const useRemoteStore = create<RemoteStoreState>((set, get) => ({
     });
   },
 
-  dismissClosedNotice: () => set({ closedNotice: null }),
+  dismissListNotice: () => set({ listNotice: null }),
 
   beginParam: (paramId: string) => {
     const st = get();
@@ -914,7 +916,7 @@ export const useRemoteStore = create<RemoteStoreState>((set, get) => ({
       if (!existing) return cur;
       // Connected: the plugin's param.update brings the new displayText. Demo: simulate it.
       const displayText =
-        cur.phase === 'demo' && activeDemo
+        cur.demo && activeDemo
           ? activeDemo.formatDisplayText(paramId, clamped)
           : existing.displayText;
       return {
@@ -972,7 +974,7 @@ export const useRemoteStore = create<RemoteStoreState>((set, get) => ({
     const st = get();
     const targetId = instanceId ?? st.activeInstanceId;
     if (!targetId) return;
-    if (st.phase === 'demo') {
+    if (st.demo) {
       const demo = activeDemo;
       if (!demo?.invokeCommand || targetId !== demo.info.instanceId) return;
       set((cur) => {
@@ -998,7 +1000,7 @@ export const useRemoteStore = create<RemoteStoreState>((set, get) => ({
     const st = get();
     const targetId = instanceId ?? st.activeInstanceId;
     if (!targetId) return Promise.resolve({ ok: false, error: 'NO_INSTANCE' });
-    if (st.phase === 'demo') {
+    if (st.demo) {
       const demo = activeDemo;
       if (!demo || targetId !== demo.info.instanceId) {
         return Promise.resolve({ ok: false, error: 'NO_INSTANCE' });

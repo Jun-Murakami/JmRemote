@@ -1,9 +1,13 @@
-// A simulated instance of a plugin that has no product view, so Demo Mode also shows the generic
-// fallback view (ADR-09) with every parameter kind.
+// A simulated instance of a plugin that has no product view: the tests' stand-in for the generic
+// fallback view (ADR-09), with every parameter kind. Not listed in Demo Mode (products/registry.ts).
 
-import type { InstanceSnapshot, ParamDescriptor, PublicInstanceInfo } from '../../protocol/types';
-import { enumIndex, isOn } from '../params';
-import type { DemoInstance } from './types';
+import type {
+  InstanceSnapshot,
+  ParamDescriptor,
+  PublicInstanceInfo,
+} from '../../../protocol/types';
+import { enumIndex, isOn } from '../../params';
+import type { DemoInstance } from '../types';
 
 const INFO: PublicInstanceInfo = {
   instanceId: 'demo-generic-1',

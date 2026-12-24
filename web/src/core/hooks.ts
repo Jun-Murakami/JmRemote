@@ -9,7 +9,7 @@ import type {
   ParamDescriptor,
   PublicInstanceInfo,
 } from '../protocol/types';
-import { type CommandOutcome, type ConnectionPhase, useRemoteStore } from './store/remoteStore';
+import { type CommandOutcome, useRemoteStore } from './store/remoteStore';
 
 export interface ParamControl {
   /** Current definition and value; undefined until the snapshot lists the parameter. */
@@ -175,6 +175,7 @@ export function useRequestCommand(): (request: CommandRequest) => Promise<Comman
   return useMemo(() => (request: CommandRequest) => requestCommand(request), [requestCommand]);
 }
 
-export function useConnectionPhase(): ConnectionPhase {
-  return useRemoteStore((s) => s.phase);
+/** True while the phone shows Demo Mode's simulated plugins. */
+export function useDemoMode(): boolean {
+  return useRemoteStore((s) => s.demo);
 }

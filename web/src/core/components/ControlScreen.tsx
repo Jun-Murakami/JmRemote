@@ -4,7 +4,7 @@ import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import type { ReactNode } from 'react';
 import { ProductHeader, TrackColorMark } from '../../design';
-import { useActiveInstance, useConnectionPhase } from '../hooks';
+import { useActiveInstance, useDemoMode } from '../hooks';
 import { instanceLabel } from '../instanceLabel';
 import { StatusChip } from './StatusChip';
 
@@ -20,11 +20,11 @@ interface ControlScreenProps {
  * No connection state otherwise: the screen is only there while connected, and a lost connection
  * takes the phone to "Reconnecting…" and a closed plugin back to the list. When
  * the plugin is closed the controls lock and the phone goes back to the list, which says so
- * (remoteStore: closedNotice). Product views fill in the rest.
+ * (remoteStore: listNotice). Product views fill in the rest.
  */
 export function ControlScreen({ title, children }: ControlScreenProps) {
   const { info, leave, identify } = useActiveInstance();
-  const phase = useConnectionPhase();
+  const demo = useDemoMode();
   const label = info ? instanceLabel(info) : undefined;
   return (
     <Box
@@ -95,7 +95,7 @@ export function ControlScreen({ title, children }: ControlScreenProps) {
                 >
                   Identify
                 </Button>
-                {phase === 'demo' && <StatusChip label="DEMO" demo />}
+                {demo && <StatusChip label="DEMO" demo />}
               </Stack>
             }
           />

@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 //
 // Quiet states of the phone: the empty plugin list (only "No plugins connected." in the card,
-// the how-to under it), waiting for the hub (grey "Reconnecting…", no spinner) and a plugin's
+// the how-to under it), waiting for the hub (grey "Reconnecting…", no spinner; the way into Demo
+// Mode) and a plugin's
 // screen without a connection chip (only DEMO in Demo Mode).
 
 import { ThemeProvider } from '@mui/material/styles';
@@ -78,8 +79,43 @@ describe('phone views', () => {
     expect(container.textContent).not.toMatch(/LIVE|SYNC|DEMO/);
     act(() => root.unmount());
     container.remove();
-    act(() => useRemoteStore.setState({ phase: 'demo' }));
+    act(() => useRemoteStore.setState({ phase: 'reconnecting', demo: true }));
     render(<ControlScreen title="ZeroEQ">controls</ControlScreen>);
     expect(container.textContent).toContain('DEMO');
+    act(() => useRemoteStore.setState({ demo: false, activeInstance: null }));
+  });
+
+  it('every screen before the connection has the Demo Mode button', () => {
+    render(<PairingView demoInstances={[]} />);
+    for (const phase of [
+      'idle',
+      'connecting',
+      'pending_approval',
+      'reconnecting',
+      'fatal_auth',
+    ] as const) {
+      act(() => useRemoteStore.setState({ phase }));
+      const buttons = [...container.querySelectorAll('button')].filter(
+        (b) => b.textContent === 'Try Demo Mode',
+      );
+      expect(buttons, phase).toHaveLength(1);
+    }
+  });
+
+  it('the list says that the hub connected during Demo Mode', () => {
+    act(() =>
+      useRemoteStore.setState({
+        phase: 'connected',
+        instances: [],
+        listNotice: { kind: 'connected' },
+      }),
+    );
+    render(<InstanceListView />);
+    expect(container.querySelector('.MuiAlert-root')?.textContent).toBe(
+      'Connected to JmRemote Hub. Demo Mode has ended.',
+    );
+    expect(container.textContent).toContain('CONNECTED');
+    expect(container.textContent).not.toContain('Exit');
+    act(() => useRemoteStore.setState({ listNotice: null }));
   });
 });

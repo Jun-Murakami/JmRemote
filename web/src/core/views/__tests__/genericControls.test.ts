@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from 'vitest';
 import type { ParamDescriptor } from '../../../protocol/types';
-import { formatGenericDisplayText, genericDemoInstance } from '../../demo/genericDemo';
+import { formatGenericDisplayText, genericDemoInstance } from '../../demo/__tests__/genericDemo';
 import { enumIndex, enumNorm } from '../../params';
 import { controlForParam } from '../genericControls';
 

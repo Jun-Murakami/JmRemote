@@ -7,6 +7,6 @@ export interface ProductDefinition {
   pluginType: string;
   /** Rendered while an instance of this type is open; uses only src/core hooks and components. */
   View: ComponentType;
-  /** Simulated instance for Demo Mode. */
-  demo?: DemoInstance;
+  /** Simulated instance for Demo Mode, which lists one of every product. */
+  demo: DemoInstance;
 }

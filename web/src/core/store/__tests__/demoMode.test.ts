@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 //
-// Demo Mode drives simulated instances through the same store paths as a hub session.
+// Demo Mode drives simulated instances through the same store paths as a hub session, behind which
+// a connection being made goes on.
 
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { genericDemoInstance } from '../../demo/genericDemo';
+import { genericDemoInstance } from '../../demo/__tests__/genericDemo';
 import type { DemoInstance } from '../../demo/types';
 import { meterSink, useRemoteStore } from '../remoteStore';
 
@@ -45,11 +46,16 @@ describe('Demo Mode', () => {
     vi.useRealTimers();
   });
 
-  it('lists every simulated instance and opens the first', () => {
+  it('lists every simulated instance and opens none by itself', () => {
     useRemoteStore.getState().enterDemoMode([fakeProduct, genericDemoInstance]);
     const st = useRemoteStore.getState();
-    expect(st.phase).toBe('demo');
+    expect(st).toMatchObject({ demo: true, phase: 'idle', activeInstanceId: null, params: {} });
     expect(st.instances.map((i) => i.instanceId)).toEqual(['demo-fake-1', 'demo-generic-1']);
+  });
+
+  it('opens an instance from the list', () => {
+    useRemoteStore.getState().selectInstance('demo-fake-1');
+    const st = useRemoteStore.getState();
     expect(st.activeInstanceId).toBe('demo-fake-1');
     expect(st.activeInstance?.pluginType).toBe('fake');
     expect(Object.keys(st.params)).toEqual(['GAIN']);
@@ -124,6 +130,7 @@ describe('Demo Mode', () => {
     useRemoteStore.getState().exitDemoMode();
     expect(useRemoteStore.getState()).toMatchObject({
       phase: 'idle',
+      demo: false,
       instances: [],
       activeInstanceId: null,
     });

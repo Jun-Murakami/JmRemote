@@ -8,6 +8,7 @@ import * as ed from '@noble/ed25519';
 import { hexToBytes } from '@noble/hashes/utils.js';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { listFixtures, unionMembers, validate } from '../../../protocol/__tests__/protocolFixtures';
+import { genericDemoInstance } from '../../demo/__tests__/genericDemo';
 import { authMessage, loadStoredDevice, pairingCode } from '../../deviceAuth';
 import { instanceLabel } from '../../instanceLabel';
 import { CLOSED_GRACE_MS, RECONNECT_GRACE_MS, useRemoteStore } from '../remoteStore';
@@ -341,7 +342,7 @@ describe('remoteStore on the wire', () => {
 
       // Gone and back within the grace: the screen stays.
       sock.serverSend(withoutOpen);
-      expect(store.getState()).toMatchObject({ activeInstanceMissing: true, closedNotice: null });
+      expect(store.getState()).toMatchObject({ activeInstanceMissing: true, listNotice: null });
       vi.advanceTimersByTime(CLOSED_GRACE_MS / 2);
       sock.serverSend(fullList);
       vi.advanceTimersByTime(CLOSED_GRACE_MS * 2);
@@ -357,14 +358,14 @@ describe('remoteStore on the wire', () => {
       expect(store.getState()).toMatchObject({
         activeInstanceId: null,
         activeInstanceMissing: false,
-        closedNotice: { pluginName: label.pluginName, track: label.track },
+        listNotice: { kind: 'closed', pluginName: label.pluginName, track: label.track },
       });
       expect(JSON.parse(sock.sent.at(-1) as string)).toMatchObject({
         type: 'instance.unsubscribe',
         payload: { instanceId: INSTANCE_ID },
       });
-      store.getState().dismissClosedNotice();
-      expect(store.getState().closedNotice).toBeNull();
+      store.getState().dismissListNotice();
+      expect(store.getState().listNotice).toBeNull();
 
       // Right after a reconnect the plugins may still be reconnecting: wait the longer grace.
       sock.serverSend(fullList);
@@ -380,16 +381,103 @@ describe('remoteStore on the wire', () => {
       expect(store.getState().activeInstanceId).toBe(INSTANCE_ID);
       vi.advanceTimersByTime(RECONNECT_GRACE_MS);
       expect(store.getState().activeInstanceId).toBeNull();
-      expect(store.getState().closedNotice).not.toBeNull();
+      expect(store.getState().listNotice).not.toBeNull();
 
       // Opening a plugin clears the notice.
       sock.serverSend(fullList);
       store.getState().selectInstance(INSTANCE_ID);
-      expect(store.getState().closedNotice).toBeNull();
+      expect(store.getState().listNotice).toBeNull();
       store.getState().leaveInstance();
     } finally {
       clock.mockRestore();
     }
+  });
+
+  it('goes on connecting behind Demo Mode and ends it when the hub answers', () => {
+    const store = useRemoteStore;
+    const generic = genericDemoInstance.info.instanceId;
+    store.getState().connectWithPairToken(PAIR_TOKEN);
+    let sock = lastSocket();
+    sock.serverOpen();
+    sock.serverSend(fixture('auth.challenge.json'));
+
+    // Entered while the phone waits for approval, with a plugin open when the PC approves it.
+    store.getState().enterDemoMode([genericDemoInstance]);
+    sock.serverSend(fixture('auth.pending.device.json'));
+    expect(store.getState()).toMatchObject({ demo: true, phase: 'pending_approval' });
+    expect(sock.readyState).toBe(MockWebSocket.OPEN);
+    store.getState().selectInstance(generic);
+    store.getState().beginParam('DRIVE');
+    store.getState().setParam('DRIVE', 0.75);
+    const sentBefore = sock.sent.length;
+    sock.serverSend(fixture('auth.ok.json'));
+    expect(store.getState()).toMatchObject({
+      demo: false,
+      phase: 'connected',
+      instances: [],
+      activeInstanceId: null,
+      params: {},
+      listNotice: { kind: 'connected' },
+    });
+    sock.serverSend(fixture('instances.list.json'));
+    const hubIds = store.getState().instances.map((i) => i.instanceId);
+    expect(hubIds).toContain(INSTANCE_ID);
+    expect(hubIds).not.toContain(generic);
+    // Nothing about the simulated plugin reaches the hub (no subscribe, no gesture).
+    store.getState().endParam('DRIVE');
+    expect(sock.sent).toHaveLength(sentBefore);
+    store.getState().selectInstance(INSTANCE_ID);
+    expect(store.getState().listNotice).toBeNull();
+
+    // The hub goes away with a plugin open: Demo Mode runs while the phone keeps trying.
+    sock.serverDrop();
+    store.getState().enterDemoMode([genericDemoInstance]);
+    store.getState().selectInstance(generic);
+    vi.advanceTimersByTime(500);
+    expect(lastSocket()).not.toBe(sock);
+    lastSocket().serverDrop();
+    expect(store.getState()).toMatchObject({
+      demo: true,
+      phase: 'reconnecting',
+      activeInstanceId: generic,
+    });
+
+    // Leaving it by hand goes back to the waiting screen.
+    store.getState().exitDemoMode();
+    expect(store.getState()).toMatchObject({ demo: false, phase: 'reconnecting', instances: [] });
+
+    store.getState().enterDemoMode([genericDemoInstance]);
+    vi.advanceTimersByTime(1000);
+    sock = lastSocket();
+    sock.serverOpen();
+    sock.serverSend(fixture('auth.challenge.json'));
+    sock.serverSend(fixture('auth.ok.json'));
+    expect(store.getState()).toMatchObject({
+      demo: false,
+      phase: 'connected',
+      listNotice: { kind: 'connected' },
+    });
+    expect(sock.sent.map((t) => JSON.parse(t).type)).toEqual(['auth.hello']);
+    store.getState().dismissListNotice();
+  });
+
+  it('shows why the connection ended once Demo Mode is left', () => {
+    const store = useRemoteStore;
+    store.getState().connectWithPairToken(PAIR_TOKEN);
+    const sock = lastSocket();
+    sock.serverOpen();
+    store.getState().enterDemoMode([genericDemoInstance]);
+    sock.serverSend(
+      JSON.stringify({
+        v: 1,
+        type: 'sys.error',
+        payload: { code: 'AUTH_REJECTED', message: 'rejected' },
+      }),
+    );
+    expect(store.getState().demo).toBe(true);
+    store.getState().exitDemoMode();
+    expect(store.getState().phase).toBe('fatal_auth');
+    expect(store.getState().errorMessage).not.toBeNull();
   });
 
   it("waits for a command's result (the value box asks the plugin to read text)", async () => {

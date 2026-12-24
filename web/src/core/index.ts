@@ -15,7 +15,6 @@ export {
   type ValueEntryMode,
   type ValueEntrySpec,
 } from './components/ValueEntryBox';
-export { formatGenericDisplayText, genericDemoInstance } from './demo/genericDemo';
 export type { DemoInstance, DemoTickInput, DemoTickOutput } from './demo/types';
 export {
   type ActiveInstance,
@@ -23,7 +22,6 @@ export {
   type ParamControl,
   subscribeParamChanges,
   useActiveInstance,
-  useConnectionPhase,
   useInstanceState,
   useInstanceStateValue,
   useInvokeCommand,

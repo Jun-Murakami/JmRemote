@@ -27,6 +27,16 @@ export function PairingView({ demoInstances }: PairingViewProps) {
   const enterDemoMode = useRemoteStore((s) => s.enterDemoMode);
   // A Home Screen app cannot scan the QR code: the typed code is its way in.
   const [standalone] = useState(isStandaloneApp);
+  const demoButton = (
+    <Button
+      variant="outlined"
+      fullWidth
+      onClick={() => enterDemoMode(demoInstances)}
+      sx={{ fontWeight: 700, touchAction: 'manipulation' }}
+    >
+      Try Demo Mode
+    </Button>
+  );
 
   return (
     <Box
@@ -66,6 +76,7 @@ export function PairingView({ demoInstances }: PairingViewProps) {
               <Typography variant="body2" color="text.secondary">
                 Connecting to JmRemote Hub on your computer…
               </Typography>
+              {demoButton}
             </>
           )}
 
@@ -92,15 +103,19 @@ export function PairingView({ demoInstances }: PairingViewProps) {
                 Check that the JmRemote Hub window on your computer shows the same code, then click
                 Approve there.
               </Typography>
+              {demoButton}
               <AddToHomeScreenButton />
             </>
           )}
 
           {/* Quiet on purpose: grey text only, no spinner (it may wait a while for the hub). */}
           {phase === 'reconnecting' && (
-            <Typography variant="body2" color="text.secondary">
-              Reconnecting…
-            </Typography>
+            <>
+              <Typography variant="body2" color="text.secondary">
+                Reconnecting…
+              </Typography>
+              {demoButton}
+            </>
           )}
 
           {(phase === 'idle' || phase === 'fatal_auth') && (
@@ -117,14 +132,7 @@ export function PairingView({ demoInstances }: PairingViewProps) {
                   : "Start JmRemote Hub on your computer and scan the QR code it shows with your phone's camera, or enter the code shown under it."}
               </Typography>
               <PairCodeForm />
-              <Button
-                variant="outlined"
-                fullWidth
-                onClick={() => enterDemoMode(demoInstances)}
-                sx={{ fontWeight: 700, touchAction: 'manipulation' }}
-              >
-                Try Demo Mode (offline)
-              </Button>
+              {demoButton}
               <AddToHomeScreenButton />
               <DisplayDiagnostics />
             </>

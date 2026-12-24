@@ -14,7 +14,8 @@ import { demoInstances, resolveProductView } from './products/registry';
 import { consumePairFragment } from './protocol/types';
 
 export function App() {
-  const phase = useRemoteStore((s) => s.phase);
+  // Plugins to show: the hub's, or Demo Mode's.
+  const hasPlugins = useRemoteStore((s) => s.phase === 'connected' || s.demo);
   const activeInstanceId = useRemoteStore((s) => s.activeInstanceId);
   const pluginType = useRemoteStore((s) => s.activeInstance?.pluginType);
   const connectWithPairToken = useRemoteStore((s) => s.connectWithPairToken);
@@ -34,23 +35,22 @@ export function App() {
     else reportInvalidPairLink();
   }, [connectWithPairToken, reportInvalidPairLink, resumeRememberedDevice]);
 
-  const isAuthenticated = phase === 'connected' || phase === 'demo';
   const ProductView = resolveProductView(pluginType);
 
   // One justified effect: a new screen (list <-> a plugin) starts with the page at the top, before
   // it is painted, even if iOS had moved the page (core/pageScroll.ts).
   useLayoutEffect(() => {
-    if (isAuthenticated || activeInstanceId !== undefined) resetPageScroll();
-  }, [isAuthenticated, activeInstanceId]);
+    if (hasPlugins || activeInstanceId !== undefined) resetPageScroll();
+  }, [hasPlugins, activeInstanceId]);
   // A value box belongs to the screen it was opened on.
   useEffect(() => {
-    if (activeInstanceId !== undefined || !isAuthenticated) closeValueEntry();
-  }, [isAuthenticated, activeInstanceId]);
+    if (activeInstanceId !== undefined || !hasPlugins) closeValueEntry();
+  }, [hasPlugins, activeInstanceId]);
 
   return (
     <ThemeProvider theme={zeroTheme}>
       <CssBaseline />
-      {!isAuthenticated ? (
+      {!hasPlugins ? (
         <PairingView demoInstances={demoInstances} />
       ) : activeInstanceId ? (
         <ProductView key={activeInstanceId} />

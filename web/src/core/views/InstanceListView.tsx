@@ -32,15 +32,14 @@ import { moveId } from '../instanceOrder';
 import { useRemoteStore } from '../store/remoteStore';
 
 export function InstanceListView() {
-  const phase = useRemoteStore((s) => s.phase);
+  const demo = useRemoteStore((s) => s.demo);
   const instances = useRemoteStore((s) => s.instances);
   const selectInstance = useRemoteStore((s) => s.selectInstance);
   const invokeCommand = useRemoteStore((s) => s.invokeCommand);
   const exitDemoMode = useRemoteStore((s) => s.exitDemoMode);
   const reorderInstances = useRemoteStore((s) => s.reorderInstances);
-  const closedNotice = useRemoteStore((s) => s.closedNotice);
-  const dismissClosedNotice = useRemoteStore((s) => s.dismissClosedNotice);
-  const demo = phase === 'demo';
+  const notice = useRemoteStore((s) => s.listNotice);
+  const dismissNotice = useRemoteStore((s) => s.dismissListNotice);
   const ids = instances.map((i) => i.instanceId);
 
   // The whole card (except its buttons) is the drag handle. Touch: hold briefly, so a swipe
@@ -132,12 +131,12 @@ export function InstanceListView() {
         )}
       </Box>
 
-      {/* The open plugin was closed in the DAW: the phone came back here and says so. */}
+      {/* The phone came back here by itself (plugin closed, or Demo Mode ended) and says why. */}
       <Snackbar
-        open={closedNotice !== null}
+        open={notice !== null}
         autoHideDuration={6000}
         onClose={(_, reason) => {
-          if (reason !== 'clickaway') dismissClosedNotice();
+          if (reason !== 'clickaway') dismissNotice();
         }}
         anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
         sx={{ bottom: 'max(16px, env(safe-area-inset-bottom))' }}
@@ -145,16 +144,16 @@ export function InstanceListView() {
         <Alert
           severity="info"
           variant="filled"
-          onClose={dismissClosedNotice}
+          onClose={dismissNotice}
           sx={{ width: '100%', alignItems: 'center' }}
         >
-          {closedNotice && (
+          {notice?.kind === 'closed' && (
             <>
-              <strong>{closedNotice.pluginName}</strong>{' '}
-              {closedNotice.placeholder ? closedNotice.track : `(${closedNotice.track})`} was closed
-              in the DAW.
+              <strong>{notice.pluginName}</strong>{' '}
+              {notice.placeholder ? notice.track : `(${notice.track})`} was closed in the DAW.
             </>
           )}
+          {notice?.kind === 'connected' && 'Connected to JmRemote Hub. Demo Mode has ended.'}
         </Alert>
       </Snackbar>
     </Box>

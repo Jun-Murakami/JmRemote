@@ -31,7 +31,9 @@
    - **端末名**（`auth.hello.deviceName`、`core/homeScreen.ts` の `describeDevice`）：「iPhone (Safari)」「iPhone (Home Screen)」「iPad (Safari)」「Android (Chrome)」のように、機種と開いている場所を入れる。Safari とホーム画面アプリは保存領域が別の端末として覚えられ、ハブは再ペアリングの置き換え候補を名前と IP で探すので、両者が同じ名前にならないようにしている。
    - http のページには WebCrypto（`crypto.subtle`）がないので、Ed25519 と SHA-2 は `@noble/ed25519` と `@noble/hashes` の同期 API で計算する（乱数は http でも使える `crypto.getRandomValues`）。
    - PC 側承認待ち時は 6 桁の照合コードを表示。
-   - **「Demo Mode（モック接続）」** ボタンを常設（ハブ未起動で全製品ビュー・30Hz モックバイナリメーターを検証可能）。
+   - **「Try Demo Mode」** ボタンを、接続前・接続中・承認待ち・再接続待ち・切断後のどの表示にも出す（ハブ未起動で全製品ビュー・30Hz モックバイナリメーターを検証可能）。押すと、登録済みの全製品を 1 つずつ並べた一覧（DEMO の印と Exit ボタン付き）が開く。
+     - 接続の状態（`phase`）とデモの表示（`demo`）は別に持ち、デモ中も裏で接続・再接続を続ける。つながったら（`auth.ok`）、製品の画面を開いていてもデモを終えて一覧に戻り、ハブのプラグインに差し替えて「Connected to JmRemote Hub. Demo Mode has ended.」と通知する（`listNotice`）。
+     - Exit では、そのときの接続の表示（照合コードや「Reconnecting…」、切断の理由）に戻る。
 2. **インスタンス一覧画面 (`/instances`)**
    - 起動中の対応プラグイン一覧＋各カードに **Identify ボタン**（`ui.identify` で PC 側プラグイン枠を点滅）。
    - カードは大きくプラグイン名、その下に小さく「トラック名 · フォーマット」、左端にトラック色の帯（`core/instanceLabel.ts`）。プラグイン内のニックネームがあればトラック名より優先する。トラック名が来ない（空の）ときは「(No Track Name #短縮 ID) · VST3」のように斜体で示す。短縮 ID はハブが振る番号で、ハブが動いている間は一意。長いインスタンス ID は出さない。同じプラグインを複数挿しても Identify なしで見分けられる。
@@ -188,7 +190,7 @@
       components/       TouchFader・ParamFader・LevelMeterCanvas・ControlScreen（共通ヘッダ＋消失バナー）
       zero/             Zero シリーズの操作子（製品ビューで共有）: ZeroVerticalFader・ZeroHorizontalSlider・ZeroMeterBar・ZeroMeterScale・useMeterHold / useMeterHoldText / useMeterValue・meterScale・frameCoalescer
       views/            ペアリング・インスタンス一覧・汎用ビュー
-      demo/             Demo Mode の模擬インスタンスの型と、汎用ビュー確認用の模擬インスタンス
+      demo/             Demo Mode の模擬インスタンスの型（`__tests__/` に、テストで使う汎用ビュー用の模擬インスタンス）
     products/
       registry.ts       pluginType → 製品ビュー。未登録の pluginType は汎用ビュー
       mixcompare/       専用ビュー・状態の読み取り・Demo データ
@@ -196,7 +198,7 @@
       synth81z/editor/  Synth81Z のエディタ（操作子は synth80/editor の部品、スクロール箱と LCD 行も Synth-80 と共有）
   ```
 
-- **製品の追加**: `src/products/<pluginType>/` にビュー（任意で Demo 用の `DemoInstance`）を作り、`registry.ts` の `PRODUCTS` に加える。製品側は WebSocket と store に直接触れない（Biome の `noRestrictedGlobals` / `noRestrictedImports` で禁止）。
+- **製品の追加**: `src/products/<pluginType>/` にビューと Demo 用の `DemoInstance`（必須。デモの一覧に全製品を出すため）を作り、`registry.ts` の `PRODUCTS` に加える。製品側は WebSocket と store に直接触れない（Biome の `noRestrictedGlobals` / `noRestrictedImports` で禁止）。
 - **汎用ビュー**: `instance.snapshot` のパラメータ記述から、宣言順に操作子を並べる。`float` → フェーダー（`displayText` を表示）、`bool` → トグル（0.5 以上で ON）、ラベルが 2 個以上の `enum` → ラベルごとのボタン（正規化値 = index / (個数 − 1)）、ラベルのない `enum` と未知の `kind` → フェーダー。操作は製品ビューと同じ core の begin / set / end を通る。
 - **Zero シリーズの操作子（`core/zero/`）**: ZeroLimit で `ZeroGainReductionBar`（上から伸びる GR メーター、0〜30 dB）と `ZeroWaveformView`（波形、slice のリング `waveformRing.ts`。目盛りと範囲は引数）を追加し、ZeroComp で IN / GR / OUT のメーター一式を `ZeroIoMeterBlock` / `ZeroThinGrOut`（`ZeroIoMeters.tsx`）として共通化した（ZeroLimit と ZeroComp は同じ名前のメーター項目を送る）。ZeroEQ で回転ノブ `ZeroKnob`（プラグインと同じ 240° の円弧）と、スペクトラムを読む `latestSpectrum()`（`meterTicker.ts`）を足した。波形のように毎フレームのデータを漏らさず使う部品は `subscribeLevelFrames`（届いたフレームごと）で受け、描画は共通の rAF ループ（`subscribeMeterFrames`）で変化があったときだけ行う。 ZeroEQ / ZeroComp / ZeroLimit / MixCompare の WebUI は同じ部品の系統（縦フェーダーの見た目、横スライダー、キャンバスのメーター）なので、製品ビューはここから組む。範囲・カーブ・目盛りは引数で渡す（MixCompare のメーターは -60..0dB で -24dB を中央、ZeroComp / Limit は -30..0dB で -15dB）。色は `zeroControlColors`（`design/tokens.ts`）。スマホ向けに操作だけ変えている:
   - 縦フェーダーは**相対ドラッグ**（触れただけでは値が飛ばない）、**ダブルタップで既定値**（プラグインの Ctrl+クリックの代わり）、値の欄をタップして入力（Synth-80 系の白いフェーダーと LCD のノブは、値のタップか長押しで数値入力ボックス。§3）。指が動くまで DAW のジェスチャーを始めないので、触れただけで空のオートメーションが残らない。

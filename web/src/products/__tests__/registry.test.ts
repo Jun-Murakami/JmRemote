@@ -55,10 +55,10 @@ describe('resolveProductView', () => {
 });
 
 describe('demoInstances', () => {
-  it('cover every product view and the generic fallback', () => {
+  it('are one of every product, each opening its own view', () => {
     const views = demoInstances.map((d) => resolveProductView(d.info.pluginType));
-    for (const product of PRODUCTS) expect(views).toContain(product.View);
-    expect(views).toContain(GenericView);
+    expect(views).toEqual(PRODUCTS.map((p) => p.View));
+    expect(views).not.toContain(GenericView);
   });
 
   it('have distinct instance IDs and short IDs', () => {

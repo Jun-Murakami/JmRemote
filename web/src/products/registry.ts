@@ -1,9 +1,9 @@
 // pluginType → product view. Instances of a pluginType without an entry get the generic fallback
 // view built from their parameter descriptors (ADR-09). To add a product: create
-// src/products/<pluginType>/ with its view (and optional demo) and list it here.
+// src/products/<pluginType>/ with its view and demo and list it here.
 
 import type { ComponentType } from 'react';
-import { type DemoInstance, GenericView, genericDemoInstance } from '../core';
+import { type DemoInstance, GenericView } from '../core';
 import { mixCompareProduct } from './mixcompare';
 import { synth80Product } from './synth80';
 import { synth80FxProduct } from './synth80fx';
@@ -36,8 +36,5 @@ export function resolveProductView(pluginType: string | null | undefined): Compo
   return (pluginType ? viewsByPluginType.get(pluginType) : undefined) ?? GenericView;
 }
 
-/** Demo Mode: every product's simulated instance, then one that only the generic view shows. */
-export const demoInstances: readonly DemoInstance[] = [
-  ...PRODUCTS.flatMap((p) => (p.demo ? [p.demo] : [])),
-  genericDemoInstance,
-];
+/** Demo Mode: one simulated instance of every product. */
+export const demoInstances: readonly DemoInstance[] = PRODUCTS.map((p) => p.demo);
