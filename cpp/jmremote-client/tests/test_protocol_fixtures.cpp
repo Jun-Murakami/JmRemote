@@ -42,6 +42,12 @@ const std::string kInstanceId = "6f1d2c3b-4a59-4e8d-9c7b-1a2b3c4d5e6f";
 
 fs::path protocolDir() { return fs::u8path(JMREMOTE_PROTOCOL_DIR); }
 
+/// u8string() is a std::string in C++17 but a std::u8string in C++20 (the default of GCC 16).
+std::string utf8(const fs::path& path) {
+    const auto text = path.u8string();
+    return { text.begin(), text.end() };
+}
+
 std::string readFile(const fs::path& path) {
     std::ifstream in(path, std::ios::binary);
     std::ostringstream ss;
@@ -64,7 +70,7 @@ std::vector<fs::path> listFixtures(const std::string& relativeDir) {
 JsonValue parseFixtureJson(const fs::path& path) {
     auto v = parseJson(readFile(path));
     if (!v) {
-        testharness::reportFailure(__FILE__, __LINE__, "fixture is not valid JSON: " + path.u8string());
+        testharness::reportFailure(__FILE__, __LINE__, "fixture is not valid JSON: " + utf8(path));
         return JsonValue();
     }
     return *v;
@@ -979,7 +985,7 @@ TEST_CASE(hub_to_plugin_valid_fixtures_decode) {
     auto expectations = hubToPluginExpectations();
     std::set<std::string> seen;
     for (const auto& file : files) {
-        const std::string name = file.filename().u8string();
+        const std::string name = utf8(file.filename());
         seen.insert(name);
         HubDecodeStatus status = HubDecodeStatus::Invalid;
         const auto msg = decodeHubMessage(readFile(file), &status);
@@ -1000,7 +1006,7 @@ TEST_CASE(hub_to_plugin_valid_fixtures_invoke_the_right_callback) {
     REQUIRE(!files.empty());
     const auto expectations = hubToPluginCallbackExpectations();
     for (const auto& file : files) {
-        const std::string name = file.filename().u8string();
+        const std::string name = utf8(file.filename());
         CallbackRecorder rec;
         CHECK_MSG(rec.dispatch(readFile(file)), "dispatch rejected " + name);
         const auto it = expectations.find(name);
@@ -1015,7 +1021,7 @@ TEST_CASE(hub_to_plugin_invalid_fixtures_are_rejected) {
     const auto files = listFixtures("fixtures/invalid/hub-to-plugin");
     REQUIRE(!files.empty());
     for (const auto& file : files) {
-        const std::string name = file.filename().u8string();
+        const std::string name = utf8(file.filename());
         const std::string text = readFile(file);
         HubDecodeStatus status = HubDecodeStatus::Ok;
         CHECK_MSG(!decodeHubMessage(text, &status).has_value(), "accepted invalid fixture " + name);
@@ -1129,7 +1135,7 @@ TEST_CASE(plugin_to_hub_encoders_match_fixtures) {
     const auto files = listFixtures("fixtures/valid/plugin-to-hub");
     REQUIRE(!files.empty());
     for (const auto& file : files) {
-        const std::string name = file.filename().u8string();
+        const std::string name = utf8(file.filename());
         CHECK_MSG(covered.count(name) == 1, "no encoder test for new fixture " + name + " (add one)");
     }
 }
@@ -1422,7 +1428,7 @@ TEST_CASE(level_meter_frames_match_binary_fixtures) {
     REQUIRE(!files.empty());
     std::set<std::string> checked;
     for (const auto& file : files) {
-        const std::string name = file.filename().u8string();
+        const std::string name = utf8(file.filename());
         const JsonValue fixture = parseFixtureJson(file);
         const JsonValue* expect = fixture.find("expect");
         const JsonValue* hex = fixture.find("hex");
@@ -1447,7 +1453,7 @@ TEST_CASE(spectrum_frames_match_binary_fixtures) {
     const auto files = listFixtures("fixtures/binary/valid");
     std::set<std::string> checked;
     for (const auto& file : files) {
-        const std::string name = file.filename().u8string();
+        const std::string name = utf8(file.filename());
         const JsonValue fixture = parseFixtureJson(file);
         const JsonValue* expect = fixture.find("expect");
         if (expect->find("frameType")->asNumber() != 2.0) continue;
