@@ -22,3 +22,11 @@ tauri-plugin-single-instance = "2"
 tokio = { version = "1.43", features = ["sync", "time"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+[target.'cfg(unix)'.dependencies]
+tokio = { version = "1.43", features = ["signal"] }
+
+# The versions Tauri's tray and single-instance plugin already bring in.
+[target.'cfg(target_os = "linux")'.dependencies]
+libloading = "0.9"
+zbus = { version = "5", default-features = false, features = ["tokio"] }

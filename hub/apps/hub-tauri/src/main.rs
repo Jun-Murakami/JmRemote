@@ -8,12 +8,15 @@
 //! - one hub per user: the Tauri single-instance plugin focuses the running app, and hub-core's
 //!   per-user lock also keeps the CLI and the app from running at the same time;
 //! - closing the window only hides it; the hub keeps running in the tray (on macOS the Dock icon
-//!   brings the window back too);
+//!   brings the window back too; on a Linux desktop without a tray it is minimized instead);
 //! - quitting stops the listeners, then deletes `hub.json`, then exits (also when macOS ends the
-//!   app without asking: Cmd+Q, Dock Quit, logout);
+//!   app without asking: Cmd+Q, Dock Quit, logout; and on SIGTERM, SIGINT and SIGHUP);
 //! - no auto-updater and no other outbound network access.
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+#[cfg(target_os = "linux")]
+mod linux;
 
 use jmremote_hub_core::admin::{admin_status, AdminStatus};
 use jmremote_hub_core::devices::default_device_store_path;
@@ -61,6 +64,8 @@ struct HubSlot {
 struct AppState {
     hub: Mutex<HubSlot>,
     quitting: AtomicBool,
+    /// Whether the app has a tray icon (always, except on a Linux without the tray library).
+    has_tray: AtomicBool,
 }
 
 /// Saved in the app config dir. Only the user's interface choice for now.
@@ -356,7 +361,51 @@ fn stop_hub_on_exit(app: &AppHandle) {
     }
 }
 
+/// Quits in the same order when the system or a terminal asks the process to end (Linux logout
+/// and shutdown, `kill`, Ctrl+C). The default action would leave `hub.json` behind.
+#[cfg(unix)]
+fn quit_on_termination_signals(app: AppHandle) {
+    use tokio::signal::unix::{signal, SignalKind};
+    tauri::async_runtime::spawn(async move {
+        let signals = (
+            signal(SignalKind::terminate()),
+            signal(SignalKind::interrupt()),
+            signal(SignalKind::hangup()),
+        );
+        let (Ok(mut term), Ok(mut int), Ok(mut hup)) = signals else {
+            tracing::warn!("could not watch for termination signals");
+            return;
+        };
+        tokio::select! {
+            _ = term.recv() => {}
+            _ = int.recv() => {}
+            _ = hup.recv() => {}
+        }
+        request_quit(&app);
+    });
+}
+
+/// Puts the window away while the hub keeps running: into the tray, or minimized when nothing
+/// would show the tray icon (stock GNOME), so that the window can still be found.
+fn put_window_away(window: &tauri::Window) {
+    #[cfg(target_os = "linux")]
+    {
+        let has_tray = window.state::<AppState>().has_tray.load(Ordering::SeqCst);
+        if !has_tray || !tauri::async_runtime::block_on(linux::desktop_shows_tray_icons()) {
+            let _ = window.minimize();
+            return;
+        }
+    }
+    let _ = window.hide();
+}
+
 fn build_tray(app: &tauri::App) -> tauri::Result<()> {
+    #[cfg(target_os = "linux")]
+    if !linux::tray_library_installed() {
+        tracing::warn!("no tray icon: libayatana-appindicator3 is not installed");
+        return Ok(());
+    }
+
     let show = MenuItemBuilder::with_id("show", "Show Window").build(app)?;
     let renew = MenuItemBuilder::with_id("renew", "Renew QR Code").build(app)?;
     let separator = PredefinedMenuItem::separator(app)?;
@@ -410,6 +459,9 @@ fn build_tray(app: &tauri::App) -> tauri::Result<()> {
         tray = tray.icon(icon.clone());
     }
     tray.build(app)?;
+    app.state::<AppState>()
+        .has_tray
+        .store(true, Ordering::SeqCst);
     Ok(())
 }
 
@@ -486,6 +538,9 @@ async fn fingerprint(
 }
 
 fn main() {
+    #[cfg(target_os = "linux")]
+    linux::prepare_webkit();
+
     tracing_subscriber::fmt()
         .with_env_filter(
             tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()),
@@ -539,18 +594,21 @@ fn main() {
             app.manage(AppState {
                 hub: Mutex::new(slot),
                 quitting: AtomicBool::new(false),
+                has_tray: AtomicBool::new(false),
             });
             build_tray(app)?;
             spawn_change_watcher(app.handle().clone());
+            #[cfg(unix)]
+            quit_on_termination_signals(app.handle().clone());
             Ok(())
         })
         .on_window_event(|window, event| {
-            // Closing the window keeps the hub running in the tray.
+            // Closing the window keeps the hub running.
             if let WindowEvent::CloseRequested { api, .. } = event {
                 let quitting = window.state::<AppState>().quitting.load(Ordering::SeqCst);
                 if !quitting {
                     api.prevent_close();
-                    let _ = window.hide();
+                    put_window_away(window);
                 }
             }
         })

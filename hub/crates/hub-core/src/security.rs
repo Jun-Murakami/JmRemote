@@ -137,6 +137,14 @@ pub fn list_private_lan_interfaces() -> Vec<LanInterface> {
 /// VPN tunnels and container / WSL virtual switches: never offered.
 fn is_excluded_interface(name: &str) -> bool {
     let lower = name.to_lowercase();
+    // Linux names: WireGuard (wg0), Docker networks (br-<id>; a plain br0 can be the real LAN),
+    // containers (veth…, podman0, lxcbr0, lxdbr0) and Waydroid.
+    if ["wg", "br-", "veth", "podman", "lxc", "lxd", "waydroid"]
+        .iter()
+        .any(|p| lower.starts_with(p))
+    {
+        return true;
+    }
     [
         "tailscale",
         "wireguard",
@@ -163,6 +171,7 @@ fn is_virtual_machine_interface(name: &str) -> bool {
         "host-only",
         "hyper-v",
         "parallels",
+        "virbr", // libvirt (GNOME Boxes, virt-manager)
     ]
     .iter()
     .any(|k| lower.contains(k))
@@ -248,8 +257,12 @@ pub fn user_state_dir() -> PathBuf {
     }
     #[cfg(all(unix, not(target_os = "macos")))]
     {
+        // The spec: an empty value counts as unset. The plugins look in the same place
+        // (discoverLocalHub in cpp/jmremote-client).
         if let Ok(xdg) = std::env::var("XDG_RUNTIME_DIR") {
-            return PathBuf::from(xdg).join("jmremote");
+            if !xdg.is_empty() {
+                return PathBuf::from(xdg).join("jmremote");
+            }
         }
         if let Ok(home) = std::env::var("HOME") {
             return PathBuf::from(home)
@@ -531,6 +544,14 @@ mod tests {
         assert_eq!(ranked[0].name, "Ethernet 3");
         assert!(is_excluded_interface("Tailscale"));
         assert!(!is_excluded_interface("Wi-Fi"));
+        for name in ["wg0", "br-1f2e3d4c5b6a", "vethab12", "docker0", "podman0"] {
+            assert!(is_excluded_interface(name), "{name}");
+        }
+        for name in ["eth0", "enp3s0", "wlan0", "wlp2s0", "br0"] {
+            assert!(!is_excluded_interface(name), "{name}");
+            assert!(!is_virtual_machine_interface(name), "{name}");
+        }
+        assert!(is_virtual_machine_interface("virbr0"));
     }
 
     #[test]

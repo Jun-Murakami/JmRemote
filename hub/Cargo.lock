@@ -2011,6 +2011,7 @@ name = "jmremote-hub-tauri"
 version = "0.1.0"
 dependencies = [
  "jmremote-hub-core",
+ "libloading",
  "serde",
  "serde_json",
  "tauri",
@@ -2020,6 +2021,7 @@ dependencies = [
  "tokio",
  "tracing",
  "tracing-subscriber",
+ "zbus",
 ]
 
 [[package]]
@@ -4234,6 +4236,7 @@ dependencies = [
  "signal-hook-registry",
  "socket2",
  "tokio-macros",
+ "tracing",
  "windows-sys 0.61.2",
 ]
 
@@ -5346,6 +5349,7 @@ dependencies = [
  "rustix",
  "serde",
  "serde_repr",
+ "tokio",
  "tracing",
  "uds_windows",
  "uuid",
