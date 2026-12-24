@@ -150,8 +150,9 @@ export function InstanceListView() {
         >
           {closedNotice && (
             <>
-              <strong>{closedNotice.pluginName}</strong> ({closedNotice.track}) was closed in the
-              DAW.
+              <strong>{closedNotice.pluginName}</strong>{' '}
+              {closedNotice.placeholder ? closedNotice.track : `(${closedNotice.track})`} was closed
+              in the DAW.
             </>
           )}
         </Alert>

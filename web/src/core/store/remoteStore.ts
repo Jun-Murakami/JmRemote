@@ -145,6 +145,8 @@ let demoTimer: number | null = null;
 export interface ClosedNotice {
   pluginName: string;
   track: string;
+  /** True when `track` is the "(No Track Name #n)" placeholder. */
+  placeholder: boolean;
 }
 
 /**
@@ -181,7 +183,11 @@ function scheduleClosedCheck() {
     if (info) {
       const label = instanceLabel(info);
       useRemoteStore.setState({
-        closedNotice: { pluginName: label.pluginName, track: label.track },
+        closedNotice: {
+          pluginName: label.pluginName,
+          track: label.track,
+          placeholder: label.placeholder,
+        },
       });
     }
   }, delay);
