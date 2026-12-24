@@ -35,6 +35,15 @@ using SocketFd = int;
 static constexpr SocketFd kInvalidSocket = -1;
 #endif
 
+// Writing to a hub that just died must fail, not raise SIGPIPE: its default action would end the
+// host. Linux takes a flag per send, macOS an option on the socket (openSocket), Windows has no
+// such signal.
+#ifdef MSG_NOSIGNAL
+static constexpr int kSendFlags = MSG_NOSIGNAL;
+#else
+static constexpr int kSendFlags = 0;
+#endif
+
 namespace jmremote {
 namespace detail {
 std::array<uint8_t, 20> sha1(const uint8_t* data, size_t len);
@@ -43,6 +52,17 @@ std::vector<uint8_t> buildMaskedClientFrame(uint8_t opcode, const uint8_t* paylo
 } // namespace detail
 
 namespace {
+
+SocketFd openSocket() {
+    const SocketFd s = ::socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+#ifdef SO_NOSIGPIPE
+    if (s != kInvalidSocket) {
+        const int on = 1;
+        ::setsockopt(s, SOL_SOCKET, SO_NOSIGPIPE, &on, sizeof(on));
+    }
+#endif
+    return s;
+}
 
 void closeSocket(SocketFd s) {
     if (s == kInvalidSocket) return;
@@ -56,7 +76,7 @@ void closeSocket(SocketFd s) {
 bool sendAll(SocketFd s, const uint8_t* data, size_t len) {
     size_t sent = 0;
     while (sent < len) {
-        int n = static_cast<int>(::send(s, reinterpret_cast<const char*>(data + sent), static_cast<int>(len - sent), 0));
+        int n = static_cast<int>(::send(s, reinterpret_cast<const char*>(data + sent), static_cast<int>(len - sent), kSendFlags));
         if (n <= 0) return false;
         sent += static_cast<size_t>(n);
     }
@@ -89,7 +109,8 @@ bool discoverLocalHub(HubDiscoveryInfo& outInfo) {
         path = std::string(home) + "/Library/Application Support/JmRemote/hub.json";
     }
 #else
-    if (const char* xdg = std::getenv("XDG_RUNTIME_DIR")) {
+    // An empty XDG_RUNTIME_DIR counts as unset, as in the hub (user_state_dir).
+    if (const char* xdg = std::getenv("XDG_RUNTIME_DIR"); xdg != nullptr && *xdg != '\0') {
         path = std::string(xdg) + "/jmremote/hub.json";
     } else if (const char* home = std::getenv("HOME")) {
         path = std::string(home) + "/.local/state/jmremote/hub.json";
@@ -268,7 +289,7 @@ struct Client::Impl {
                 continue;
             }
 
-            SocketFd s = ::socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+            SocketFd s = openSocket();
             if (s == kInvalidSocket) {
                 std::this_thread::sleep_for(std::chrono::seconds(1));
                 continue;
