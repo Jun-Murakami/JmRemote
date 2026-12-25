@@ -35,26 +35,20 @@ Windows 11 で作ってきたハブと 8 製品のリモート対応を「一旦
 
 ### 2.2 同期フォルダでは git を使わない
 
-- Windows の作業用ツリー（`ZeroEQ-remote`・`Synth80-perf`・`MixCompare-phase2` など）は、`.git` ファイルが `gitdir: D:/Synching/...` を指している。そのため、**Mac では git が使えない**。
-- CMake のパッチ適用（`cmake/Apply*Patch.cmake`）は外側のリポジトリの `git apply` を使うので、そこでビルドしても失敗する。
 - **同期フォルダのリポジトリで、`git worktree prune`・`git worktree add`・`git gc`・commit・checkout をしない**。Windows 側の作業用ツリーの記録が消えたり、両方の OS から `.git` を書いて壊れたりするおそれがある。
 - 同期フォルダの `.git` は、clone と fetch で読むだけにする。
 
 ### 2.3 Mac 専用のクローンを作る（同期フォルダの外）
 
-テストするブランチは次のとおり。どれも GitHub には push していないので、同期フォルダのリポジトリから clone する。
+どのリポジトリも、`main`（TinyVU だけ `master`）を使う。リモート対応と軽量化は 2026-12-25 に全製品でマージ済みで、リモートは既定で有効。GitHub にはまだ push していないので、同期フォルダのリポジトリから clone する。
 
-| リポジトリ | テストするブランチ（先頭） | 合わせる軽量化ブランチ | リモートを有効にする CMake オプション |
-| :--- | :--- | :--- | :--- |
-| JmRemote | `main`（コードは `b752044` の時点。その後はこの資料などドキュメントだけ） | — | — |
-| ZeroEQ | `jmremote` `a6508b7` | `perf/graph-layers` `e360853` | `ZEROEQ_ENABLE_REMOTE` |
-| ZeroComp | `jmremote` `16c585d` | `perf/lighter-ui` `ce1d117` | `ZEROCOMP_ENABLE_REMOTE` |
-| ZeroLimit | `jmremote` `ddc54e8` | `perf/lighter-ui` `90891ae` | `ZEROLIMIT_ENABLE_REMOTE` |
-| MixCompare | `phase2/jmremote` `afb4f67` | `perf/lighter-ui` `e32cec7` | `MIXCOMPARE_ENABLE_REMOTE` |
-| TinyVU | `jmremote` `d9435a2` | — | `TINYVU_ENABLE_REMOTE` |
-| TestTone | `jmremote` `f142f29` | — | `TESTTONE_ENABLE_REMOTE` |
-| Synth80 | `jmremote` `b2d313e` | `perf/lighter-ui` `c477b8f` | `SYNTH80_ENABLE_REMOTE` |
-| Synth81Z | `jmremote` `1522f46` | `perf/lighter-ui` `5b4679d` | `SYNTH81Z_ENABLE_REMOTE` |
+| リポジトリ | ブランチ | 版 |
+| :--- | :--- | :--- |
+| JmRemote | `main` | 0.1.0 |
+| ZeroEQ・ZeroComp・ZeroLimit・TestTone | `main` | 1.5.0 |
+| TinyVU | `master` | 1.5.0 |
+| MixCompare | `main` | 3.5.0 |
+| Synth80・Synth81Z | `main` | 1.5.0 |
 
 ```zsh
 SYNC=~/Synching/code/JUCE        # 実際の同期先に合わせる
@@ -63,11 +57,11 @@ mkdir -p "$WORK"
 
 git clone "$SYNC/JmRemote" "$WORK/JmRemote"
 
-# 製品（例：ZeroEQ）。ブランチ名は上の表。
-git clone -b jmremote "$SYNC/ZeroEQ" "$WORK/ZeroEQ"
+# 製品（例：ZeroEQ）
+git clone "$SYNC/ZeroEQ" "$WORK/ZeroEQ"
 cd "$WORK/ZeroEQ"
 git submodule update --init --recursive    # JUCE・clap-juce-extensions を GitHub から取得
-git rev-parse --short HEAD                 # 表の先頭と同じか確かめる（違えば同期の途中）
+cat VERSION                                # 表の版と同じか確かめる（違えば同期の途中）
 ```
 
 - **JUCE と iPlug2 は、クローンごとに別に持つ**。シンボリックリンクなどで共有しない。CMake のパッチ適用が、共有先のチェックアウトを書き換えてしまうため。
@@ -76,17 +70,9 @@ git rev-parse --short HEAD                 # 表の先頭と同じか確かめ�
   - コピーの例：`rsync -a --exclude AAX_SDK "$SYNC/Synth80/iPlug2/Dependencies/IPlug/" "$WORK/Synth80/iPlug2/Dependencies/IPlug/"`
 - **JUCE の 6 製品の AAX SDK**：`aax-sdk/` はクローンに入らない。そのままにしておけば AAX は作られない。
 
-### 2.4 テストビルドの中身（軽量化ブランチを合わせる）
+### 2.4 修正を作るブランチ
 
-Windows のテストビルドは、製品のブランチに軽量化ブランチを一時的に合わせて作った（衝突はなかった）。Mac のクローンでも同じ組み合わせにする。
-
-```zsh
-cd "$WORK/ZeroEQ"
-git switch -c mac-test                                # 合わせた状態は Mac のクローンだけのブランチに
-git merge --no-ff --no-edit origin/perf/graph-layers  # 表の「合わせる軽量化ブランチ」
-```
-
-- 修正は `mac-test` の上ではなく、元のブランチ（`jmremote` か `perf/*` のうち、直す箇所があるほう）に作る。§6 で渡すときに、そのまま当てられるようにするため。
+- 修正は `git switch -c mac-fixes` で作ったブランチに入れる。§6 で渡す。
 - Windows 側で更新があったときは `git fetch origin` で取り込む（同期フォルダは読むだけ）。
 
 ## 3. Mac に必要なもの
@@ -125,16 +111,14 @@ cargo tauri build --bundles app    # → hub/target/release/bundle/macos/JmRemot
 
 ### 4.2 プラグイン（この Mac で試すための開発ビルド）
 
-JmRemote のタグ `v0.1.0`（各製品の既定）はまだ打っていない。そのため、**`FETCHCONTENT_SOURCE_DIR_JMREMOTE` で Mac のクローンの JmRemote を必ず指す**。指さないと configure が止まる。
+JmRemote は、製品の隣のクローン（`$WORK/JmRemote`）が自動で使われる。隣にないと GitHub のタグ `v0.1.0` を取りに行くが、まだ打っていないので configure が止まる。
 
 **JUCE の 6 製品（例：ZeroEQ）**
 
 ```zsh
 cd "$WORK/ZeroEQ/webui" && npm ci && npm run build && cd ..   # plugin/ui/public に出力
 cmake -S . -B build-remote -G Xcode \
-  -DCMAKE_OSX_ARCHITECTURES="$(uname -m)" \
-  -DZEROEQ_ENABLE_REMOTE=ON \
-  -DFETCHCONTENT_SOURCE_DIR_JMREMOTE="$WORK/JmRemote"
+  -DCMAKE_OSX_ARCHITECTURES="$(uname -m)"
 cmake --build build-remote --config Release \
   --target ZeroEQ_VST3 ZeroEQ_AU ZeroEQ_CLAP ZeroEQ_Standalone
 ```
@@ -149,15 +133,13 @@ cmake --build build-remote --config Release \
 cd "$WORK/Synth80"
 scripts/generate_icons.zsh fx                                  # build_macos.zsh の Step 1.5（FX のアイコン）。Synth80 のみ
 cd webui && npm ci && npm run build && cd ..
-cmake -S . -B build-remote -G Xcode \
-  -DSYNTH80_ENABLE_REMOTE=ON \
-  -DFETCHCONTENT_SOURCE_DIR_JMREMOTE="$WORK/JmRemote"
+cmake -S . -B build-remote -G Xcode
 cmake --build build-remote --config Release \
   --target Synth80-vst3 Synth80-au Synth80-clap Synth80-app \
            Synth80FX-vst3 Synth80FX-au Synth80FX-clap Synth80FX-app
 ```
 
-- Synth81Z：`-DSYNTH81Z_ENABLE_REMOTE=ON`、ターゲットは `Synth81Z-vst3 Synth81Z-au Synth81Z-clap Synth81Z-app`。
+- Synth81Z のターゲットは `Synth81Z-vst3 Synth81Z-au Synth81Z-clap Synth81Z-app`。
 - iPlug2 の開発ビルドは、ビルド後に `/Library/Audio/Plug-Ins/` へ配置する（`S80_DEPLOY_TO_SYSTEM` / `S81Z_DEPLOY_TO_SYSTEM` が既定で ON）。
   - 正式版の pkg で入れた root 所有のバンドルがあると、上書きに失敗する。
   - 消すか所有者を変えるかは、**利用者に確認してから**行う（`sudo` が要る）。
@@ -169,7 +151,6 @@ cmake --build build-remote --config Release \
 
 - 各製品の `build_macos.zsh` を一時的に複製する（例：`build_macos_remote_test.zsh`。コミットしない）。
 - 複製では次を変える。
-  - configure にリモートの 2 つのフラグを足す。
   - マニュアル PDF とライセンスの走査（`scan-native-licenses.ts`）を外す。
   - AAX を外す。
 - 署名は Developer ID の証明書を自動で探す。公証の資格情報は、利用者の作業コピーの `.env`（git 管理外）にある。使ってよいか利用者に確認する。
@@ -229,7 +210,7 @@ cmake --build build-remote --config Release \
   - 中身は、ハブ・各製品の結果（DAW × 形式）、見つかった問題、再現手順。
 - **修正**：
   - 直す前に、利用者に内容を確認する。
-  - Mac のクローンで、元のブランチ（§2.4）に作る。
+  - Mac のクローンで、`mac-fixes`（§2.4）に作る。
   - `git format-patch` で `JmRemote/test-builds/macos/patches/<リポジトリ名>/` に書き出す。
   - 取り込みは Windows のセッションが行う。同期フォルダのリポジトリに直接 commit・push しない（§2.2）。
 - **Mac でしか確かめられない変更**（macOS 専用のコードなど）は、Mac でのビルドとテストの結果も報告に添える。

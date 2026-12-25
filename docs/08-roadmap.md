@@ -9,6 +9,13 @@ PoV（[07](07-pov-report.md)）を受けて本開発へ移行する。メンテ�
 3. **製品の内部に触れるコードは製品のリポジトリに置く**（ADR-08）。JmRemote は製品を知らない。
 4. **PoV で評価された体験（[07](07-pov-report.md) §3）を各フェーズの完了条件に含める。**
 
+## 現在地（2026-12-25）
+
+- 8 製品のリモート対応（`jmremote` / `phase2/jmremote`）と軽量化（`perf/*`）を、各製品の `main`（TinyVU は `master`）にマージした。**以下の本文に出てくる作業用ツリー（`*-remote`・`*-perf`・`MixCompare-phase2`）とそのブランチは、マージ前のもの**。
+- リモートは既定で有効。JmRemote の取り込み方は [04](04-plugin-integration.md) §1。
+- 製品の版は 1.5.0（MixCompare は 3.5.0）。ハブは 0.1.0。
+- 残り：各 OS の DAW でのスモークテスト。公開は、JmRemote の `main` とタグ `v0.1.0` を先に push し、そのあとで製品を push する。
+
 ## フェーズ一覧
 
 | Phase | 内容 | 主な作業場所 | 状態 |
@@ -76,9 +83,9 @@ PoV（[07](07-pov-report.md)）を受けて本開発へ移行する。メンテ�
 - `handlePlaylistAction`（選曲など）と `metering_reset` を `PluginEditor` から `PluginProcessor` 側へ移す。
 - メーター読み出しを Processor の単一タイマーが作るスナップショットに一本化し、Editor とリモートが同じ値を読む（破壊的読み出しの競合解消）。
 
-### 2-B 取り込み方式 — 実装済み（JmRemote の公開待ち）
+### 2-B 取り込み方式 — 実装済み
 
-> JmRemote に `cpp/CMakeLists.txt`（`jmremote::client` / `jmremote::juce_adapter`）を追加。MixCompare は `MIXCOMPARE_ENABLE_REMOTE`（既定 OFF）で FetchContent（`MIXCOMPARE_JMREMOTE_GIT_REPOSITORY` / `MIXCOMPARE_JMREMOTE_GIT_TAG`、既定 `v0.1.0`）。`FETCHCONTENT_SOURCE_DIR_JMREMOTE` での差し替えでビルドを確認。**JmRemote を GitHub で公開し、タグを打つまでは既定 OFF のまま**（OSS の MixCompare を誰でもビルドできるようにするため）。
+> JmRemote に `cpp/CMakeLists.txt`（`jmremote::client` / `jmremote::juce_adapter`）を追加。MixCompare は `MIXCOMPARE_ENABLE_REMOTE` で FetchContent（`MIXCOMPARE_JMREMOTE_GIT_REPOSITORY` / `MIXCOMPARE_JMREMOTE_GIT_TAG`、既定 `v0.1.0`）。`FETCHCONTENT_SOURCE_DIR_JMREMOTE` での差し替えでビルドを確認。既定は、2026-12-25 に全製品で ON に変えた（公開の順番は上の「現在地」）。
 
 - JmRemote にプラグインから使う CMake 入口（`jmremote::client` と JUCE アダプタのターゲット）を用意する。
 - MixCompare は `FetchContent`（タグ固定）で取り込み、手元では `FETCHCONTENT_SOURCE_DIR_JMREMOTE` で差し替える。`../JmRemote` の直接参照を削除する。
@@ -112,7 +119,7 @@ PoV（[07](07-pov-report.md)）を受けて本開発へ移行する。メンテ�
 - JUCE アダプタに `JuceRemoteSession`（自動接続・状態保存・トラック名・メーター・状態送信・Identify をまとめた共通部品）を追加し、TinyVU の製品結線層はこれに `Product` を渡すだけにした（[04](04-plugin-integration.md) §3）。2 製品目で、MixCompare の Processor に個別に書いていた処理が共通化できることを確かめた。
 - プロトコルに `TinyVuState`（`numChannels`）を追加。メーターは `rmsDbL, rmsDbR`（dBFS）。
 - スマホに TinyVU ビュー（[05](05-frontend-pov.md) §2）。Demo Mode に TinyVU を追加。
-- TinyVU 側は作業用ツリー `TinyVU-remote`（ブランチ `jmremote`、`master` から分岐）。ビルドは `TINYVU_ENABLE_REMOTE`（既定 OFF）。
+- TinyVU 側は作業用ツリー `TinyVU-remote`（ブランチ `jmremote`、`master` から分岐）。ビルドは `TINYVU_ENABLE_REMOTE`。
 - そのあと MixCompare の結線層も `JuceRemoteSession` に移した。そのためにセッションへ `onMeterSubscription`（共有メータースナップショットの参照カウント用）と `pollStatePatch`（再生位置などの部分更新）を足した。Processor から自動接続・保存・トラック名の処理（約 170 行）が消え、`RemoteBinding` は MixCompare 固有の宣言とハンドラだけになった。保存形式（子ノード `Remote`）は変えていない。
 
 ## Phase 3.5：TestTone（JUCE）— 実装済み（実機確認待ち）
@@ -133,7 +140,7 @@ PoV（[07](07-pov-report.md)）を受けて本開発へ移行する。メンテ�
 
 - `cpp/adapters/iplug2/` を実装（`OnIdle` でのキュー受け渡し、`mIdleReady` 門番の遵守、`SendParameterValueFromDelegate` による PC WebView 同期。[04](04-plugin-integration.md) §4）。— **実装済み**
 - **Synth-80 FX** — 実装済み（実機確認待ち）。Synth80 の `jmremote` ブランチ。スマホは LCD 風の FX ビュー（[05](05-frontend-pov.md)）、エフェクト定義はプラグインから送る（`Synth80FxState`）。残り:
-  - JmRemote に iPlug2 アダプタを含むタグを打ち、Synth80 の `SYNTH80_JMREMOTE_GIT_TAG` をそれに上げる（今の既定 v0.1.0 にはアダプタが無く、configure が止まる）。
+  - JmRemote に iPlug2 アダプタを含むタグ `v0.1.0` を打って push する（8 製品の既定のタグ。まだ打っていない）。
   - ~~Synth-80 のライセンス一覧（OQ-10）~~ → JmRemote を MIT にし、Synth-80 の台帳に「JmRemote client — MIT」を足した（Synth80 `jmremote`）。
   - 実機（ハブ・スマホ・各 DAW）での確認、VST3 / CLAP / AAX / AU と macOS のビルド。
   - Identify で閉じたエディタを開く依頼（VST3 / CLAP）— 実装済み（`IPlug2HostEditorRequest.h`）。どの DAW が応えるかは未確認。

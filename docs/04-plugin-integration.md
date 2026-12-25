@@ -7,8 +7,13 @@
 - **自前 WS クライアントの根拠**: プラグイン側が喋るのは `127.0.0.1` の平文 `ws://` のみ（TLS・圧縮・プロキシ不要）。WinSock2 / POSIX socket + HTTP Upgrade + SHA-1/Base64 + マスク付き Text/Binary/Ping/Pong/Close の最小実装に絞ることで、`IXWebSocket` に伴う OpenSSL/zlib 除外・MSVC ランタイム整合・サードパーティライセンス追加を一括回避できる。
 - **PIMPL 隠蔽**: パブリックヘッダ（`include/jmremote/*.h`）には JSON ライブラリ型や OS ソケットヘッダを一切露出しない（Synth-80 同梱の `nlohmann/json` 等との ODR / バージョン衝突防止）。
 - **ビルド・ライセンス台帳要件**:
-  - 各プラグインからは **CMake `FetchContent`（コミット/タグ固定）** で取り込む（`../JmRemote` 相対参照は `Synth80` の `scan-native-licenses.ts` が OS SDK 扱いで除外するため禁止）。
-  - 手元で JmRemote と製品を同時に編集するときは、CMake の標準機能 `-DFETCHCONTENT_SOURCE_DIR_JMREMOTE=<JmRemote のパス>` で取得先をローカルに差し替える（CMakeLists 側に `../JmRemote` を書かない）。リリースビルドは常にタグ固定の取得を使う。
+  - 8 製品とも、リモートは**既定で有効**（`<製品>_ENABLE_REMOTE`、既定 ON。2026-12-25 に各製品の `main`（TinyVU は `master`）へマージ）。
+  - 各プラグインからは **CMake `FetchContent`** で取り込む。取得元は次の順で決まる。
+    1. `-DFETCHCONTENT_SOURCE_DIR_JMREMOTE=<JmRemote のパス>` を指定した場所
+    2. 製品の隣に JmRemote の作業コピー（`../JmRemote`）があれば、それ（`../JuceMasterPatches` のパッチの同期と同じ考え方。CMakeLists.txt が 1 の変数に入れる）
+    3. どちらもなければ、GitHub のタグ（`<製品>_JMREMOTE_GIT_TAG`、既定 `v0.1.0`）
+  - 隣に JmRemote がない人は 3 になるので、**製品の `main` を push する前に、JmRemote の `main` とタグ `v0.1.0` を GitHub に push しておく**。タグがないと configure が止まる。
+  - Synth80 / Synth81Z の `scan-native-licenses.ts` は、台帳（`third-party-licenses.json`）の `paths` にある場所ならリポジトリの外でも照合する。JmRemote は `@build/_deps/jmremote-src` と `../JmRemote` の両方を登録してあり、どの取得元でも About に載る。
   - PoV では MixCompare が `add_subdirectory(../JmRemote/cpp/jmremote-client)` で参照していた。Phase 2 でこの方式に置き換える。
   - Linux の VST3 / LV2 / CLAP（`.so`）リンクに備え、ターゲットに `POSITION_INDEPENDENT_CODE ON` を設定する。
 
@@ -113,7 +118,7 @@ JmRemote/cpp/
 ### TinyVU（JUCE。2 製品目）
 - **製品結線層 `plugin/src/remote/TinyVuRemote`**: `JuceRemoteSession::Product` を組み立てるだけ。公開パラメータは `REFERENCE_LEVEL`（-24〜0 dBFS、1 dB 刻み）と `THEME`（Dark / Light）。メーターは `rmsDbL, rmsDbR`（`TinyVUAudioProcessor::getLatestDbFS` の値そのまま。atomic の読み出しだけなので Editor の 120Hz 読み出しと干渉しない）。状態は `TinyVuState`（`getMainBusNumOutputChannels` を 10Hz で見て、変わったときだけ送る）。固有コマンドはない。
 - **プラグインの画面**: タイトル行のクレジットの左に Remote ボタン（MixCompare と同じ 4 状態・同じ色）。中央の操作子と重ならないよう、ウィンドウ幅 580px 未満では出さない（ハブが動いていれば、ボタンがなくても自動でつながる）。スマホの Identify でウィンドウの枠が点滅する。
-- **ビルド**: `TINYVU_ENABLE_REMOTE`（既定 OFF）。取り込み方は MixCompare と同じ（`TINYVU_JMREMOTE_GIT_TAG`、手元では `-DFETCHCONTENT_SOURCE_DIR_JMREMOTE`）。
+- **ビルド**: `TINYVU_ENABLE_REMOTE`（既定 ON）。取り込み方はほかの製品と同じ（§1）。
 - **ビルド時の注意（作業用ツリー）**: TinyVU / MixCompare の CMake は configure のたびに共有の `D:\Synching\code\JUCE\JuceMasterPatches` から JUCE パッチを同期し、当たらなければ JUCE の該当ファイルを元に戻して当て直す。作業用ツリーの `JUCE` を利用者のチェックアウトへのジャンクションにすると、利用者の JUCE が書き換わる。作業用ツリーには同じコミットの JUCE を別に用意する（`git clone --shared <repo>/.git/modules/JUCE` → 同じコミットを checkout）。
 
 ### ZeroLimit（JUCE。3 製品目）
@@ -122,12 +127,12 @@ JmRemote/cpp/
 - **共有メータースナップショット（MixCompare 2-A と同じ考え方）**: ZeroLimit の区間最大（`inPeakAccum*` など）は「読むたびに減衰を進める」作りで、以前は Editor の 60Hz タイマーが読んでいた。読み手が 2 つになっても減衰の速さが変わらないよう、Processor の 60Hz タイマー（`updateMeterSnapshot`、係数は従来どおり 0.965）だけが読み、Editor とリモートは結果（`getMeterSnapshot`）を読む。タイマーは読み手がいる間だけ動く（Editor は生成時に `acquireMeterSnapshot`、リモートは `onMeterSubscription`）。
 - **波形の 2 本目の読み口**: Editor 用の `waveformFifo` は読むと空になるので、audio thread はリモートがメーターを受信している間だけ同じ slice を `remoteWaveformFifo` にも書く（RT 安全。バッファは生成時に確保）。受信開始時に前回の残りを消費側で読み捨て、溜まりすぎたら古い分を捨ててスマホの表示が遅れないようにする（`readRemoteWaveform`）。
 - **プラグインの画面**: タイトル行のクレジットの左に Remote ボタン（MixCompare / TinyVU と同じ。ハブが動いていなければ入手を案内）。スマホの Identify でウィンドウの枠が点滅する。
-- **ビルド**: `ZEROLIMIT_ENABLE_REMOTE`（既定 OFF）。
+- **ビルド**: `ZEROLIMIT_ENABLE_REMOTE`（既定 ON）。
 
 ### ZeroComp（JUCE。4 製品目）
 - ZeroLimit と同じ作り（同じ作者の同じ系統のコードなので、変更もほぼ同じ）。製品結線層 `plugin/src/remote/ZeroCompRemote`、共有メータースナップショット、波形の 2 本目の読み口、Remote ボタンと入手案内、Identify でエディタを開く依頼。
 - 公開パラメータは `THRESHOLD` / `RATIO` / `KNEE_DB` / `ATTACK_MS` / `RELEASE_MS` / `OUTPUT_GAIN` / `AUTO_MAKEUP` / `SIDECHAIN` / `SC_HPF_HZ` / `SC_HPF_SLOPE` / `SC_LPF_HZ` / `SC_LPF_SLOPE` / `MODE` / `METERING_MODE` / `DISPLAY_MODE`。メーターは ZeroLimit と同じ 36 項目・同じ名前（スマホの `ZeroIoMeterBlock` をそのまま使える）。状態と固有コマンドはない。
-- ビルド: `ZEROCOMP_ENABLE_REMOTE`（既定 OFF）。作業用ツリー `ZeroComp-remote`（ブランチ `jmremote`、`main` から分岐）。
+- ビルド: `ZEROCOMP_ENABLE_REMOTE`（既定 ON）。
 
 ### ZeroEQ（JUCE。5 製品目）
 - 作り方は ZeroComp と同じ（製品結線層 `plugin/src/remote/ZeroEQRemote`、共有メータースナップショット、Remote ボタンと入手案内、Identify でエディタを開く依頼）。ZeroEQ には GR と波形がないので、その部分はない。
@@ -136,14 +141,14 @@ JmRemote/cpp/
 - **共有スペクトラムスナップショット**: Analyzer（`drainAndCompute`）は読むと FIFO が空になり、スムージングも呼ぶたびに進む。そこで Processor の 60Hz タイマー（メーターと同じ 1 本）だけが Pre / Post を計算して保存し、更新ごとに世代番号を進める。Editor とリモートはそれぞれ最後に送った世代と比べ、新しいフレームのときだけ送る（Editor の `spectrumUpdate` の中身は以前と同じ）。タイマーはメーターかスペクトラムの読み手がいる間だけ動く。
 - **スペクトラムの送信**: `meterLayout.spectrumBins = 256`（Analyzer の表示ビン数と同じなので並べ替えずに詰める。数が変わればビルドが止まる `static_assert`）。ビンは 20 Hz〜min(22 kHz, ナイキスト) の対数等分で、スマホのグラフの横軸（20 Hz〜22 kHz）と同じ。
 - **固有コマンド**: `zeroeq.resetAll`（メッセージスレッドで、既定値と違うパラメータだけをジェスチャー付きで戻す）。状態（`state`）はない。
-- ビルド: `ZEROEQ_ENABLE_REMOTE`（既定 OFF）。作業用ツリー `ZeroEQ-remote`（ブランチ `jmremote`）。
+- ビルド: `ZEROEQ_ENABLE_REMOTE`（既定 ON）。
 
 ### TestTone（JUCE。6 製品目）
 - 作り方は TinyVU と同じ（製品結線層 `plugin/src/remote/TestToneRemote`、Remote ボタンと入手案内、Identify でエディタを開く依頼）。
 - 公開パラメータは `TONE_TYPE` / `FREQUENCY` / `DBFS` / `ON` / `CH_L` / `CH_R`（全部）。メーターはない（`levelFields` は空、`readMeters` も持たない。JUCE アダプタは登録の `capabilities` から `meters` を外す）。固有コマンドもない。
 - 状態は `{ "numChannels": 1 | 2 }`（`TestToneState`）。Editor の `channelLayoutChanged` と同じ `getMainBusNumOutputChannels()` を `buildStateJson` で作り、`pollState` でメッセージスレッドから 10Hz で見て、変わったときだけ送る。
 - Editor のタイマーは 30Hz なので、Remote の状態の確認は約 4Hz（8 回に 1 回）にした。Remote ボタンは 450px 幅の固定ウィンドウのタイトル行にそのまま収まる（いちばん長い「Remote: Waiting」でも右に 160px 余る）。
-- ビルド: `TESTTONE_ENABLE_REMOTE`（既定 OFF）。作業用ツリー `TestTone-remote`（ブランチ `jmremote`、`main` から分岐）。
+- ビルド: `TESTTONE_ENABLE_REMOTE`（既定 ON）。
 
 ---
 
@@ -176,8 +181,8 @@ JmRemote/cpp/
 
 ### Synth-80 FX（iPlug2。Phase 4 の 1 製品目）
 
-- 作業ブランチは Synth80 の `jmremote`（作業用ツリー `Synth80-remote`）。CMake オプション `SYNTH80_ENABLE_REMOTE`（既定 OFF）で、**FX 版のターゲット（Synth80FX-vst3 / clap / aax / au / app）だけ**にリモートを入れる。本体シンセにはリモートのコードが一切入らない（入れようとすると `#error`）。
-- JmRemote は `FetchContent`（`SYNTH80_JMREMOTE_GIT_REPOSITORY` / `_GIT_TAG`、手元では `FETCHCONTENT_SOURCE_DIR_JMREMOTE`）。`iPlug2.cmake` の後に読むので、クライアントも iPlug2 と同じ静的ランタイム（/MT）になる。取ってきた JmRemote に iPlug2 アダプタが無ければ、configure が理由を出して止まる。
+- CMake オプション `SYNTH80_ENABLE_REMOTE`（既定 ON）で、**FX 版のターゲット（Synth80FX-vst3 / clap / aax / au / app）だけ**にリモートを入れる。本体シンセにはリモートのコードが一切入らない（入れようとすると `#error`）。
+- JmRemote は `FetchContent`（`SYNTH80_JMREMOTE_GIT_REPOSITORY` / `_GIT_TAG`。取得元の決まり方は §1）。`iPlug2.cmake` の後に読むので、クライアントも iPlug2 と同じ静的ランタイム（/MT）になる。取ってきた JmRemote に iPlug2 アダプタが無ければ、configure が理由を出して止まる。
 - 製品の結線は `plugin/remote/FxRemote.*`: pluginType `synth80fx`、公開パラメータ 53 個（MASTER_VOLUME、PATCH_VOLUME、FX_MASTER_BYPASS、スロットごとに TYPE・P0〜P7・BYPASS）、メーター `outPeakL` / `outPeakR`（エディタのメーターに送っているのと同じ dB 値）、状態は `Synth80FxState`（エフェクト定義）。製品コマンドは無い。
 - エフェクト定義（`plugin/remote/FxMetaJson.h`）は Synth-80 の WebUI の `synth80-effects.ts` から `npm run generate-remote-fx-meta` で作ってコミットする（MSVC の文字列リテラルの上限のため 4000 文字ずつの分割）。ずれたらテスト（`webui/src/remote/fx-meta.test.ts`）が落ちる。JmRemote 側に定義の写しは持たない。
 - リモートの設定（インスタンス ID と「利用者が OFF にした」）は chunk の拡張 JSON の `"remote"` キーに保存する。凍結したパラメータ配置（362 スロット）は変えておらず、IParam も足していない。キーが無い chunk を読んでも今の設定のまま。
@@ -207,7 +212,7 @@ JmRemote/cpp/
 
 ### Synth81Z（iPlug2。Phase 4 の 3 製品目：まずプリセットブラウザ）
 
-- Synth81Z の `jmremote` ブランチ（作業用ツリー `Synth81Z-remote`。iPlug2 は作業用ツリーの中の独立した clone）。Synth-80 本体と同じ作り：`plugin/remote/PluginRemote.*`（Remote ボタン・Identify・トラック名・chunk の `"remote"`・メーター）、`SynthRemote.*`（状態とコマンド）、`SynthRemoteParams.*`（パラメータと読み値）。CMake の `SYNTH81Z_ENABLE_REMOTE`（既定 OFF）。pluginType `synth81z`。
+- Synth-80 本体と同じ作り：`plugin/remote/PluginRemote.*`（Remote ボタン・Identify・トラック名・chunk の `"remote"`・メーター）、`SynthRemote.*`（状態とコマンド）、`SynthRemoteParams.*`（パラメータと読み値）。CMake の `SYNTH81Z_ENABLE_REMOTE`（既定 ON）。pluginType `synth81z`。
 - **状態**（`Synth81zState`。[02](02-protocol.md)）：`mode` は Performance が有効か（`mHasStoredPerformanceState`。MIDI の Program Change での切り替えにも追従）。`voices` / `performances` はエディタのブラウザと同じ走査（タグ付き。最初の接続で走査し、以後はタグ付きの走査の結果を取っておく）。上限は Voice 288 KiB・Performance 64 KiB（組み込みは必ず残す）。`current.voice` はエディタの bankState の参照（無ければ `mCurrentVoicePath`）、`current.performance` は有効または保持中の Performance（組み込みならそのパス、ファイルならライブラリ相対のパス、どちらでもなければ path null と PCED の名前）。★ / 最近は preferences.json の `favoriteVoices` / `favoritePerformances` / `recentVoices` / `recentPerformances`。
 - **コマンド**：selectMode は `selectSingle` / `selectPerformance`、loadPreset は `loadVoice` / `loadPerformance` をエディタと同じ `HandlePresetAction` に通す（実機 TX81Z へのミラーとモードの切り替えもエディタと同じ）。読み込みの前にパスを確かめる（組み込みは可、`- Initialize/` の組み込み以外は拒否、ライブラリの外・`..`・違う拡張子は拒否、無いファイルは `NOT_FOUND`）。setFavorite / addRecent は preferences.json に書き、開いているエディタに `kMsgUIPrefs` で送る（組み込みは最近に入れない）。Restore はスマホ専用の復帰ポイントで、エディタのブラウザの Restore と同じ取得・適用の処理（`CaptureRestorePoint` / `ApplyRestorePoint`）を使う。モードが違えば拒む。エディタでファイルダイアログが開いている間（`mModalActionDepth`。プリセットの操作と MIDI マップの保存・読み込み）と、実機からの Performance の読み込み中は断る。
 - **パラメータ**：161 個すべて（`tests/remote-synth81z-param-ids.txt` を JmRemote の `web/src/products/synth81z/params.ts` の `allParamIds()` と突き合わせる）。読み値はパネルと同じ（TX81Z の値は `PARAM_DISPLAY` のラベルと表示のずれ、Fixed は Ratio / Fixed、Fixed Range は 1kHz など、エフェクトのノブは今の種類の定義で書く）。規則は Synth81Z の TS から生成して `ParamDisplayHints.h` に入れ、TS の書き方と C++ の結果の一致をテストで確かめる。種類はアダプタの既定（TX81Z の値は float）。
