@@ -29,11 +29,12 @@ if [[ "${1:-}" != "--native" ]]; then
         exit 1
     fi
     "${ENGINE[@]}" build -f "$HUB_DIR/Dockerfile.linux" -t "$IMAGE" "$HUB_DIR/apps/hub-tauri/capabilities"
+    # "bash <script>": a folder sync from Windows delivers the file without its executable bit.
     # :z shares the folder with the container on SELinux systems (Fedora); others ignore it.
     exec "${ENGINE[@]}" run --rm "${RUN_AS[@]}" -e HOME=/tmp/home \
         -e CARGO_TARGET_DIR=/work/hub/target/linux-container \
         -v "$REPO_DIR:/work:z" -w /work/hub "$IMAGE" \
-        bash -c 'mkdir -p "$HOME" && ./build_linux_release.sh --native'
+        bash -c 'mkdir -p "$HOME" && bash build_linux_release.sh --native'
 fi
 
 export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$HUB_DIR/target/linux-native}"

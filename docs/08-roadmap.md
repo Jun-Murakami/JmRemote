@@ -14,6 +14,7 @@ PoV（[07](07-pov-report.md)）を受けて本開発へ移行する。メンテ�
 - 8 製品のリモート対応（`jmremote` / `phase2/jmremote`）と軽量化（`perf/*`）を、各製品の `main`（TinyVU は `master`）にマージした。**以下の本文に出てくる作業用ツリー（`*-remote`・`*-perf`・`MixCompare-phase2`）とそのブランチは、マージ前のもの**。
 - リモートは既定で有効。JmRemote の取り込み方は [04](04-plugin-integration.md) §1。
 - 製品の版は 1.5.0（MixCompare は 3.5.0）。JmRemote（ハブと C++ クライアント）は 1.0.0。
+- Windows の配布ビルド（8 製品とハブ）は署名まで完了。Linux は、6 製品とハブのコンテナビルドが通ることを WSL で確かめた（配布用は実機の Linux でビルドする）。
 - 残り：各 OS の DAW でのスモークテスト。公開は、JmRemote の `main` とタグ `v1.0.0` を先に push し、そのあとで製品を push する。
 
 ## フェーズ一覧
