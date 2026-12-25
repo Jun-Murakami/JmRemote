@@ -62,7 +62,7 @@ const view: HubView = {
   ],
   status: {
     hubId: '902dcb3f-200e-4c44-8395-04710752521f',
-    hubVersion: '0.1.0',
+    hubVersion: '1.0.0',
     lanInterface: { name: 'Ethernet 4', ip: '192.168.11.3', netmask: '255.255.255.0' },
     lanUrl: 'http://192.168.11.3:8765',
     qrUrl: 'http://192.168.11.3:8765/#v=1&pair=…&hub=…',

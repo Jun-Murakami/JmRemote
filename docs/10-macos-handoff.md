@@ -44,7 +44,7 @@ Windows 11 で作ってきたハブと 8 製品のリモート対応を「一旦
 
 | リポジトリ | ブランチ | 版 |
 | :--- | :--- | :--- |
-| JmRemote | `main` | 0.1.0 |
+| JmRemote | `main` | 1.0.0 |
 | ZeroEQ・ZeroComp・ZeroLimit・TestTone | `main` | 1.5.0 |
 | TinyVU | `master` | 1.5.0 |
 | MixCompare | `main` | 3.5.0 |
@@ -111,7 +111,7 @@ cargo tauri build --bundles app    # → hub/target/release/bundle/macos/JmRemot
 
 ### 4.2 プラグイン（この Mac で試すための開発ビルド）
 
-JmRemote は、製品の隣のクローン（`$WORK/JmRemote`）が自動で使われる。隣にないと GitHub のタグ `v0.1.0` を取りに行くが、まだ打っていないので configure が止まる。
+JmRemote は、製品の隣のクローン（`$WORK/JmRemote`）が自動で使われる。隣にないと GitHub のタグ `v1.0.0` を取りに行くが、まだ打っていないので configure が止まる。
 
 **JUCE の 6 製品（例：ZeroEQ）**
 

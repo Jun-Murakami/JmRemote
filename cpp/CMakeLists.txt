@@ -8,7 +8,7 @@
 # For local development, point FetchContent at a checkout instead of the tag:
 #   -DFETCHCONTENT_SOURCE_DIR_JMREMOTE=<path to JmRemote>
 cmake_minimum_required(VERSION 3.20)
-project(jmremote_cpp VERSION 0.1.0 LANGUAGES CXX)
+project(jmremote_cpp VERSION 1.0.0 LANGUAGES CXX)
 
 add_subdirectory(jmremote-client)
 

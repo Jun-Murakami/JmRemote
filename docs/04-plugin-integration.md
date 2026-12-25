@@ -11,8 +11,8 @@
   - 各プラグインからは **CMake `FetchContent`** で取り込む。取得元は次の順で決まる。
     1. `-DFETCHCONTENT_SOURCE_DIR_JMREMOTE=<JmRemote のパス>` を指定した場所
     2. 製品の隣に JmRemote の作業コピー（`../JmRemote`）があれば、それ（`../JuceMasterPatches` のパッチの同期と同じ考え方。CMakeLists.txt が 1 の変数に入れる）
-    3. どちらもなければ、GitHub のタグ（`<製品>_JMREMOTE_GIT_TAG`、既定 `v0.1.0`）
-  - 隣に JmRemote がない人は 3 になるので、**製品の `main` を push する前に、JmRemote の `main` とタグ `v0.1.0` を GitHub に push しておく**。タグがないと configure が止まる。
+    3. どちらもなければ、GitHub のタグ（`<製品>_JMREMOTE_GIT_TAG`、既定 `v1.0.0`）
+  - 隣に JmRemote がない人は 3 になるので、**製品の `main` を push する前に、JmRemote の `main` とタグ `v1.0.0` を GitHub に push しておく**。タグがないと configure が止まる。
   - Synth80 / Synth81Z の `scan-native-licenses.ts` は、台帳（`third-party-licenses.json`）の `paths` にある場所ならリポジトリの外でも照合する。JmRemote は `@build/_deps/jmremote-src` と `../JmRemote` の両方を登録してあり、どの取得元でも About に載る。
   - PoV では MixCompare が `add_subdirectory(../JmRemote/cpp/jmremote-client)` で参照していた。Phase 2 でこの方式に置き換える。
   - Linux の VST3 / LV2 / CLAP（`.so`）リンクに備え、ターゲットに `POSITION_INDEPENDENT_CODE ON` を設定する。
@@ -217,7 +217,7 @@ JmRemote/cpp/
 - **コマンド**：selectMode は `selectSingle` / `selectPerformance`、loadPreset は `loadVoice` / `loadPerformance` をエディタと同じ `HandlePresetAction` に通す（実機 TX81Z へのミラーとモードの切り替えもエディタと同じ）。読み込みの前にパスを確かめる（組み込みは可、`- Initialize/` の組み込み以外は拒否、ライブラリの外・`..`・違う拡張子は拒否、無いファイルは `NOT_FOUND`）。setFavorite / addRecent は preferences.json に書き、開いているエディタに `kMsgUIPrefs` で送る（組み込みは最近に入れない）。Restore はスマホ専用の復帰ポイントで、エディタのブラウザの Restore と同じ取得・適用の処理（`CaptureRestorePoint` / `ApplyRestorePoint`）を使う。モードが違えば拒む。エディタでファイルダイアログが開いている間（`mModalActionDepth`。プリセットの操作と MIDI マップの保存・読み込み）と、実機からの Performance の読み込み中は断る。
 - **パラメータ**：161 個すべて（`tests/remote-synth81z-param-ids.txt` を JmRemote の `web/src/products/synth81z/params.ts` の `allParamIds()` と突き合わせる）。読み値はパネルと同じ（TX81Z の値は `PARAM_DISPLAY` のラベルと表示のずれ、Fixed は Ratio / Fixed、Fixed Range は 1kHz など、エフェクトのノブは今の種類の定義で書く）。規則は Synth81Z の TS から生成して `ParamDisplayHints.h` に入れ、TS の書き方と C++ の結果の一致をテストで確かめる。種類はアダプタの既定（TX81Z の値は float）。
 - 確認済み：リモートありで app / vst3 / clap、リモートなしで vst3 / app をビルド（警告なし、プラグインのインストール先へのコピーなし）。Synth81Z の C++ テスト 588 件（リモートの 16 件を含む）、WebUI のテスト 612 件・型チェック・Biome。生成した `presetMeta`（タグ 11 語）と `fxMeta`（13 種類）が JmRemote のスキーマに合うこと。
-- 未確認・残り：実際のハブとスマホ・DAW・実機 TX81Z での動作全般。エフェクトの種類を変えたとき、値が同じままのスロットのパラメータは読み値を送り直さない（アダプタは正規化値の変化でしか送らない。スマホの液晶のノブは fxMeta から自分で書くので見た目には出ない）。Synth81Z が取ってくる JmRemote の既定のタグ `v0.1.0` はまだ無い（Synth-80 と同じ）。ネイティブのライセンス確認（`scan-native-licenses.ts`）はまだ走らせていない。
+- 未確認・残り：実際のハブとスマホ・DAW・実機 TX81Z での動作全般。エフェクトの種類を変えたとき、値が同じままのスロットのパラメータは読み値を送り直さない（アダプタは正規化値の変化でしか送らない。スマホの液晶のノブは fxMeta から自分で書くので見た目には出ない）。Synth81Z が取ってくる JmRemote の既定のタグ `v1.0.0` はまだ無い（Synth-80 と同じ）。ネイティブのライセンス確認（`scan-native-licenses.ts`）はまだ走らせていない。
 
 ---
 

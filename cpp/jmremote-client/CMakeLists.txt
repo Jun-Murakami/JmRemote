@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(jmremote_client VERSION 0.1.0 LANGUAGES CXX)
+project(jmremote_client VERSION 1.0.0 LANGUAGES CXX)
 
 if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
     set(JMREMOTE_IS_TOP_LEVEL ON)
