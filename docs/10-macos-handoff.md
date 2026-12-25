@@ -77,7 +77,8 @@ cat VERSION                                # 表の版と同じか確かめる�
 
 ## 3. Mac に必要なもの
 
-- Xcode と Command Line Tools、CMake 3.22 以上、git
+- Xcode と Command Line Tools、CMake 3.24 以上、git
+  - プラグインは macOS 10.15 に対応するため **Xcode 16.4** でビルドする（Xcode 27 は 12.0 より古い対象を作れない）。`build_macos.zsh` は `/Applications/Xcode_16.4.app` を自分で選ぶ。`cmake` を直接使うときは、先に `export DEVELOPER_DIR=/Applications/Xcode_16.4.app/Contents/Developer` を実行する
 - Node.js と npm（プラグインの `webui/`。`package-lock.json` があるので `npm ci`）
 - bun（JmRemote の `web/`）
 - Rust stable と Tauri CLI 2（`cargo install tauri-cli --version "^2"`）
