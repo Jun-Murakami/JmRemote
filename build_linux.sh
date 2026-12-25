@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
-# Builds JmRemote Hub for Linux (deb, rpm and tar.gz) into hub/releases/<version>/.
+# Builds JmRemote Hub for Linux (deb, rpm and tar.gz) into releases/<version>/.
 #
-#   ./build_linux_release.sh            # in an Ubuntu 22.04 container (docker or podman): releases
-#   ./build_linux_release.sh --native   # on this machine: test builds (needs bun, Rust, Tauri CLI,
-#                                       # and the packages listed in Dockerfile.linux)
+#   ./build_linux.sh            # in an Ubuntu 22.04 container (docker or podman): releases
+#   ./build_linux.sh --native   # on this machine: test builds (needs bun, Rust, Tauri CLI,
+#                               # and the packages listed in hub/Dockerfile.linux)
 #
 # A native build needs the glibc of the machine that made it, so release the container build.
 # There is no AppImage on purpose: it would carry its own WebKitGTK, which is what draws empty
 # windows on systems newer than the one it was built on. The packages use the system's.
 set -euo pipefail
 
-HUB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO_DIR="$(dirname "$HUB_DIR")"
+REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+HUB_DIR="$REPO_DIR/hub"
 IMAGE=jmremote-hub-builder:22.04
 
 if [[ "${1:-}" != "--native" ]]; then
@@ -33,8 +33,8 @@ if [[ "${1:-}" != "--native" ]]; then
     # :z shares the folder with the container on SELinux systems (Fedora); others ignore it.
     exec "${ENGINE[@]}" run --rm "${RUN_AS[@]}" -e HOME=/tmp/home \
         -e CARGO_TARGET_DIR=/work/hub/target/linux-container \
-        -v "$REPO_DIR:/work:z" -w /work/hub "$IMAGE" \
-        bash -c 'mkdir -p "$HOME" && bash build_linux_release.sh --native'
+        -v "$REPO_DIR:/work:z" -w /work "$IMAGE" \
+        bash -c 'mkdir -p "$HOME" && bash build_linux.sh --native'
 fi
 
 export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$HUB_DIR/target/linux-native}"
@@ -61,8 +61,8 @@ rm -rf "$BUNDLE_DIR"
 cd "$HUB_DIR/apps/hub-tauri"
 cargo tauri build --bundles deb,rpm
 
-echo "=== Copy to hub/releases/$VERSION ==="
-DEST="$HUB_DIR/releases/$VERSION"
+echo "=== Copy to releases/$VERSION ==="
+DEST="$REPO_DIR/releases/$VERSION"
 NAME="JmRemoteHub_${VERSION}_Linux_x64"
 mkdir -p "$DEST"
 cp "$BUNDLE_DIR"/deb/*.deb "$DEST/$NAME.deb"

@@ -7,7 +7,7 @@
 #   - the app exe : jmremote-hub.exe directly under target\...\release\
 #   - the MSI     : *.msi
 # Tauri does not re-verify after a custom signing command (it trusts the exit code), which is what
-# makes the allow list work. build_windows_release.ps1 verifies the results itself.
+# makes the allow list work. build_windows.ps1 verifies the results itself.
 #
 # Authentication is -kvm (DefaultAzureCredential): AZURE_CLIENT_ID / AZURE_TENANT_ID /
 # AZURE_CLIENT_SECRET (service principal) or an `az login` / Connect-AzAccount session. No secret

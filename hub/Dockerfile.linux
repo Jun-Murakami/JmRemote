@@ -1,4 +1,4 @@
-# Build environment for the Linux release of JmRemote Hub (used by build_linux_release.sh).
+# Build environment for the Linux release of JmRemote Hub (used by build_linux.sh).
 #
 # Ubuntu 22.04 (glibc 2.35), like the JUCE plugins' release builds: the result runs on
 # Ubuntu 22.04, Debian 12 and anything newer. WebKitGTK is 4.1 here, the API Tauri 2 uses.

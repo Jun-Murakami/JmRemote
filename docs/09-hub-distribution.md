@@ -1,6 +1,6 @@
 # 09. ハブ（Tauri アプリ）のビルドと配布（v1.3）
 
-ロードマップ Phase 1-B（[08](08-roadmap.md)）で作った Tauri 版ハブ `hub/apps/hub-tauri` のビルド方法と、配布に向けた署名・公証の手順をまとめる。Windows の署名付きビルドは `hub/build_windows_release.ps1`、Linux のパッケージは `hub/build_linux_release.sh`（§4）。macOS はまだ。
+ロードマップ Phase 1-B（[08](08-roadmap.md)）で作った Tauri 版ハブ `hub/apps/hub-tauri` のビルド方法と、配布に向けた署名・公証の手順をまとめる。Windows の署名付きビルドは リポジトリのルートの `build_windows.ps1`、Linux のパッケージは `build_linux.sh`（§4）。macOS はまだ。
 
 ## 1. 構成
 
@@ -102,34 +102,32 @@ cp /tmp/hub-icons-macos/icon.icns icons/              # macOS 用は icns だけ
 
 `cargo tauri icon` は Windows ストア・iOS・Android 用の画像も作る（`icons/` の `Square*Logo.png`・`StoreLogo.png`・`64x64.png`・`ios/`・`android/`）が、使わないのでコミットしない。
 
-### Windows（`hub/build_windows_release.ps1`）
+### Windows（`build_windows.ps1`）
 
 Dialog シリーズの `build_windows_release.ps1` を元にした。署名の仕組み（Azure Key Vault の共通の証明書、署名対象の許可リスト、ビルド時だけの設定の重ね方、ログの絞り込み）は同じで、自動アップデータ関連（updater の鍵、`latest.json`、デプロイ）は持たない（ハブはインターネットに出ない。ADR-04）。
 
 ```powershell
-cd hub
-.\build_windows_release.ps1                 # 署名付き
-.\build_windows_release.ps1 -SkipCodeSign   # 署名なし（テスト用）
+.\build_windows.ps1                 # 署名付き
+.\build_windows.ps1 -SkipCodeSign   # 署名なし（テスト用）
 ```
 
 1. ツールの確認（bun / cargo / Tauri CLI、署名するなら `azuresigntool` と Azure の認証情報）。
 2. web のビルド：`bun install --frozen-lockfile` → `bun run build`（スマホ UI）→ `bun run build:admin`（ライセンス一覧の生成と管理画面）。一覧が変わったらコミットを促す。
-3. `cargo tauri build --bundles msi`。署名は `tauri.conf.json` の `bundle.windows.signCommand` が `apps/hub-tauri/sign-azure.ps1` を 1 ファイルずつ呼び、アプリの exe（`release\jmremote-hub.exe`）と MSI だけを署名する（WiX の DLL などは素通り）。`-SkipCodeSign` のときは一時 JSON で `signCommand` を外す（`tauri.conf.json` は書き換えない）。全ログは `hub/tauri-build.log`。
+3. `cargo tauri build --bundles msi`。署名は `tauri.conf.json` の `bundle.windows.signCommand` が `hub/apps/hub-tauri/sign-azure.ps1` を 1 ファイルずつ呼び、アプリの exe（`release\jmremote-hub.exe`）と MSI だけを署名する（WiX の DLL などは素通り）。`-SkipCodeSign` のときは一時 JSON で `signCommand` を外す（`tauri.conf.json` は書き換えない）。全ログは `hub/tauri-build.log`。
 4. 成果物を探し、署名するビルドでは exe と MSI の Authenticode を検証する。
-5. `hub/releases/<version>/` に `JmRemoteHub_<version>_Windows_x64.msi` とアプリの exe をコピーする（署名なしは `_unsigned` 付き）。
+5. `releases/<version>/` に `JmRemoteHub_<version>_Windows_x64.msi` とアプリの exe をコピーする（署名なしは `_unsigned` 付き）。
 
 - 認証は `-kvm`（`AZURE_CLIENT_ID` / `AZURE_TENANT_ID` / `AZURE_CLIENT_SECRET`、または `az login`）。秘密情報は設定ファイルに書かない。
 - `cargo tauri build` を直接実行すると、`tauri.conf.json` の `signCommand` で署名しようとする（認証情報がなければ失敗する）。普段の開発は §2 の `cargo build` で、バンドルも署名もしない。
 
-### Linux（`hub/build_linux_release.sh`）
+### Linux（`build_linux.sh`）
 
 ```bash
-cd hub
-./build_linux_release.sh            # 配布用。Ubuntu 22.04 のコンテナで作る（docker か podman）
-./build_linux_release.sh --native   # この PC の環境で作る（テスト用）
+./build_linux.sh            # 配布用。Ubuntu 22.04 のコンテナで作る（docker か podman）
+./build_linux.sh --native   # この PC の環境で作る（テスト用）
 ```
 
-`hub/releases/<version>/` に次の 3 つを作る。
+`releases/<version>/` に次の 3 つを作る。
 
 | ファイル | 対象 |
 | :--- | :--- |

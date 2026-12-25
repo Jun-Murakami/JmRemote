@@ -1,13 +1,13 @@
 # Requires: PowerShell 7+, bun, Rust stable, Tauri CLI 2 (cargo install tauri-cli --version "^2"),
 #           cargo-license is NOT needed (the licence list comes from cargo metadata)
-# Purpose : Build the signed JmRemote Hub for Windows (MSI + the app exe) into hub/releases/<version>/
+# Purpose : Build the signed JmRemote Hub for Windows (MSI + the app exe) into releases/<version>/
 #
 # Based on the Dialog series' build_windows_release.ps1 (signing, config override, log filter).
 # Unlike those apps the hub has no auto-updater: it must not reach the internet, so there is no
 # updater key, latest.json or deploy step.
 #
-#   .\build_windows_release.ps1                 # signed with the shared Azure Key Vault certificate
-#   .\build_windows_release.ps1 -SkipCodeSign   # unsigned (test builds)
+#   .\build_windows.ps1                 # signed with the shared Azure Key Vault certificate
+#   .\build_windows.ps1 -SkipCodeSign   # unsigned (test builds)
 
 [CmdletBinding()]
 param(
@@ -20,8 +20,8 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-$HubDir = $PSScriptRoot
-$RepoDir = Split-Path -Parent $HubDir
+$RepoDir = $PSScriptRoot
+$HubDir = Join-Path $RepoDir 'hub'
 $WebDir = Join-Path $RepoDir 'web'
 $AppDir = Join-Path $HubDir 'apps\hub-tauri'
 $TauriConfPath = Join-Path $AppDir 'tauri.conf.json'
@@ -30,7 +30,7 @@ $BuildLog = Join-Path $HubDir 'tauri-build.log'
 # =========================
 # Authenticode signing (Azure Key Vault + DigiCert), as in the Dialog series.
 # tauri.conf.json's bundle.windows.signCommand has tauri build sign the exe, then the MSI;
-# apps/hub-tauri/sign-azure.ps1 limits it to those two (allow list). Build-time-only settings
+# hub/apps/hub-tauri/sign-azure.ps1 limits it to those two (allow list). Build-time-only settings
 # (absolute paths, or no signing with -SkipCodeSign) go in a temporary JSON merged with
 # `tauri build --config`, so tauri.conf.json itself is never rewritten.
 # =========================
@@ -181,8 +181,8 @@ if (-not $SkipCodeSign) {
   Write-Host "[5/6] Signatures: skipped (-SkipCodeSign)" -ForegroundColor Yellow
 }
 
-Write-Host "[6/6] Copy to hub/releases/$version" -ForegroundColor Cyan
-$destDir = Join-Path $HubDir "releases\$version"
+Write-Host "[6/6] Copy to releases/$version" -ForegroundColor Cyan
+$destDir = Join-Path $RepoDir "releases\$version"
 New-Item -ItemType Directory -Force -Path $destDir | Out-Null
 $suffix = if ($SkipCodeSign) { '_unsigned' } else { '' }
 $msiDest = Join-Path $destDir "JmRemoteHub_${version}_Windows_x64${suffix}.msi"
