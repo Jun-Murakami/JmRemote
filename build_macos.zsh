@@ -23,7 +23,17 @@ APP_NAME="JmRemote Hub.app"
 BUNDLE_ID=com.bucketrelay.jmremote.hub
 
 fail() { echo "ERROR: $1" >&2; exit 1; }
-step() { echo; echo "=== $1 ==="; }
+step() { STEP="$1"; echo; echo "=== $1 ==="; }
+
+# Some tools fail with a message that does not look like an error, so say where the build stopped.
+STEP="start"
+WORK_DIR=""
+DONE=0
+on_exit() {
+    [[ -z "$WORK_DIR" ]] || rm -rf "$WORK_DIR"
+    [[ "$DONE" == 1 ]] || echo "STOPPED at: $STEP" >&2
+}
+trap on_exit EXIT
 
 SIGN=1
 for arg in "$@"; do
@@ -114,8 +124,8 @@ env -u APPLE_SIGNING_IDENTITY -u APPLE_CERTIFICATE -u APPLE_API_KEY -u APPLE_API
 # --- Sign ---------------------------------------------------------------------------------------
 
 step "Sign the app"
-WORK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/jmremote-hub.XXXXXX")"
-trap 'rm -rf "$WORK_DIR"' EXIT
+WORK_DIR="$CARGO_TARGET_DIR/macos-package"
+rm -rf "$WORK_DIR"
 # The package takes over the permissions of this folder, so they are those of /Applications.
 mkdir -p "$WORK_DIR/Applications"
 chmod 775 "$WORK_DIR/Applications"
@@ -146,13 +156,31 @@ NAME="JmRemoteHub_${VERSION}_macOS_universal"
 [[ "$SIGN" == 1 ]] || NAME="${NAME}_unsigned"
 
 # Not relocatable: otherwise the installer updates any copy of the app it finds, such as the one in
-# hub/target, instead of the one in /Applications.
-pkgbuild --analyze --root "$WORK_DIR/Applications" "$WORK_DIR/component.plist"
-/usr/libexec/PlistBuddy -c 'Set :0:BundleIsRelocatable false' "$WORK_DIR/component.plist"
+# hub/target, instead of the one in /Applications. Written by hand, as in the synths' build_macos.zsh:
+# the list from "pkgbuild --analyze" can come without this entry.
+cat > "$WORK_DIR/component.plist" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<array>
+  <dict>
+    <key>BundleHasStrictIdentifier</key><true/>
+    <key>BundleIsRelocatable</key><false/>
+    <key>BundleIsVersionChecked</key><false/>
+    <key>BundleOverwriteAction</key><string>upgrade</string>
+    <key>RootRelativeBundlePath</key><string>$APP_NAME</string>
+  </dict>
+</array>
+</plist>
+EOF
 mkdir -p "$WORK_DIR/packages" "$WORK_DIR/resources"
 pkgbuild --root "$WORK_DIR/Applications" --component-plist "$WORK_DIR/component.plist" \
     --identifier "$BUNDLE_ID" --version "$VERSION" --install-location /Applications \
     --ownership recommended "$WORK_DIR/packages/hub.pkg"
+pkgutil --expand "$WORK_DIR/packages/hub.pkg" "$WORK_DIR/expanded"
+if sed -n '/<relocate>/,/<\/relocate>/p' "$WORK_DIR/expanded/PackageInfo" | grep -q '<bundle'; then
+    fail "the installer would follow a copy of the app outside /Applications"
+fi
 
 cp "$REPO_DIR/LICENSE" "$WORK_DIR/resources/LICENSE.txt"
 # must-close: the installer asks the user to quit a running hub first.
@@ -198,5 +226,6 @@ mkdir -p "$DEST"
 rm -f "$DEST/$NAME.pkg" "$DEST/$NAME.zip"
 cp "$WORK_DIR/$NAME.pkg" "$DEST/$NAME.pkg"
 ditto -c -k --norsrc --keepParent "$APP" "$DEST/$NAME.zip"
+DONE=1
 echo "Done:"
 ls -l "$DEST/$NAME".*
