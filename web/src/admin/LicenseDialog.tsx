@@ -118,7 +118,7 @@ function LicenseText({ notice, texts }: { notice: PackageNotice; texts: Record<s
   return (
     <Collapse in unmountOnExit>
       {notice.standardText && (
-        <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
+        <Typography variant="caption" color="textSecondary" sx={{ display: 'block', mt: 0.5 }}>
           The published package has no licence file; this is the standard text of the licence it
           declares.
         </Typography>
@@ -217,7 +217,7 @@ function NoticeTable({
                     )}
                     <Typography
                       variant="caption"
-                      color="text.secondary"
+                      color="textSecondary"
                       sx={{ display: 'block', fontSize: '0.68rem' }}
                     >
                       {n.version}
@@ -306,18 +306,18 @@ export function LicenseDialog({ open, onClose }: { open: boolean; onClose: () =>
           <Typography variant="h6" sx={{ fontWeight: 700, letterSpacing: 0.3, fontSize: '1.25rem' }}>
             JmRemote Hub
           </Typography>
-          <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.72rem' }}>
+          <Typography variant="caption" color="textSecondary" sx={{ fontSize: '0.72rem' }}>
             v{HUB_VERSION}
           </Typography>
           <Typography variant="body2" sx={{ mt: 0.5, fontSize: '0.80rem' }}>
             Developed by <ExternalLink href={AUTHOR_URL}>Jun Murakami</ExternalLink>
           </Typography>
-          <Typography variant="body2" color="text.secondary" sx={{ fontSize: '0.78rem' }}>
+          <Typography variant="body2" color="textSecondary" sx={{ fontSize: '0.78rem' }}>
             Made with Tauri
           </Typography>
           <Typography
             variant="caption"
-            color="text.secondary"
+            color="textSecondary"
             sx={{ display: 'block', mt: 0.75, fontSize: '0.70rem' }}
           >
             Licensed under the <ExternalLink href={LICENSE_URL}>MIT License</ExternalLink>
@@ -326,7 +326,7 @@ export function LicenseDialog({ open, onClose }: { open: boolean; onClose: () =>
           </Typography>
           <Typography
             variant="caption"
-            color="text.secondary"
+            color="textSecondary"
             sx={{
               display: 'block',
               mt: 0.5,
@@ -343,7 +343,7 @@ export function LicenseDialog({ open, onClose }: { open: boolean; onClose: () =>
         <Divider sx={{ my: 0.5 }} />
         <Suspense
           fallback={
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" color="textSecondary">
               Loading…
             </Typography>
           }

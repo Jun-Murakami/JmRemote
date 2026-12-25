@@ -63,7 +63,7 @@ export function ControlScreen({ title, children }: ControlScreenProps) {
                     <>
                       <Typography
                         variant="caption"
-                        color="text.secondary"
+                        color="textSecondary"
                         noWrap
                         sx={{ fontStyle: 'italic' }}
                       >
@@ -71,14 +71,14 @@ export function ControlScreen({ title, children }: ControlScreenProps) {
                       </Typography>
                       <Typography
                         variant="caption"
-                        color="text.secondary"
+                        color="textSecondary"
                         sx={{ fontStyle: 'italic', flexShrink: 0 }}
                       >
                         {label.shortId}
                       </Typography>
                     </>
                   ) : (
-                    <Typography variant="caption" color="text.secondary" noWrap>
+                    <Typography variant="caption" color="textSecondary" noWrap>
                       {label.track}
                     </Typography>
                   )}
@@ -86,7 +86,7 @@ export function ControlScreen({ title, children }: ControlScreenProps) {
               )
             }
             right={
-              <Stack direction="row" spacing={0.75} alignItems="center">
+              <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
                 <Button
                   size="small"
                   variant="text"

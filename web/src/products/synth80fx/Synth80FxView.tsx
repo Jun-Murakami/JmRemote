@@ -121,11 +121,9 @@ function NotchRim({ w, h }: { w: number; h: number }) {
     <Box
       component="svg"
       aria-hidden="true"
-      width={w}
-      height={h}
       // The LCD gives its SVG a drop shadow; the rim is part of the panel, not a glyph on it.
       style={{ filter: 'none' }}
-      sx={{ position: 'absolute', left: 0, top: 0, pointerEvents: 'none' }}
+      sx={{ width: w, height: h, position: 'absolute', left: 0, top: 0, pointerEvents: 'none' }}
     >
       <path d={d} fill="none" stroke="rgba(0,0,0,0.5)" strokeWidth={1} />
       <path

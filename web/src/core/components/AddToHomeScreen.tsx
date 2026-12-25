@@ -87,7 +87,7 @@ function AddToHomeScreenDialog({
           </Steps>
         )}
         {platform === 'ios' && (
-          <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 2 }}>
+          <Typography variant="caption" color="textSecondary" component="p" sx={{ mt: 2 }}>
             Tip: <b>Edit Actions</b> at the bottom of the Share menu can move Add to Home Screen to
             the top.
           </Typography>
@@ -108,7 +108,7 @@ function Steps({ children }: { children: ReactNode }) {
 
 function Step({ n, children }: { n: number; children: ReactNode }) {
   return (
-    <Stack direction="row" spacing={1.25} alignItems="flex-start">
+    <Stack direction="row" spacing={1.25} sx={{ alignItems: 'flex-start' }}>
       <Box
         sx={{
           width: 22,

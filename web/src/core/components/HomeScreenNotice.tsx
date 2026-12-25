@@ -23,7 +23,7 @@ export function DisplayDiagnostics() {
   const info = useDisplayInfo();
   if (!info.standalone) return null;
   return (
-    <Typography variant="caption" color="text.disabled" sx={{ fontSize: '0.68rem' }}>
+    <Typography variant="caption" color="textDisabled" sx={{ fontSize: '0.68rem' }}>
       Home Screen app · top inset {info.topInset}px
     </Typography>
   );

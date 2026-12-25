@@ -4,6 +4,9 @@ declare module '*.png' {
   export default src;
 }
 
+// Style sheets and font packages, imported for their effect (Vite puts them into the page).
+declare module '*.css';
+
 // The hub's third-party notices (scripts/generate-licenses.ts), imported lazily by the hub window.
 // Declared here so the compiler does not type the large JSON itself.
 declare module '*/third-party-licenses.json' {

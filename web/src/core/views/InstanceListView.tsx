@@ -75,7 +75,7 @@ export function InstanceListView() {
         <ProductHeader
           name="JmRemote — Plugins"
           right={
-            <Stack direction="row" spacing={1} alignItems="center">
+            <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
               <StatusChip label={demo ? 'DEMO' : 'CONNECTED'} demo={demo} />
               {demo && (
                 <Button size="small" variant="outlined" onClick={exitDemoMode}>
@@ -92,14 +92,14 @@ export function InstanceListView() {
         {instances.length === 0 ? (
           <>
             <Paper elevation={2} sx={{ p: 3, textAlign: 'center', borderRadius: 2 }}>
-              <Typography variant="body2" color="text.secondary">
+              <Typography variant="body2" color="textSecondary">
                 No plugins connected.
               </Typography>
             </Paper>
             {/* Under the card and grey: less important than the line in the card. */}
             <Typography
               variant="body2"
-              color="text.secondary"
+              color="textSecondary"
               sx={{ mt: 2, px: 1, textAlign: 'center', lineHeight: 1.6 }}
             >
               Open a supported plugin in your DAW and turn its Remote button on (it turns on by
@@ -221,7 +221,7 @@ function InstanceCard({
         <Typography variant="subtitle1" noWrap sx={{ fontWeight: 700 }}>
           {label.pluginName}
         </Typography>
-        <Typography variant="caption" color="text.secondary" noWrap component="div">
+        <Typography variant="caption" color="textSecondary" noWrap component="div">
           <Box component="span" sx={label.placeholder ? { fontStyle: 'italic' } : undefined}>
             {label.track}
           </Box>

@@ -124,7 +124,7 @@ export function Transport({ playlist, activeTrackId, durationSec }: TransportPro
           gap: 1,
         }}
       >
-        <Typography variant="body2" color="text.secondary" noWrap sx={{ minWidth: 0 }}>
+        <Typography variant="body2" color="textSecondary" noWrap sx={{ minWidth: 0 }}>
           {current?.title || 'No track selected'}
         </Typography>
         <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 0.75, flexShrink: 0 }}>
@@ -136,7 +136,7 @@ export function Transport({ playlist, activeTrackId, durationSec }: TransportPro
           {isLoop && (
             <Typography
               variant="caption"
-              color="text.secondary"
+              color="textSecondary"
               noWrap
               sx={{ fontFamily: monoFontFamily }}
             >

@@ -70,7 +70,7 @@ export const PlaylistList = memo(function PlaylistList({
             p: 1,
           }}
         >
-          <Typography color="text.secondary" align="center" variant="body2">
+          <Typography color="textSecondary" align="center" variant="body2">
             No files in playlist. Add files in MixCompare on your computer.
           </Typography>
         </Box>

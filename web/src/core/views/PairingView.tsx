@@ -62,7 +62,7 @@ export function PairingView({ demoInstances }: PairingViewProps) {
           borderRadius: 2.5,
         }}
       >
-        <Stack spacing={2.5} alignItems="center" textAlign="center">
+        <Stack spacing={2.5} sx={{ alignItems: 'center', textAlign: 'center' }}>
           <Typography
             variant="h5"
             sx={{ color: 'primary.main', fontWeight: 700, letterSpacing: 1 }}
@@ -73,7 +73,7 @@ export function PairingView({ demoInstances }: PairingViewProps) {
           {phase === 'connecting' && (
             <>
               <CircularProgress size={32} />
-              <Typography variant="body2" color="text.secondary">
+              <Typography variant="body2" color="textSecondary">
                 Connecting to JmRemote Hub on your computer…
               </Typography>
               {demoButton}
@@ -99,7 +99,7 @@ export function PairingView({ demoInstances }: PairingViewProps) {
               >
                 {approvalCode ?? '---'}
               </Typography>
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" color="textSecondary">
                 Check that the JmRemote Hub window on your computer shows the same code, then click
                 Approve there.
               </Typography>
@@ -111,7 +111,7 @@ export function PairingView({ demoInstances }: PairingViewProps) {
           {/* Quiet on purpose: grey text only, no spinner (it may wait a while for the hub). */}
           {phase === 'reconnecting' && (
             <>
-              <Typography variant="body2" color="text.secondary">
+              <Typography variant="body2" color="textSecondary">
                 Reconnecting…
               </Typography>
               {demoButton}
@@ -126,7 +126,7 @@ export function PairingView({ demoInstances }: PairingViewProps) {
                   {errorMessage}
                 </Alert>
               )}
-              <Typography variant="body2" color="text.secondary" sx={{ lineHeight: 1.6 }}>
+              <Typography variant="body2" color="textSecondary" sx={{ lineHeight: 1.6 }}>
                 {standalone
                   ? 'Enter the code shown under the QR code in JmRemote Hub on your computer.'
                   : "Start JmRemote Hub on your computer and scan the QR code it shows with your phone's camera, or enter the code shown under it."}
@@ -161,7 +161,7 @@ function PairCodeForm() {
 
   return (
     <Box component="form" onSubmit={submit} sx={{ width: '100%' }}>
-      <Stack direction="row" spacing={1} alignItems="flex-start">
+      <Stack direction="row" spacing={1} sx={{ alignItems: 'flex-start' }}>
         <TextField
           fullWidth
           size="small"

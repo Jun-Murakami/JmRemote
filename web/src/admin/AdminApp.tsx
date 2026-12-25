@@ -78,9 +78,8 @@ const WINDOW_BUTTONS_ROOM = 60;
 const OVERLAY_HEADER_HEIGHT = 32;
 
 /**
- * The credit and the Quit button are as bright as the plugins' credit. The plugins' webui (MUI 9)
- * no longer reads Typography's `color="text.secondary"`, so their credit shows in the body text
- * colour (#e0e0e0); here (MUI 7) the same prop would draw it dimmer (#a0a0a0).
+ * The credit and the Quit button are as bright as the plugins' credit: the body text colour
+ * (#e0e0e0). The grey of secondary text (#a0a0a0) would be too dim in the header.
  */
 const CREDIT_COLOR = 'text.primary';
 
@@ -125,7 +124,6 @@ export function AdminApp() {
               // keyboard, and so that a click on it never starts a window drag.
               <Typography
                 variant="caption"
-                color={CREDIT_COLOR}
                 role="button"
                 tabIndex={0}
                 onClick={() => setLicenseOpen(true)}
@@ -136,7 +134,7 @@ export function AdminApp() {
                   }
                 }}
                 title="Licenses"
-                sx={{ cursor: 'pointer' }}
+                sx={{ color: CREDIT_COLOR, cursor: 'pointer' }}
               >
                 by Jun Murakami
               </Typography>
@@ -162,7 +160,7 @@ export function AdminApp() {
             </Alert>
           )}
           {view === null ? (
-            <Typography variant="body2" color="text.secondary" sx={{ px: 1 }}>
+            <Typography variant="body2" color="textSecondary" sx={{ px: 1 }}>
               Connecting to the hub…
             </Typography>
           ) : view.status === null ? (
@@ -267,18 +265,18 @@ function ApprovalCard({ request }: { request: PendingApproval }) {
       label={<Box component="span" sx={{ color: 'secondary.main' }}>Connection request</Box>}
       sx={{ border: 1, borderColor: 'secondary.main' }}
     >
-      <Stack direction="row" spacing={1} alignItems="baseline" sx={{ minWidth: 0 }}>
+      <Stack direction="row" spacing={1} sx={{ alignItems: 'baseline', minWidth: 0 }}>
         <Typography noWrap sx={{ minWidth: 0 }}>
           {request.deviceName}
         </Typography>
-        <Typography variant="caption" color="text.secondary" sx={{ ...mono, flexShrink: 0 }}>
+        <Typography variant="caption" color="textSecondary" sx={{ ...mono, flexShrink: 0 }}>
           {request.peerIp}
         </Typography>
       </Stack>
       <Typography variant="h4" align="center" sx={{ ...mono, my: 1.5, letterSpacing: 4 }}>
         {request.approvalCode}
       </Typography>
-      <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+      <Typography variant="body2" color="textSecondary" sx={{ mb: 1 }}>
         Approve only if this code matches the one shown on the device.
       </Typography>
       {(() => {
@@ -326,7 +324,7 @@ function ApprovalCard({ request }: { request: PendingApproval }) {
         );
         if (!request.canRemember || replaces.length === 0) {
           return (
-            <Stack direction="row" spacing={1} alignItems="center">
+            <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
               {rememberBox}
               {buttons}
             </Stack>
@@ -348,14 +346,14 @@ function ApprovalCard({ request }: { request: PendingApproval }) {
                 />
               }
               label={
-                <Typography variant="body2" color={remember ? 'text.primary' : 'text.disabled'} sx={{ pt: 0.5 }}>
+                <Typography variant="body2" color={remember ? 'textPrimary' : 'textDisabled'} sx={{ pt: 0.5 }}>
                   {replaces.length === 1
                     ? `Replace its older entry (${lastSeenText(replaces[0].lastSeenAt, Date.now()).toLowerCase()})`
                     : `Replace its ${replaces.length} older entries`}
                 </Typography>
               }
             />
-            <Stack direction="row" spacing={1} justifyContent="flex-end" sx={{ mt: 0.5 }}>
+            <Stack direction="row" spacing={1} sx={{ justifyContent: 'flex-end', mt: 0.5 }}>
               {buttons}
             </Stack>
           </Stack>
@@ -422,12 +420,17 @@ function PairingPanel({
           />
           {status.pairTokenUsed && (
             <Stack
-              sx={{ position: 'absolute', inset: 0, color: zeroTheme.palette.background.paper, p: 1.5 }}
-              alignItems="center"
-              justifyContent="center"
+              sx={{
+                position: 'absolute',
+                inset: 0,
+                alignItems: 'center',
+                justifyContent: 'center',
+                color: zeroTheme.palette.background.paper,
+                p: 1.5,
+              }}
               spacing={1}
             >
-              <Typography align="center" variant="body2" fontWeight={600}>
+              <Typography align="center" variant="body2" sx={{ fontWeight: 600 }}>
                 This QR code has been used
               </Typography>
               <Button variant="contained" size="small" disabled={busy} onClick={() => run(hubApi.renewQr)}>
@@ -436,12 +439,12 @@ function PairingPanel({
             </Stack>
           )}
         </Box>
-        <Stack spacing={1.5} sx={{ flex: 1, minWidth: 0 }} justifyContent="space-between">
-          <Typography variant="body2" color="text.secondary">
+        <Stack spacing={1.5} sx={{ justifyContent: 'space-between', flex: 1, minWidth: 0 }}>
+          <Typography variant="body2" color="textSecondary">
             Scan with the camera of a phone or tablet on the same Wi-Fi. Each QR code pairs one device.
           </Typography>
           <Box title="For a JmRemote page added to the Home Screen, which cannot scan QR codes">
-            <Typography variant="caption" color="text.secondary" component="div">
+            <Typography variant="caption" color="textSecondary" component="div">
               Or enter this code on the device
             </Typography>
             <Typography
@@ -461,8 +464,7 @@ function PairingPanel({
             <Stack
               direction="row"
               spacing={1}
-              alignItems="center"
-              sx={{ minWidth: 0 }}
+              sx={{ alignItems: 'center', minWidth: 0 }}
               title={`Listening on ${status.lanUrl}`}
             >
               <Box sx={{ width: 8, height: 8, flexShrink: 0, borderRadius: '50%', bgcolor: 'success.main' }} />
@@ -566,20 +568,20 @@ function DevicesPanel({ status, onConfirm }: { status: AdminStatus; onConfirm: (
       }
     >
       {rows.length === 0 ? (
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" color="textSecondary">
           No devices yet. Scan the QR code to pair one.
         </Typography>
       ) : (
         <Stack spacing={0.5} sx={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
           {rows.map((r) => (
-            <Stack key={r.key} direction="row" alignItems="center" spacing={1} sx={{ flexShrink: 0 }}>
-              <Stack direction="row" spacing={1} alignItems="baseline" sx={{ flex: 1, minWidth: 0 }}>
+            <Stack key={r.key} direction="row" spacing={1} sx={{ alignItems: 'center', flexShrink: 0 }}>
+              <Stack direction="row" spacing={1} sx={{ alignItems: 'baseline', flex: 1, minWidth: 0 }}>
                 <Typography variant="body2" noWrap sx={{ flexShrink: 0, maxWidth: '60%' }}>
                   {r.name}
                 </Typography>
                 <Typography
                   variant="caption"
-                  color="text.secondary"
+                  color="textSecondary"
                   noWrap
                   sx={{ minWidth: 0 }}
                   title={r.deviceId ? 'Reconnects without the QR code' : undefined}
@@ -652,7 +654,7 @@ function PluginsPanel({ status }: { status: AdminStatus }) {
       sx={{ display: 'flex', flexDirection: 'column', minHeight: 0, [TWO_COLUMNS]: { height: '100%' } }}
     >
       {instances.length === 0 ? (
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" color="textSecondary">
           Open a JmRemote-enabled plugin in your DAW. It connects by itself while the hub is running.
         </Typography>
       ) : (
@@ -685,9 +687,9 @@ function PluginRow({ inst: i }: { inst: PublicInstanceInfo }) {
       ref={setNodeRef}
       {...listeners}
       direction="row"
-      alignItems="center"
       spacing={1.25}
       sx={{
+        alignItems: 'center',
         px: 1,
         py: 0.75,
         borderRadius: 1,
@@ -709,12 +711,12 @@ function PluginRow({ inst: i }: { inst: PublicInstanceInfo }) {
         <TrackColorMark color={i.trackColor} />
       </Box>
       <Box sx={{ flex: 1, minWidth: 0 }}>
-        <Typography variant="body2" noWrap fontWeight={600}>
+        <Typography variant="body2" noWrap sx={{ fontWeight: 600 }}>
           {i.pluginName}
         </Typography>
         <Typography
           variant="caption"
-          color="text.secondary"
+          color="textSecondary"
           noWrap
           component="div"
           sx={track ? undefined : { fontStyle: 'italic' }}
@@ -723,7 +725,7 @@ function PluginRow({ inst: i }: { inst: PublicInstanceInfo }) {
         </Typography>
       </Box>
       {i.format && <Chip size="small" variant="outlined" label={i.format} />}
-      <Typography variant="caption" color="text.secondary" sx={{ ...mono, minWidth: 24, textAlign: 'right' }}>
+      <Typography variant="caption" color="textSecondary" sx={{ ...mono, minWidth: 24, textAlign: 'right' }}>
         #{i.instanceShortId}
       </Typography>
       <Box
@@ -754,17 +756,17 @@ function NoticePanel({ platform }: { platform: HostPlatform }) {
   return (
     <Panel label="About the connection" sx={{ pb: 1.25 }}>
       <Stack spacing={0.5}>
-        <Typography variant="caption" color="text.secondary" component="p" sx={{ lineHeight: 1.5 }}>
+        <Typography variant="caption" color="textSecondary" component="p" sx={{ lineHeight: 1.5 }}>
           Local connection without HTTPS, so browsers show "Not secure". Nothing goes to the internet and no
           audio is sent; use it only on a private Wi-Fi you trust.
         </Typography>
         {platform === 'windows' && (
-          <Typography variant="caption" color="text.secondary" component="p" sx={{ lineHeight: 1.5 }}>
+          <Typography variant="caption" color="textSecondary" component="p" sx={{ lineHeight: 1.5 }}>
             Windows Firewall: allow private networks only. On a Public Wi-Fi, devices may not connect.
           </Typography>
         )}
         {platform === 'macos' && (
-          <Typography variant="caption" color="text.secondary" component="p" sx={{ lineHeight: 1.5 }}>
+          <Typography variant="caption" color="textSecondary" component="p" sx={{ lineHeight: 1.5 }}>
             On first launch, allow local network access so that devices can connect.
           </Typography>
         )}

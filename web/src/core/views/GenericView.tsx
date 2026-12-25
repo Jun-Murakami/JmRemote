@@ -33,7 +33,7 @@ export function GenericView() {
       >
         <Box sx={{ flex: 1, minHeight: 0, overflowY: 'auto', overscrollBehavior: 'contain' }}>
           {paramIds.length === 0 ? (
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" color="textSecondary">
               This plugin has no parameters to control.
             </Typography>
           ) : (

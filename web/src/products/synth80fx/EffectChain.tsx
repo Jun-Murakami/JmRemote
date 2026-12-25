@@ -186,9 +186,14 @@ function SignalLine({
     <Box
       component="svg"
       aria-hidden="true"
-      width={width}
-      height={height}
-      sx={{ position: 'absolute', inset: 0, pointerEvents: 'none', overflow: 'visible' }}
+      sx={{
+        width,
+        height,
+        position: 'absolute',
+        inset: 0,
+        pointerEvents: 'none',
+        overflow: 'visible',
+      }}
     >
       <path d={segments.join(' ')} stroke={LINE} strokeWidth={1.5} fill="none" />
       {arrows.map((a) => (

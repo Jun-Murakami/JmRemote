@@ -38,7 +38,7 @@ export function ProductHeader({
         {detail}
       </Box>
       {right ?? (
-        <Typography variant="caption" color="text.secondary">
+        <Typography variant="caption" color="textSecondary">
           by Jun Murakami
         </Typography>
       )}
