@@ -14,8 +14,10 @@ Windows 11 で作ってきたハブと 8 製品のリモート対応を「一旦
 - **利用者の作業コピー**（同期フォルダにある各リポジトリの本体：`MixCompare`・`ZeroEQ`・`ZeroComp`・`ZeroLimit`・`TinyVU`・`TestTone`・`Synth80`・`Synth81Z`）は変更しない。ブランチの切り替えもしない。
 - **AAX は作らない・入れない**。未署名の AAX が、利用者の署名済み AAX を上書きしないため。
 - 次の生成ファイルはコミットしない。
-  - `patches/*`、`licenses.json`、`web_demos.json`、`core-licenses.json`、`routeTree.gen.ts`
+  - `licenses.json`、`web_demos.json`、`core-licenses.json`、`routeTree.gen.ts`
   - `web/src/admin/third-party-licenses.json`（依存を変えたときだけコミットする）
+- JUCE / clap のパッチは、製品の隣にクローンした `../JuceMasterPatches` だけで編集する。製品の `patches/` は configure がそこから上書きするので直接は直さず、
+  **中身が変わったときだけ**製品側もコミットする（改行だけの差分はコミットしない）。
 - 署名・公証の資格情報はファイルに書かない。環境変数か Keychain を使う。
 - ハブの約束（[01](01-architecture.md) ADR-12）：
   - 外部とは通信しない。
@@ -207,6 +209,9 @@ cmake --build build-remote --config Release \
 - プラグイン本体の画面（WKWebView）：見た目と軽さ。
   - 軽量化のブランチで描き方を変えた：ZeroEQ のグラフの層、Synth-80 の見えないトーンのエディタの `content-visibility` など。
   - `content-visibility` は Safari 18 より前の WebKit では効かないが、壊れはしないはず。
+- MixCompare：Finder から音声ファイルを何個かまとめてドロップできるか（JUCE へのパッチ `juce-9/juce-webview-external-drops.patch`。macOS ではまだビルドも動作確認もしていない）。Standalone と、AU / VST3 を挿した DAW の両方で：
+  - 画面の上に来ると点線の枠が出て、外へ出ると消えるか。枠が出ない、またはページがファイルを開いてしまうなら、パッチが効いていない。
+  - 落とすと名前順にリストの末尾へ入り、txt などは無視されるか。プレイリストの行の並べ替え（ページの中のドラッグ）が今までどおり動くか。
 - Synth-80：プリセットの走査で、「書類」フォルダのアクセス許可の確認が出るか。
 - Retina でキャンバスがぼやけないか。Apple Silicon と Intel の両方で確かめられるなら両方。
 - 複数インスタンスを挿したとき、プロジェクトを保存して開き直したときの Remote の状態。

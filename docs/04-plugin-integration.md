@@ -114,7 +114,7 @@ JmRemote/cpp/
 - **製品結線層 `plugin/src/remote/TinyVuRemote`**: `JuceRemoteSession::Product` を組み立てるだけ。公開パラメータは `REFERENCE_LEVEL`（-24〜0 dBFS、1 dB 刻み）と `THEME`（Dark / Light）。メーターは `rmsDbL, rmsDbR`（`TinyVUAudioProcessor::getLatestDbFS` の値そのまま。atomic の読み出しだけなので Editor の 120Hz 読み出しと干渉しない）。状態は `TinyVuState`（`getMainBusNumOutputChannels` を 10Hz で見て、変わったときだけ送る）。固有コマンドはない。
 - **プラグインの画面**: タイトル行のクレジットの左に Remote ボタン（MixCompare と同じ 4 状態・同じ色）。中央の操作子と重ならないよう、ウィンドウ幅 580px 未満では出さない（ハブが動いていれば、ボタンがなくても自動でつながる）。スマホの Identify でウィンドウの枠が点滅する。
 - **ビルド**: `TINYVU_ENABLE_REMOTE`（既定 OFF）。取り込み方は MixCompare と同じ（`TINYVU_JMREMOTE_GIT_TAG`、手元では `-DFETCHCONTENT_SOURCE_DIR_JMREMOTE`）。
-- **ビルド時の注意（作業用ツリー）**: TinyVU / MixCompare の CMake は configure のたびに共有の `D:\Synching\code\JUCE\patches` から JUCE パッチを同期し、当たらなければ JUCE の該当ファイルを元に戻して当て直す。作業用ツリーの `JUCE` を利用者のチェックアウトへのジャンクションにすると、利用者の JUCE が書き換わる。作業用ツリーには同じコミットの JUCE を別に用意する（`git clone --shared <repo>/.git/modules/JUCE` → 同じコミットを checkout）。
+- **ビルド時の注意（作業用ツリー）**: TinyVU / MixCompare の CMake は configure のたびに共有の `D:\Synching\code\JUCE\JuceMasterPatches` から JUCE パッチを同期し、当たらなければ JUCE の該当ファイルを元に戻して当て直す。作業用ツリーの `JUCE` を利用者のチェックアウトへのジャンクションにすると、利用者の JUCE が書き換わる。作業用ツリーには同じコミットの JUCE を別に用意する（`git clone --shared <repo>/.git/modules/JUCE` → 同じコミットを checkout）。
 
 ### ZeroLimit（JUCE。3 製品目）
 - **製品結線層 `plugin/src/remote/ZeroLimitRemote`**: `JuceRemoteSession::Product` を組み立てるだけ。公開パラメータは `THRESHOLD` / `OUTPUT_GAIN` / `LINK` / `AUTO_RELEASE` / `RELEASE_MS` / `MODE` / `BAND_COUNT` / `METERING_MODE` / `DISPLAY_MODE`。状態と固有コマンドはない。
