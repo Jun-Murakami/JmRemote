@@ -3,8 +3,8 @@
 Windows 11 で作ってきたハブと 8 製品のリモート対応を「一旦完成」とし、macOS でビルドして実機で確かめる。この資料は、その作業を Mac 上の別のエージェントが始められるようにまとめたもの。確認項目そのものは [11](11-device-test-checklist.md)。
 
 **今の状況**
-- Windows では、テストビルド `test-builds/2026-12-21-9`（ハブ＋8 製品）まで作り、一部を実機で確かめた。
-- macOS では、ハブもプラグインも一度もビルドしていない。macOS 向けのコードは、パスの切り替え（`hub.json` の置き場所）などを書いただけで、動かしたことがない。
+- Windows では、テストビルド 2026-12-21-9（ハブ＋8 製品）まで作り、一部を実機で確かめた。
+- macOS では、2026-12-21 に Apple Silicon の Mac でハブと 8 製品の開発ビルドを作り、自動テスト、ハブの画面、ZeroEQ の Standalone からの接続まで確かめた。スマホと DAW での確認は残っている。Mac に残した物の片付け方は §8。
 
 ## 1. 守ること（利用者との約束）
 
@@ -125,7 +125,7 @@ cmake --build build-remote --config Release \
 ```
 
 - 他の製品は、名前を変えて同じ手順で作る：`ZeroComp_*`・`ZeroLimit_*`・`MixCompare_*`・`TinyVU_*`・`TestTone_*`（各製品の `build_macos.zsh` と同じターゲット）。
-- `COPY_PLUGIN_AFTER_BUILD` が有効なので、VST3 と AU はビルド後に `~/Library/Audio/Plug-Ins/` へコピーされる。CLAP がコピーされるかは確かめる。
+- `COPY_PLUGIN_AFTER_BUILD` が有効なので、VST3 と AU はビルド後に `~/Library/Audio/Plug-Ins/` へコピーされる。CLAP はコピーされない。手でコピーし、`codesign --force --sign - <CLAP のパス>` で署名し直す（開発ビルドの CLAP は署名が不整合。配布ビルドは `build_macos.zsh` が署名し直す）。
 - 正式版が `/Library/Audio/Plug-Ins/` に入っていると、同じプラグインが 2 つある状態になる。どちらが読まれたかを、DAW のプラグイン情報やバージョンで確かめる。正式版をどけるなら利用者に確認する。
 
 **Synth80 / Synth81Z（iPlug2）**
@@ -188,6 +188,7 @@ cmake --build build-remote --config Release \
 - サンドボックスのホストで動くか：GarageBand、Logic Pro で AU を別プロセスで動かす設定など。
   - `~/Library/Application Support/JmRemote/hub.json` を読めない、または `127.0.0.1` に繋がらない可能性がある。
   - その場合は「Remote: Auto」（`hub.json` が読めない）か「Remote: Waiting」（ハブは見つかったが接続できない）のまま変わらないはず。どちらだったかを記録する。
+  - コードを読んだ限りでは「Auto」のままになる見込み（[08](08-roadmap.md) の「既知の課題」）。
 - Remote ボタン：
   - OFF / Auto / Waiting / ON の表示と、押したときの動き。
   - ハブが動いていないときの入手案内のダイアログ。
@@ -219,3 +220,34 @@ cmake --build build-remote --config Release \
 ## 7. Mac のエージェントへの依頼文（コピー用）
 
 > JmRemote（スマホから DAW プラグインを操作する仕組み）を macOS でビルドし、実機で確かめてください。手順と守ることは、同期フォルダの `JUCE/JmRemote/docs/10-macos-handoff.md` に、確認項目は `docs/11-device-test-checklist.md` にあります。まず 10 を最後まで読み、§2 のとおり同期フォルダの外に Mac 専用のクローンを作ってから始めてください。同期フォルダのリポジトリで git の書き込み（commit・checkout・worktree・gc）はしないこと、AAX は作らないこと、コミットと push は私が指示したときだけにすることを守ってください。報告は日本語で、結果は `JmRemote/test-builds/macos/REPORT.md` にまとめてください。
+
+## 8. 2026-12-21 の確認で Mac に残した物と、片付け方
+
+確認の報告書から、あとで要る内容を写した（報告書とパッチを置いていた `test-builds/` は、パッチがすべて `main` に入ったので 2026-12-26 に消した）。
+
+| 残した物 | 場所 |
+| :--- | :--- |
+| 8 製品の開発ビルド（リモート有効、2026-12-21） | `~/Library/Audio/Plug-Ins/{VST3,Components,CLAP}/` |
+| その前からあった 6 製品の 7 月の開発ビルド | `~/JmRemoteMac/_backup/user-Plug-Ins-before-mac-test/` |
+| それまで入れていた正式版（root 所有） | `/Library/Audio/Plug-Ins-backup-jmremote/` |
+| Mac 専用のクローンと、開発ビルドのハブ | `~/JmRemoteMac/` |
+
+- **DAW で確かめる前に、`~/Library/Audio/Plug-Ins/` にある同じ名前のプラグインを片付ける**。残っていると、`/Library` に入れた正式版ではなく、そちらが読まれることがある。
+- JUCE の 6 製品は、`build_macos.zsh` で配布ビルドを作ったときも、VST3 と AU が `~/Library/Audio/Plug-Ins/` にコピーされる（`COPY_PLUGIN_AFTER_BUILD`）。CLAP はコピーされないので、古いものが残り続ける。
+
+まず中身を見る。
+
+```zsh
+ls -l ~/Library/Audio/Plug-Ins/{VST3,Components,CLAP}
+ls -l /Library/Audio/Plug-Ins-backup-jmremote
+```
+
+開発ビルドを消す。
+
+```zsh
+for p in MixCompare TestTone TinyVU ZeroComp ZeroEQ ZeroLimit Synth80 Synth80FX Synth81Z; do
+  rm -rf ~/Library/Audio/Plug-Ins/VST3/$p.vst3 ~/Library/Audio/Plug-Ins/Components/$p.component ~/Library/Audio/Plug-Ins/CLAP/$p.clap
+done
+```
+
+退避した正式版は 1.5.0（MixCompare は 3.5.0）より前の版なので、新しい pkg を入れるなら戻さない。入れたあとに `mv` で戻すと、既存のバンドルの中に入れ子になる。
