@@ -16,6 +16,7 @@ body {
 
 #root {
   width: 100%;
+  height: 100vh; /* Safari before 15.4 (the hub window on macOS 12.2 and older) */
   height: 100dvh;
   --focus-border: #40c4ff;
   background-color: #606f77;

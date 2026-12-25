@@ -5,7 +5,7 @@
 #   zsh build_macos.zsh                   # release
 #   zsh build_macos.zsh --skip-codesign   # test build for this Mac only, without Apple credentials
 #
-# Needs the Xcode command line tools, bun, Rust (rustup) and the Tauri CLI 2.
+# Needs Xcode 16.4, bun, Rust (rustup) and the Tauri CLI 2.
 #
 # Credentials come from the environment, under the same names as in the plug-ins' build_macos.zsh:
 #   CODESIGN_IDENTITY    "Developer ID Application: ..."  (default: the first one in the keychain,
@@ -45,7 +45,15 @@ step "JmRemote Hub $VERSION for macOS $MIN_MACOS and newer: check tools"
 command -v bun >/dev/null || fail "bun not found (https://bun.sh)"
 command -v rustup >/dev/null || fail "rustup not found (https://rustup.rs); it provides Rust for both processor types"
 cargo tauri --version || fail 'Tauri CLI not found: cargo install tauri-cli --version "^2" --locked'
-xcrun --sdk macosx --show-sdk-path
+# Xcode 27 cannot target anything older than macOS 12: use Xcode 16.4, like the plug-ins, for this
+# process only (xcode-select stays as it is). Set DEVELOPER_DIR to use another one.
+export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode_16.4.app/Contents/Developer}"
+[[ -d "$DEVELOPER_DIR" ]] || fail "Xcode not found: $DEVELOPER_DIR. Install Xcode 16.4 or set DEVELOPER_DIR."
+echo "Developer tools: $DEVELOPER_DIR"
+SDK_PATH="$(xcrun --sdk macosx --show-sdk-path)"
+SDK_MIN_MACOS="$(/usr/libexec/PlistBuddy -c 'Print :SupportedTargets:macosx:MinimumDeploymentTarget' "$SDK_PATH/SDKSettings.plist")"
+[[ "$(printf '%s\n' "$SDK_MIN_MACOS" "$MIN_MACOS" | sort -V | tail -n 1)" == "$MIN_MACOS" ]] ||
+    fail "the selected SDK needs macOS $SDK_MIN_MACOS or later, and the hub supports $MIN_MACOS. Use Xcode 16.4."
 rustup target add aarch64-apple-darwin x86_64-apple-darwin
 
 # find_identity <kind> [security options]: the first certificate of that kind in the keychain
@@ -125,6 +133,8 @@ codesign --verify --deep --strict --verbose=2 "$APP"
 PROGRAM="$APP/Contents/MacOS/jmremote-hub"
 lipo "$PROGRAM" -verify_arch arm64 x86_64 || fail "the app does not contain both processor types"
 echo "Processor types: $(lipo -archs "$PROGRAM")"
+APP_MIN_MACOS="$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$APP/Contents/Info.plist")"
+[[ "$APP_MIN_MACOS" == "$MIN_MACOS" ]] || fail "the app asks for macOS $APP_MIN_MACOS, expected $MIN_MACOS"
 APP_VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist")"
 [[ "$APP_VERSION" == "$VERSION" ]] || fail "the app says version $APP_VERSION, expected $VERSION"
 

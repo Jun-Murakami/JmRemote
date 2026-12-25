@@ -101,7 +101,7 @@ export function AdminApp() {
   return (
     <ThemeProvider theme={zeroTheme}>
       <CssBaseline enableColorScheme />
-      <Box sx={{ height: '100dvh', display: 'flex', flexDirection: 'column', px: 2 }}>
+      <Box sx={{ height: '100%', display: 'flex', flexDirection: 'column', px: 2 }}>
         <Box
           data-tauri-drag-region={OVERLAY_TITLE_BAR ? 'deep' : undefined}
           sx={
@@ -501,7 +501,10 @@ function PairingPanel({
             <Stack
               sx={{
                 position: 'absolute',
-                inset: 0,
+                top: 0,
+                right: 0,
+                bottom: 0,
+                left: 0,
                 alignItems: 'center',
                 justifyContent: 'center',
                 color: zeroTheme.palette.background.paper,

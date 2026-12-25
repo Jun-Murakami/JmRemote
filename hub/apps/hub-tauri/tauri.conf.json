@@ -33,7 +33,7 @@
     "targets": "all",
     "category": "Music",
     "macOS": {
-      "minimumSystemVersion": "13.0"
+      "minimumSystemVersion": "10.15"
     },
     "windows": {
       "wix": {

@@ -18,8 +18,9 @@ export default defineConfig({
   // public/ holds the phone page's Home Screen icons and manifest; the window needs none.
   publicDir: false,
   build: {
-    // The oldest supported browsers (docs/01-architecture.md: iOS 16, macOS 13); Vite's own default is newer.
-    target: ['chrome107', 'safari16'],
+    // The window runs on the system's WebKit: Safari 13 on macOS 10.15, the oldest one supported
+    // (docs/01-architecture.md). Newer syntax would leave the window blank there.
+    target: ['chrome107', 'safari13'],
     outDir: 'dist-admin',
     emptyOutDir: true,
     rolldownOptions: { input: 'admin.html' },

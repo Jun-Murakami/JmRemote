@@ -146,7 +146,11 @@ zsh build_macos.zsh                   # 配布用（署名と公証付き）
 zsh build_macos.zsh --skip-codesign   # この Mac で試すだけのビルド（Apple の資格情報なし）
 ```
 
-`releases/<version>/` に `JmRemoteHub_<version>_macOS_universal.pkg`（`/Applications` に入れるインストーラー）と、アプリだけの `.zip` を作る（`--skip-codesign` は `_unsigned` 付き）。Apple Silicon と Intel の両方で動く 1 つのアプリで、macOS 13 以降が対象（`tauri.conf.json` の `minimumSystemVersion`）。
+`releases/<version>/` に `JmRemoteHub_<version>_macOS_universal.pkg`（`/Applications` に入れるインストーラー）と、アプリだけの `.zip` を作る（`--skip-codesign` は `_unsigned` 付き）。Apple Silicon と Intel の両方で動く 1 つのアプリで、プラグインと同じ macOS 10.15 以降が対象（`tauri.conf.json` の `minimumSystemVersion`）。
+
+- Xcode 27 は macOS 12 より古い対象を作れないので、プラグインと同じ Xcode 16.4 を自分で選ぶ（`DEVELOPER_DIR` で変えられる）。
+- 管理画面は OS の WebKit で動く。10.15 の Safari 13 で読めるように、`web/vite.admin.config.ts` の `target` で構文の下限を決めている。`inset` や `dvh` など、Safari 13 にない CSS は代わりの指定も書く（flex の `gap` は効かず、隙間が詰まるだけなので許容）。
+- 10.15〜12 では「ログイン時に自動起動」だけが使えない（§3.1）。
 
 1. ツール・証明書・公証の資格情報を先に確かめる（ビルドが終わってから失敗しないように）。Rust の 2 つのターゲットは、無ければ `rustup` で入れる。
 2. web のビルド（Windows・Linux と同じ）と `cargo tauri build --target universal-apple-darwin --bundles app`。Tauri には署名も公証もさせない。インストーラーも含めて、スクリプトがまとめて行う。
@@ -164,6 +168,7 @@ zsh build_macos.zsh --skip-codesign   # この Mac で試すだけのビルド�
 
 - Linux の実機のデスクトップ（GNOME / KDE の Wayland セッション）でのトレイの見え方と操作。確認したのは、まっさらな Ubuntu 22.04 / 24.04、Debian 13、Fedora 45 へのインストールと起動（コンテナ + 仮想ディスプレイ）、Arch の Xfce でのトレイ（表示、メニュー、ウィンドウの出し入れ、終了）、Arch での 6 製品との連携。
 - Linux の ARM64 版（x64 だけを作る）。
-- `build_macos.zsh` の Mac での実行（署名・公証・インストール）。Windows では、Mac 専用のコマンドを代役に置き換えて流れだけを確かめた。
+- macOS 10.15〜12 の実機での動作。画面は、Safari 13 にない機能を取り除いた新しい WebKit で表示だけを確かめた。
+- `build_macos.zsh` の Mac での実行（署名・公証・インストール）と、Xcode 16.4 でビルドしたときのウィンドウの見た目（左上のボタンとタイトルの位置）。Windows では、Mac 専用のコマンドを代役に置き換えて流れだけを確かめた。
 - `Source on GitHub` のリンク先（`https://github.com/Jun-Murakami/JmRemote`）はまだ公開されていない。
 - ログイン時の自動起動のうち、実際にログインし直しての確認（全 OS）と、macOS での動作全般（型検査だけ。Mac で確かめる項目は [10](10-macos-handoff.md) §5）、MSI のアンインストールでの後片付け（表の内容と、同じコマンドの実行だけを確認）。

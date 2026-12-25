@@ -91,7 +91,7 @@ macOS App Sandbox（AUHostingService / GarageBand）での子プロセス起動�
 | **メーター更新レート** | **20〜30 Hz**（アクティブ表示中のインスタンスのみ購読、参照カウント管理） |
 | **オーディオスレッド影響** | **完全ゼロ**（`processBlock` / `ProcessBlock` 内でのロック・確保・I/O 禁止） |
 | **同時接続** | プラグイン最大 32 インスタンス、スマホクライアント最大 4 台を想定 |
-| **対応 OS** | PC: Windows 10/11, macOS 13+（Linux は任意） / スマホ: iOS Safari 16+, Android Chrome |
+| **対応 OS** | PC: Windows 10/11, macOS 10.15+（プラグインと同じ。Linux は任意） / スマホ: iOS Safari 16+, Android Chrome |
 | **NIC 選定** | デフォルトルート側プライベート IPv4（RFC 1918）を自動優先しつつ、ハブ UI で手動切替可能（VPN・Docker・WSL 仮想 NIC は自動選択から除外） |
 
 ---
