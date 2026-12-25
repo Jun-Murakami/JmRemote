@@ -1,6 +1,6 @@
 # 09. ハブ（Tauri アプリ）のビルドと配布（v1.3）
 
-ロードマップ Phase 1-B（[08](08-roadmap.md)）で作った Tauri 版ハブ `hub/apps/hub-tauri` のビルド方法と、配布に向けた署名・公証の手順をまとめる。Windows の署名付きビルドは リポジトリのルートの `build_windows.ps1`、Linux のパッケージは `build_linux.sh`（§4）。macOS はまだ。
+ロードマップ Phase 1-B（[08](08-roadmap.md)）で作った Tauri 版ハブ `hub/apps/hub-tauri` のビルド方法と、配布に向けた署名・公証の手順をまとめる。Windows の署名付きビルドは リポジトリのルートの `build_windows.ps1`、Linux のパッケージは `build_linux.sh`、macOS の署名・公証付きのインストーラーは `build_macos.zsh`（§4）。
 
 ## 1. 構成
 
@@ -139,16 +139,31 @@ Dialog シリーズの `build_windows_release.ps1` を元にした。署名の�
 - WebKitGTK は同梱せず、OS のものを使う（deb / rpm は依存として自動で入る）。AppImage は作らない。同梱した WebKitGTK が新しい OS の部品と合わず、空のウィンドウになるため。
 - 使うポートは TCP 8765（LAN）。受信を止めるファイアウォールがある環境（openSUSE の既定、ufw を有効にした Ubuntu など）では、利用者が許可する必要がある。
 
-### macOS（署名・公証）
+### macOS（`build_macos.zsh`）
 
-- 署名 ID は `bundle.macOS.signingIdentity` か環境変数 `APPLE_SIGNING_IDENTITY`（`security find-identity -v -p codesigning` で確認）。
-- 公証は App Store Connect API（`APPLE_API_ISSUER` / `APPLE_API_KEY` / `APPLE_API_KEY_PATH`）か Apple ID（`APPLE_ID` / `APPLE_PASSWORD`（アプリ固有パスワード）/ `APPLE_TEAM_ID`）を環境変数で渡すと、`tauri build` が行う。既存プラグインの `build_macos.zsh` の notarytool 設定と揃える。
+```zsh
+zsh build_macos.zsh                   # 配布用（署名と公証付き）
+zsh build_macos.zsh --skip-codesign   # この Mac で試すだけのビルド（Apple の資格情報なし）
+```
+
+`releases/<version>/` に `JmRemoteHub_<version>_macOS_universal.pkg`（`/Applications` に入れるインストーラー）と、アプリだけの `.zip` を作る（`--skip-codesign` は `_unsigned` 付き）。Apple Silicon と Intel の両方で動く 1 つのアプリで、macOS 13 以降が対象（`tauri.conf.json` の `minimumSystemVersion`）。
+
+1. ツール・証明書・公証の資格情報を先に確かめる（ビルドが終わってから失敗しないように）。Rust の 2 つのターゲットは、無ければ `rustup` で入れる。
+2. web のビルド（Windows・Linux と同じ）と `cargo tauri build --target universal-apple-darwin --bundles app`。Tauri には署名も公証もさせない。インストーラーも含めて、スクリプトがまとめて行う。
+3. アプリを Developer ID Application で署名（Hardened Runtime）し、両方のプロセッサ用のコードと版を確かめる。
+4. インストーラーを作り、Developer ID Installer で署名する。
+   - 起動中のハブがあれば、終了するよう求める（`must-close`）。
+   - 入れる先は常に `/Applications`（`BundleIsRelocatable` を切る）。切らないと、開発機では `hub/target` にあるアプリのほうを更新してしまう。
+5. インストーラーを公証に出し、Apple の証明をインストーラーとアプリの両方に付ける。拒否されたら Apple の理由を表示して止まる。`releases/` にある前回の成果物は残る。
+
+資格情報は環境変数で渡す。名前はプラグインの `build_macos.zsh` と同じ（スクリプトの冒頭に一覧）。証明書は、指定がなければキーチェーンから探す。
+
 - 初回起動時にローカルネットワーク／着信接続の許可ダイアログが出る（管理画面の説明文に記載済み）。
 
 ## 5. 未確認・未実装
 
 - Linux の実機のデスクトップ（GNOME / KDE の Wayland セッション）でのトレイの見え方と操作。確認したのは、まっさらな Ubuntu 22.04 / 24.04、Debian 13、Fedora 45 へのインストールと起動（コンテナ + 仮想ディスプレイ）、Arch の Xfce でのトレイ（表示、メニュー、ウィンドウの出し入れ、終了）、Arch での 6 製品との連携。
 - Linux の ARM64 版（x64 だけを作る）。
-- macOS の配布用ビルド・署名・公証（Dialog シリーズの `build_macos.zsh` を元に作る予定。Windows で確認できないため未着手）。
+- `build_macos.zsh` の Mac での実行（署名・公証・インストール）。Windows では、Mac 専用のコマンドを代役に置き換えて流れだけを確かめた。
 - `Source on GitHub` のリンク先（`https://github.com/Jun-Murakami/JmRemote`）はまだ公開されていない。
 - ログイン時の自動起動のうち、実際にログインし直しての確認（全 OS）と、macOS での動作全般（型検査だけ。Mac で確かめる項目は [10](10-macos-handoff.md) §5）、MSI のアンインストールでの後片付け（表の内容と、同じコマンドの実行だけを確認）。

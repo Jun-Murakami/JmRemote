@@ -32,6 +32,9 @@
     "active": true,
     "targets": "all",
     "category": "Music",
+    "macOS": {
+      "minimumSystemVersion": "13.0"
+    },
     "windows": {
       "wix": {
         "fragmentPaths": ["windows/login-start.wxs"],

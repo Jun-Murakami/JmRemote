@@ -106,7 +106,7 @@ cd "$WORK/JmRemote/hub/apps/hub-tauri"
 cargo tauri build --bundles app    # → hub/target/release/bundle/macos/JmRemote Hub.app
 ```
 
-- ハブを署名なしでビルドしても、この Mac で使うだけなら問題ない。配布用の署名と公証はまだ作っていない（[09](09-hub-distribution.md) §4・§5）。
+- ハブを署名なしでビルドしても、この Mac で使うだけなら問題ない。配布用の署名と公証は、ルートの `build_macos.zsh` が行う（[09](09-hub-distribution.md) §4）。
 - `build:admin` のあとで `web/src/admin/third-party-licenses.json` に差分が出たら報告する。macOS 用のクレートも含めて作る設計なので、本来は差分が出ないはず。
 - `cargo test` の `sec_http` のテストには、macOS では 127.0.0.2 に bind できないための分岐がある。失敗したらその内容を記録する。
 

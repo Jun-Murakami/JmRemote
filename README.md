@@ -57,7 +57,7 @@
 
 PoV 時点のスナップショットはタグ `pov-0.1` に残してある。
 
-ハブの配布用ビルドは、Windows（署名付き）が `build_windows.ps1`、Linux（deb / rpm / tar.gz）が `build_linux.sh`（[09](docs/09-hub-distribution.md) §4）。
+ハブの配布用ビルドは、Windows（署名付き）が `build_windows.ps1`、Linux（deb / rpm / tar.gz）が `build_linux.sh`、macOS（署名・公証付きの pkg / zip）が `build_macos.zsh`（[09](docs/09-hub-distribution.md) §4）。
 
 ## ライセンス
 
