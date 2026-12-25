@@ -50,7 +50,27 @@ cargo build -p jmremote-hub-tauri
 | 自動選択 | デフォルトルート側のプライベート IPv4 を優先し、VMware / VirtualBox などの仮想アダプタは後ろに回す。VPN・Docker・WSL のインターフェースは候補に出さない |
 | 終了 | 全接続を閉じてリスナーを止める → `hub.json` を削除 → ロックを解放 → 終了（3 秒の猶予つき。実測は 1 ミリ秒未満）。Linux ではログアウトや `kill` のシグナル（SIGTERM / SIGINT / SIGHUP）でも同じ順で終わる |
 | Linux の描画 | WebKitGTK の GPU を使う描画経路は、ドライバによって空のウィンドウになるので使わない（プラグインと同じく `WEBKIT_DISABLE_DMABUF_RENDERER` と `WEBKIT_DISABLE_COMPOSITING_MODE` を立てる。利用者が値を決めていればそれを尊重する） |
+| ログイン時の自動起動 | 左下の「Start at login」（既定はオフ）。詳細は §3.1 |
+| ネットワークが後からつながる | ログイン直後は Wi-Fi より先にハブが起動しうる。プライベート IPv4 がなく `127.0.0.1` で待ち受けているとき、または利用者が選んだインターフェースがまだなくて別のもので動いているときは、3 秒ごとに調べ、現れたらハブをそこで起動し直す（後者はスマホがつながっていない間だけ）。手で起動した場合も同じ |
 | 外部通信 | なし。自動アップデータは入れていない（ADR-04） |
+
+### 3.1 ログイン時の自動起動（`src/login_start/`）
+
+設定は OS が持ち、ハブの `settings.json` には書かない。画面は 2 秒ごとに OS の状態を読んで表示するので、OS の設定画面で変えればチェックも変わる。
+
+| OS | 登録先 | 利用者が OS 側で切ったとき |
+| :--- | :--- | :--- |
+| Windows | `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` の値「JmRemote Hub」（パスは引用符付き、260 文字まで） | 設定 › アプリ › スタートアップ（タスクマネージャーと共通）のスイッチは `Explorer\StartupApproved\Run` に残る。チェックは付いたまま「Turned off in Windows Settings」と「Open Settings」（`ms-settings:startupapps`）を出す |
+| macOS 13 以降 | `SMAppService.mainApp`（アプリ自身をログイン項目にする） | 状態が `requiresApproval` になる。「Not allowed in System Settings yet」と「Open Settings」（ログイン項目の設定を開く）を出す。macOS 12 以前ではチェックを無効にする |
+| Linux | `$XDG_CONFIG_HOME/autostart/JmRemote Hub.desktop`（既定は `~/.config`） | 利用者自身のファイルなので、`Hidden=true` などの印があればチェックなしと表示し、付け直せば書き直す |
+
+- **OS 側で切った利用者の選択は上書きしない**。Windows の `StartupApproved` は形式が公開されていないので、読むだけにする（先頭バイトが奇数ならオフ）。パッケージ版アプリの API も、利用者が切った項目をアプリから有効に戻せない。
+- **`tauri-plugin-autostart` を使わない理由**（2.7.0 / auto-launch 0.6.0 で確認）：Windows で有効にすると `StartupApproved` を「オン」に書き換える、パスを引用符で囲まない、macOS の「承認待ち」を単なるオフとして返す、Linux で `XDG_CONFIG_HOME` を見ない。
+- **起動の仕方**：ログイン時はウィンドウを出さず、トレイだけで始める。ウィンドウは隠した状態で作り（`tauri.conf.json` の `visible: false`）、普段の起動では `setup` の最後に出す。ハブを開始できなかったときは、理由を見せるためにログイン時でも出す。見分け方は、Windows と Linux が引数 `--at-login`、macOS が起動イベント（ログイン項目には引数を渡せない）。
+- **Linux のトレイ**：ログイン直後はハブがパネルより先に立ち上がることがあるので、20 秒まで待つ。それでもトレイがなければ、ウィンドウを最小化して出す。
+- **アプリを移動したとき**：登録された実行ファイルがなくなっていれば、次に起動したハブが自分のパスに直す（リリースビルドだけ）。別の場所のハブがまだ存在するなら触らない。macOS はバンドル ID で探すので不要。
+- **アンインストール**：MSI は、更新のときを除いて Run の値を消す（`windows/login-start.wxs`。消えるのはアンインストールした利用者の分だけ）。Linux のパッケージはホームフォルダを触れないので、`.desktop` の `TryExec` で、本体がなければデスクトップが無視するようにしている。
+- **Linux のパスの制限**：実行ファイルのパスに `%` か `=` があると、デスクトップの仕組みが起動できない。チェックを付けたときにエラーで知らせる。
 
 ## 4. 配布用ビルド
 
@@ -133,4 +153,4 @@ cd hub
 - Linux の ARM64 版（x64 だけを作る）。
 - macOS の配布用ビルド・署名・公証（Dialog シリーズの `build_macos.zsh` を元に作る予定。Windows で確認できないため未着手）。
 - `Source on GitHub` のリンク先（`https://github.com/Jun-Murakami/JmRemote`）はまだ公開されていない。
-- OS ログイン時の自動起動（設計上は任意。未実装）。
+- ログイン時の自動起動のうち、実際にログインし直しての確認（全 OS）と、macOS での動作全般（型検査だけ。Mac で確かめる項目は [10](10-macos-handoff.md) §5）、MSI のアンインストールでの後片付け（表の内容と、同じコマンドの実行だけを確認）。

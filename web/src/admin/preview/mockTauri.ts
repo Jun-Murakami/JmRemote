@@ -4,7 +4,7 @@
 // this module, so the real AdminApp runs in a normal browser against sample data. Commands
 // change the sample state, so buttons can be tried. Never used in the app build.
 
-import type { HubView, PendingApproval } from '../hubApi';
+import type { HubView, LoginStart, PendingApproval } from '../hubApi';
 
 type Listener = () => void;
 const listeners = new Set<Listener>();
@@ -45,11 +45,17 @@ let pending: PendingApproval[] = [
   },
 ];
 
+const params = new URLSearchParams(window.location.search);
+/** The user has the hub turned off in the OS: ticking the box does not change that. */
+let blockedByOs = params.get('login') === 'blocked';
+
 const view: HubView = {
   running: true,
   error: null,
   preferredInterface: null,
-  platform: 'windows',
+  // ?login=blocked, ?login=unsupported and ?os=macos show the other states of "Start at login".
+  loginStart: (params.get('login') as LoginStart | null) ?? 'off',
+  platform: params.get('os') ?? 'windows',
   interfaces: [
     { name: 'Ethernet 4', ip: '192.168.11.3', netmask: '255.255.255.0' },
     { name: 'VMware Network Adapter VMnet8', ip: '192.168.60.1', netmask: '255.255.255.0' },
@@ -229,6 +235,14 @@ const commands: Record<string, (args: Record<string, unknown>) => unknown> = {
     view.preferredInterface = (name as string | null) ?? null;
   },
   retry_start: () => undefined,
+  set_login_start: ({ enabled }) => {
+    view.loginStart = !enabled ? 'off' : blockedByOs ? 'blocked' : 'on';
+  },
+  // Stands for the user allowing the hub on the OS's page.
+  open_login_settings: () => {
+    blockedByOs = false;
+    view.loginStart = 'on';
+  },
   open_external: ({ url }) => {
     window.open(url as string, '_blank', 'noopener');
   },

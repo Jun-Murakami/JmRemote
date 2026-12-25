@@ -2,9 +2,9 @@
 // (web/src/design).
 //
 // Two columns that fit the window without scrolling: pairing, devices and notes on the left;
-// the plugins on the right (each column scrolls on its own if it ever overflows). Quit is a
-// footer outside every scrolling area. A narrow window stacks the columns and scrolls them
-// together, still above the footer.
+// the plugins on the right (each column scrolls on its own if it ever overflows). "Start at
+// login" and Quit are a footer outside every scrolling area. A narrow window stacks the columns
+// and scrolls them together, still above the footer.
 
 import {
   closestCenter,
@@ -169,7 +169,7 @@ export function AdminApp() {
             <Running view={view} status={view.status} onConfirm={setConfirm} />
           )}
         </Box>
-        {view !== null && <QuitFooter onConfirm={setConfirm} />}
+        {view !== null && <Footer view={view} onConfirm={setConfirm} />}
       </Box>
       <ConfirmDialog confirm={confirm} onClose={() => setConfirm(null)} />
       <LicenseDialog open={licenseOpen} onClose={() => setLicenseOpen(false)} />
@@ -231,14 +231,23 @@ function Running({
   );
 }
 
-/** Footer of the window: always visible, never part of a scrolling area; Quit sits at the right. */
-function QuitFooter({ onConfirm }: { onConfirm: (c: PendingConfirm) => void }) {
+/**
+ * Footer of the window: always visible, never part of a scrolling area. "Start at login" at the
+ * left, Quit at the right; what the OS has to say about the former stands beside it, or below
+ * both in a narrow window.
+ */
+function Footer({ view, onConfirm }: { view: HubView; onConfirm: (c: PendingConfirm) => void }) {
   return (
-    <Box component="footer" sx={{ flexShrink: 0, textAlign: 'right', py: 0.75 }}>
+    <Box
+      component="footer"
+      sx={{ flexShrink: 0, display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 2, py: 0.75 }}
+    >
+      <LoginStartSwitch view={view} />
+      {view.loginStart === 'blocked' && <LoginStartBlocked platform={view.platform} />}
       <Button
         color="inherit"
         size="small"
-        sx={{ color: CREDIT_COLOR }}
+        sx={{ color: CREDIT_COLOR, flexShrink: 0, ml: 'auto' }}
         onClick={() =>
           onConfirm({
             title: 'Quit JmRemote Hub?',
@@ -249,6 +258,76 @@ function QuitFooter({ onConfirm }: { onConfirm: (c: PendingConfirm) => void }) {
         }
       >
         Quit JmRemote Hub
+      </Button>
+    </Box>
+  );
+}
+
+/**
+ * Whether the OS starts the hub when the user logs in. The box shows what the OS says, so it also
+ * follows a change made there.
+ */
+function LoginStartSwitch({ view }: { view: HubView }) {
+  const busy = useAdminStore((s) => s.busy);
+  const run = useAdminStore((s) => s.run);
+  const { loginStart, platform } = view;
+  const unsupported = loginStart === 'unsupported';
+  return (
+    <FormControlLabel
+      sx={{ mx: 0, flexShrink: 0 }}
+      title={
+        unsupported
+          ? 'Needs macOS 13 or later'
+          : `The hub starts in the ${platform === 'macos' ? 'menu bar' : 'tray'}, without opening this window.`
+      }
+      control={
+        <Checkbox
+          size="small"
+          sx={{ p: 0.5, mr: 0.5 }}
+          checked={loginStart === 'on' || loginStart === 'blocked'}
+          disabled={busy || unsupported}
+          onChange={(e) => run(() => hubApi.setLoginStart(e.target.checked))}
+        />
+      }
+      label={<Typography variant="body2">Start at login</Typography>}
+    />
+  );
+}
+
+const LOGIN_BLOCKED: Record<string, string> = {
+  windows: 'Turned off in Windows Settings',
+  macos: 'Not allowed in System Settings yet',
+};
+
+/**
+ * The box is ticked, but the user has the hub turned off in the OS (or has not approved it yet).
+ * Only they can change that, on the OS's own page, so this leads there.
+ */
+function LoginStartBlocked({ platform }: { platform: HostPlatform }) {
+  const run = useAdminStore((s) => s.run);
+  return (
+    <Box
+      role="status"
+      sx={{
+        display: 'flex',
+        alignItems: 'center',
+        gap: 1,
+        whiteSpace: 'nowrap',
+        order: 1,
+        flexBasis: '100%',
+        pl: 0.5,
+        [TWO_COLUMNS]: { order: 0, flexBasis: 'auto', pl: 0 },
+      }}
+    >
+      <Box component="span" sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: 'secondary.main' }} />
+      <Typography variant="caption">{LOGIN_BLOCKED[platform] ?? 'Turned off in the system settings'}</Typography>
+      <Button
+        color="inherit"
+        size="small"
+        sx={{ color: CREDIT_COLOR, textDecoration: 'underline', py: 0.25, minWidth: 0 }}
+        onClick={() => run(hubApi.openLoginSettings)}
+      >
+        Open Settings
       </Button>
     </Box>
   );

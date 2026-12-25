@@ -36,17 +36,35 @@ pub fn tray_library_installed() -> bool {
     .any(|name| unsafe { libloading::Library::new(*name) }.is_ok())
 }
 
+/// How long a desktop that is still starting may take to show its tray.
+const TRAY_LIMIT: Duration = Duration::from_secs(20);
+
+/// Waits for the desktop's tray at login, where the hub may be up before the panel is.
+pub async fn tray_icons_appear() -> bool {
+    let deadline = tokio::time::Instant::now() + TRAY_LIMIT;
+    loop {
+        if desktop_shows_tray_icons().await {
+            return true;
+        }
+        if tokio::time::Instant::now() >= deadline {
+            return false;
+        }
+        tokio::time::sleep(Duration::from_secs(1)).await;
+    }
+}
+
 /// Whether the desktop shows tray icons right now (it can change: GNOME has an extension).
 pub async fn desktop_shows_tray_icons() -> bool {
     tokio::time::timeout(BUS_LIMIT, async {
         let bus = zbus::Connection::session().await?;
-        let watcher = zbus::Proxy::new(
-            &bus,
-            "org.kde.StatusNotifierWatcher",
-            "/StatusNotifierWatcher",
-            "org.kde.StatusNotifierWatcher",
-        )
-        .await?;
+        // Asked once each time: a cache would only log a warning where there is no watcher.
+        let watcher = zbus::proxy::Builder::<zbus::Proxy>::new(&bus)
+            .destination("org.kde.StatusNotifierWatcher")?
+            .path("/StatusNotifierWatcher")?
+            .interface("org.kde.StatusNotifierWatcher")?
+            .cache_properties(zbus::proxy::CacheProperties::No)
+            .build()
+            .await?;
         watcher
             .get_property::<bool>("IsStatusNotifierHostRegistered")
             .await

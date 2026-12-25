@@ -11,12 +11,15 @@
 //!   brings the window back too; on a Linux desktop without a tray it is minimized instead);
 //! - quitting stops the listeners, then deletes `hub.json`, then exits (also when macOS ends the
 //!   app without asking: Cmd+Q, Dock Quit, logout; and on SIGTERM, SIGINT and SIGHUP);
+//! - started at login (optional, `login_start`), the hub stays in the tray and waits for the
+//!   network if that is not up yet;
 //! - no auto-updater and no other outbound network access.
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 #[cfg(target_os = "linux")]
 mod linux;
+mod login_start;
 
 use jmremote_hub_core::admin::{admin_status, AdminStatus};
 use jmremote_hub_core::devices::default_device_store_path;
@@ -27,6 +30,7 @@ use jmremote_hub_core::security::{
 use jmremote_hub_core::state::ApprovalDecision;
 use jmremote_hub_core::state::HubState;
 use jmremote_hub_core::{start_hub, HubConfig, HubHandle};
+use login_start::LoginStart;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::path::PathBuf;
@@ -45,6 +49,8 @@ const SETTINGS_FILE: &str = "settings.json";
 /// How long the app may hold up its own exit to stop a hub that is still running (see
 /// `stop_hub_on_exit`). The ordered stop normally takes a few milliseconds.
 const EXIT_STOP_LIMIT: Duration = Duration::from_secs(2);
+/// How often to look for the network the hub should be on (see `spawn_network_watcher`).
+const NETWORK_CHECK: Duration = Duration::from_secs(3);
 
 type CmdResult<T = ()> = Result<T, String>;
 
@@ -158,6 +164,7 @@ struct HubView {
     status: Option<AdminStatus>,
     interfaces: Vec<LanInterface>,
     preferred_interface: Option<String>,
+    login_start: LoginStart,
     platform: &'static str,
 }
 
@@ -178,6 +185,7 @@ async fn hub_view(app: State<'_, AppState>) -> CmdResult<HubView> {
         status,
         interfaces: list_private_lan_interfaces(),
         preferred_interface: slot.settings.preferred_interface.clone(),
+        login_start: login_start::state(),
         platform: std::env::consts::OS,
     })
 }
@@ -284,6 +292,18 @@ async fn retry_start(app: State<'_, AppState>) -> CmdResult {
     }
 }
 
+/// The checkbox at the bottom left: whether the OS starts the hub when the user logs in.
+#[tauri::command]
+fn set_login_start(enabled: bool) -> CmdResult {
+    login_start::set(enabled)
+}
+
+/// Opens the OS's own list of startup apps, where the user can allow the hub again.
+#[tauri::command]
+fn open_login_settings(app: AppHandle) -> CmdResult {
+    login_start::open_settings(&app)
+}
+
 #[tauri::command]
 fn quit_hub(app: AppHandle) {
     request_quit(&app);
@@ -321,6 +341,32 @@ fn show_main_window(app: &AppHandle) {
         let _ = w.show();
         let _ = w.set_focus();
     }
+}
+
+/// Started at login: the window stays away and the hub is in the tray. On a Linux desktop the
+/// tray may appear after the hub, so give it a while; where there is none, the window goes to
+/// the task bar, minimized, as when it is closed there.
+fn stay_away_at_login(app: &AppHandle) {
+    #[cfg(target_os = "linux")]
+    {
+        let app = app.clone();
+        tauri::async_runtime::spawn(async move {
+            if app.state::<AppState>().has_tray.load(Ordering::SeqCst)
+                && linux::tray_icons_appear().await
+            {
+                return;
+            }
+            if let Some(w) = app.get_webview_window(MAIN_WINDOW) {
+                // Something else may have shown it meanwhile (a phone asking for approval).
+                if !w.is_visible().unwrap_or(false) {
+                    let _ = w.minimize();
+                    let _ = w.show();
+                }
+            }
+        });
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = app;
 }
 
 /// Quits in the documented order: stop the hub (listeners, then `hub.json`), then exit.
@@ -491,6 +537,65 @@ fn spawn_change_watcher(app: AppHandle) {
     });
 }
 
+/// Moves the hub to the network it should be on when that comes up after the hub. At login the
+/// hub is often there before the Wi-Fi: it then runs on the loopback address, which no phone can
+/// reach, or on another interface than the one chosen in the window.
+fn spawn_network_watcher(app: AppHandle) {
+    tauri::async_runtime::spawn(async move {
+        let mut tick = tokio::time::interval(NETWORK_CHECK);
+        // The new address may not take connections at once: then the start is tried again.
+        let mut retry = false;
+        loop {
+            tick.tick().await;
+            let state = app.state::<AppState>();
+            let mut slot = state.hub.lock().await;
+            if state.quitting.load(Ordering::SeqCst) {
+                return;
+            }
+            let move_now = match &slot.handle {
+                Some(handle) => {
+                    let phones = handle.state.list_connected_clients().await;
+                    should_change_network(
+                        &handle.lan_interface,
+                        slot.settings.preferred_interface.as_deref(),
+                        &list_private_lan_interfaces(),
+                        phones.iter().any(|c| c.connected),
+                    )
+                }
+                None => retry,
+            };
+            if move_now {
+                tracing::info!("the network is up: restarting the hub on it");
+                slot.stop().await;
+                slot.start().await;
+                retry = slot.handle.is_none();
+                drop(slot);
+                let _ = app.emit(HUB_CHANGED_EVENT, ());
+            } else {
+                retry = false;
+            }
+        }
+    });
+}
+
+/// Whether a hub on `current` should restart because a better network is there now: any private
+/// network instead of the loopback address, or the interface the user chose. The latter waits
+/// while a phone is connected.
+fn should_change_network(
+    current: &LanInterface,
+    preferred: Option<&str>,
+    available: &[LanInterface],
+    phone_connected: bool,
+) -> bool {
+    if current.ip.is_loopback() {
+        return !available.is_empty();
+    }
+    !phone_connected
+        && preferred.is_some_and(|name| {
+            name != current.name && available.iter().any(|iface| iface.name == name)
+        })
+}
+
 async fn fingerprint(
     hub: &HubState,
     known_requests: &mut HashSet<String>,
@@ -549,8 +654,10 @@ fn main() {
 
     let app = tauri::Builder::default()
         // Must be first: a second launch hands over to the running app and exits.
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            show_main_window(app);
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            if !login_start::has_at_login_arg(&args) {
+                show_main_window(app);
+            }
         }))
         // For open_external only: no opener permission is granted to the window itself.
         .plugin(tauri_plugin_opener::init())
@@ -565,6 +672,8 @@ fn main() {
             renew_qr,
             select_interface,
             retry_start,
+            set_login_start,
+            open_login_settings,
             quit_hub,
             open_external
         ])
@@ -591,6 +700,7 @@ fn main() {
                 settings_path,
             };
             tauri::async_runtime::block_on(slot.start());
+            let started = slot.handle.is_some();
             app.manage(AppState {
                 hub: Mutex::new(slot),
                 quitting: AtomicBool::new(false),
@@ -598,8 +708,20 @@ fn main() {
             });
             build_tray(app)?;
             spawn_change_watcher(app.handle().clone());
+            spawn_network_watcher(app.handle().clone());
             #[cfg(unix)]
             quit_on_termination_signals(app.handle().clone());
+            // A development build must not take over the installed hub's entry.
+            if !cfg!(debug_assertions) {
+                login_start::repair();
+            }
+            // The window is created hidden (tauri.conf.json), so that nothing flashes at login.
+            // A hub that could not start shows it anyway: the window says why.
+            if login_start::launched_at_login() && started {
+                stay_away_at_login(app.handle());
+            } else {
+                show_main_window(app.handle());
+            }
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -632,4 +754,67 @@ fn main() {
         RunEvent::Reopen { .. } => show_main_window(app),
         _ => {}
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn iface(name: &str, ip: [u8; 4]) -> LanInterface {
+        LanInterface {
+            name: name.into(),
+            ip: ip.into(),
+            netmask: [255, 255, 255, 0].into(),
+        }
+    }
+
+    #[test]
+    fn a_hub_started_before_the_network_moves_to_it() {
+        let loopback = iface("loopback", [127, 0, 0, 1]);
+        let wifi = iface("Wi-Fi", [192, 168, 1, 5]);
+        assert!(!should_change_network(&loopback, None, &[], false));
+        assert!(should_change_network(
+            &loopback,
+            None,
+            std::slice::from_ref(&wifi),
+            false
+        ));
+        // The chosen interface is still missing: any network beats none.
+        assert!(should_change_network(
+            &loopback,
+            Some("Ethernet"),
+            std::slice::from_ref(&wifi),
+            false
+        ));
+        // It is where it should be, and stays there.
+        assert!(!should_change_network(
+            &wifi,
+            None,
+            std::slice::from_ref(&wifi),
+            false
+        ));
+    }
+
+    #[test]
+    fn the_chosen_interface_is_used_once_it_is_there() {
+        let wifi = iface("Wi-Fi", [192, 168, 1, 5]);
+        let ethernet = iface("Ethernet", [192, 168, 1, 6]);
+        let both = [wifi.clone(), ethernet.clone()];
+        let only_wifi = std::slice::from_ref(&wifi);
+        assert!(!should_change_network(
+            &wifi,
+            Some("Ethernet"),
+            only_wifi,
+            false
+        ));
+        assert!(should_change_network(&wifi, Some("Ethernet"), &both, false));
+        // Not under the hands of someone using it.
+        assert!(!should_change_network(&wifi, Some("Ethernet"), &both, true));
+        assert!(!should_change_network(
+            &ethernet,
+            Some("Ethernet"),
+            &both,
+            false
+        ));
+    }
 }

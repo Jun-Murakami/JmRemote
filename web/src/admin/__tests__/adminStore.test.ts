@@ -17,6 +17,7 @@ const view: HubView = {
   status: null,
   interfaces: [{ name: 'Wi-Fi', ip: '192.168.11.3', netmask: '255.255.255.0' }],
   preferredInterface: null,
+  loginStart: 'off',
   platform: 'windows',
 };
 

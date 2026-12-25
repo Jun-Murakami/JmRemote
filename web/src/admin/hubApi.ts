@@ -71,6 +71,13 @@ export interface AdminStatus {
   instances: PublicInstanceInfo[];
 }
 
+/**
+ * Whether the OS starts the hub when the user logs in, read from the OS each time (`LoginStart`
+ * in hub/apps/hub-tauri/src/login_start.rs). `blocked`: the hub asked for it, but the user has it
+ * turned off in the OS, or has not allowed it yet; only they can change that, on the OS's page.
+ */
+export type LoginStart = 'off' | 'on' | 'blocked' | 'unsupported';
+
 export type HostPlatform = 'windows' | 'macos' | 'linux' | string;
 
 export interface HubView {
@@ -81,6 +88,7 @@ export interface HubView {
   interfaces: LanInterface[];
   /** Interface name the user picked; null = automatic. */
   preferredInterface: string | null;
+  loginStart: LoginStart;
   platform: HostPlatform;
 }
 
@@ -100,6 +108,9 @@ export const hubApi = {
   renewQr: () => invoke<void>('renew_qr'),
   selectInterface: (name: string | null) => invoke<void>('select_interface', { name }),
   retryStart: () => invoke<void>('retry_start'),
+  setLoginStart: (enabled: boolean) => invoke<void>('set_login_start', { enabled }),
+  /** The OS's own list of startup apps, for `loginStart: 'blocked'`. */
+  openLoginSettings: () => invoke<void>('open_login_settings'),
   quit: () => invoke<void>('quit_hub'),
   /** A https page in the system browser (licence dialog links). */
   openExternal: (url: string) => invoke<void>('open_external', { url }),

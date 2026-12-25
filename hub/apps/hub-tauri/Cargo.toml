@@ -26,6 +26,15 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 [target.'cfg(unix)'.dependencies]
 tokio = { version = "1.43", features = ["signal"] }
 
+# Start at login (src/login_start/): the Run registry key on Windows, SMAppService on macOS.
+[target.'cfg(windows)'.dependencies]
+winreg = "0.56"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSAppleEventDescriptor", "NSAppleEventManager", "NSError", "NSString"] }
+objc2-service-management = { version = "0.3", default-features = false, features = ["std", "objc2", "objc2-foundation", "SMAppService"] }
+
 # The versions Tauri's tray and single-instance plugin already bring in.
 [target.'cfg(target_os = "linux")'.dependencies]
 libloading = "0.9"

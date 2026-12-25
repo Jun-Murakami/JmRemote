@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Uninstalling removes the "Start at login" entry (src/login_start/windows.rs). The hub writes it
+  itself when the box is ticked, so the installer does not know it, and Windows Installer has no
+  table for removing a single value on uninstall: reg.exe does it, without a window, as the user
+  who uninstalls. An update (UPGRADINGPRODUCTCODE) keeps the entry.
+
+  The component is only there to pull this fragment into the installer (tauri.conf.json:
+  bundle.windows.wix.componentRefs).
+-->
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Fragment>
+    <DirectoryRef Id="INSTALLDIR">
+      <Component Id="LoginStartCleanup" Guid="*">
+        <RegistryValue Root="HKCU" Key="Software\bucketrelay\JmRemote Hub" Name="Login Start Cleanup" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </DirectoryRef>
+
+    <SetProperty Id="RemoveLoginStart" Sequence="execute" Before="RemoveLoginStart"
+                 Value="&quot;[System64Folder]reg.exe&quot; delete &quot;HKCU\Software\Microsoft\Windows\CurrentVersion\Run&quot; /v &quot;JmRemote Hub&quot; /f" />
+    <CustomAction Id="RemoveLoginStart" BinaryKey="WixCA" DllEntry="WixQuietExec" Execute="deferred" Impersonate="yes" Return="ignore" />
+    <InstallExecuteSequence>
+      <Custom Action="RemoveLoginStart" Before="RemoveFiles">REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE</Custom>
+    </InstallExecuteSequence>
+  </Fragment>
+</Wix>
