@@ -272,7 +272,10 @@ private:
         JuceBridgeOptions options;
         options.exposedParamIds = product_.exposedParamIds;
         options.instanceId = instanceId.toStdString();
-        const auto format = juce::String(juce::AudioProcessor::getWrapperTypeDescription(processor_.wrapperType));
+        // JUCE has no wrapper type for CLAP and calls it "Undefined".
+        const juce::String format = hostEditor_.isClap()
+                                        ? "CLAP"
+                                        : juce::AudioProcessor::getWrapperTypeDescription(processor_.wrapperType);
         bridge_ = std::make_unique<JuceRemoteBridge>(apvts_, product_.pluginType, product_.pluginName,
                                                      product_.pluginVersion, format.toStdString(), std::move(options));
         bridge_->setMeterLayout(product_.meterLayout);

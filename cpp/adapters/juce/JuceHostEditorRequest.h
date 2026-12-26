@@ -64,6 +64,15 @@ public:
 #endif
     }
 
+    /// True in a CLAP host.
+    bool isClap() const {
+#if JMREMOTE_HOST_EDITOR_CLAP
+        return clapHost_ != nullptr;
+#else
+        return false;
+#endif
+    }
+
     /// Asks the host to show the editor. Message thread. True if a host took the request (it may
     /// still not open the window); false where the format has no such request.
     bool request() {
