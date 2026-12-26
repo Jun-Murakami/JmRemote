@@ -68,6 +68,10 @@ if(JMREMOTE_BUILD_TESTS)
     jmremote_add_test(jmremote_client_tests tests/test_rfc6455.cpp)
     jmremote_add_test(jmremote_json_tests tests/test_json.cpp)
     jmremote_add_test(jmremote_protocol_fixture_tests tests/test_protocol_fixtures.cpp)
+    if(UNIX)
+        # Uses POSIX sockets and file limits.
+        jmremote_add_test(jmremote_connection_tests tests/test_connection.cpp)
+    endif()
 
     # Manual demo against a running hub (not a test: it runs until Ctrl+C).
     add_executable(jmremote_mock_mixcompare_plugin tests/mock_mixcompare_plugin.cpp)

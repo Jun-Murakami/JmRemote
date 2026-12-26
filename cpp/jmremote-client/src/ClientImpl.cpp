@@ -5,6 +5,7 @@
 
 #include <array>
 #include <atomic>
+#include <cerrno>
 #include <chrono>
 #include <cmath>
 #include <cstdlib>
@@ -26,13 +27,17 @@
 #include <ws2tcpip.h>
 using SocketFd = SOCKET;
 static constexpr SocketFd kInvalidSocket = INVALID_SOCKET;
+static constexpr int kShutdownBoth = SD_BOTH;
 #else
 #include <arpa/inet.h>
+#include <fcntl.h>
 #include <netinet/in.h>
+#include <poll.h>
 #include <sys/socket.h>
 #include <unistd.h>
 using SocketFd = int;
 static constexpr SocketFd kInvalidSocket = -1;
+static constexpr int kShutdownBoth = SHUT_RDWR;
 #endif
 
 // Writing to a hub that just died must fail, not raise SIGPIPE: its default action would end the
@@ -62,19 +67,13 @@ std::string homeOutsideContainer(const std::string& home) {
 
 namespace {
 
-SocketFd openSocket() {
-    const SocketFd s = ::socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
-#ifdef SO_NOSIGPIPE
-    if (s != kInvalidSocket) {
-        const int on = 1;
-        ::setsockopt(s, SOL_SOCKET, SO_NOSIGPIPE, &on, sizeof(on));
-    }
-#endif
-    return s;
-}
+// The client waits for the hub in steps of kWaitStepMs, so that stop() is never held up. In the
+// middle of something (connect, handshake, a frame) it gives up after kPeerTimeout without progress:
+// the hub hangs, or another program has its port now.
+constexpr int kWaitStepMs = 20;
+constexpr std::chrono::seconds kPeerTimeout{ 5 };
 
 void closeSocket(SocketFd s) {
-    if (s == kInvalidSocket) return;
 #ifdef _WIN32
     closesocket(s);
 #else
@@ -82,22 +81,102 @@ void closeSocket(SocketFd s) {
 #endif
 }
 
-bool sendAll(SocketFd s, const uint8_t* data, size_t len) {
+// The socket never blocks: connect, send and recv return at once.
+SocketFd openSocket() {
+    const SocketFd s = ::socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    if (s == kInvalidSocket) return s;
+#ifdef SO_NOSIGPIPE
+    const int on = 1;
+    ::setsockopt(s, SOL_SOCKET, SO_NOSIGPIPE, &on, sizeof(on));
+#endif
+#ifdef _WIN32
+    u_long nonBlocking = 1;
+    const bool ok = ::ioctlsocket(s, FIONBIO, &nonBlocking) == 0;
+#else
+    const int flags = ::fcntl(s, F_GETFL, 0);
+    const bool ok = flags >= 0 && ::fcntl(s, F_SETFL, flags | O_NONBLOCK) == 0;
+#endif
+    if (ok) return s;
+    closeSocket(s);
+    return kInvalidSocket;
+}
+
+// After a failed call: nothing is wrong, the socket is only not ready yet.
+bool notReadyYet() {
+#ifdef _WIN32
+    return WSAGetLastError() == WSAEWOULDBLOCK;
+#else
+    return errno == EAGAIN || errno == EWOULDBLOCK || errno == EINPROGRESS || errno == EINTR;
+#endif
+}
+
+enum class WaitFor { Read, Write }; // Write also: until a connect has finished
+
+// One step of waiting: > 0 ready (or the connection has ended), 0 not yet, < 0 error.
+int waitStep(SocketFd s, WaitFor what) {
+#ifdef _WIN32
+    // Winsock's fd_set is a list of sockets, so any socket value fits.
+    fd_set ready;
+    FD_ZERO(&ready);
+    FD_SET(s, &ready);
+    fd_set failed = ready; // where a connect that failed shows up
+    timeval tv{};
+    tv.tv_usec = kWaitStepMs * 1000;
+    // The first argument is ignored.
+    return what == WaitFor::Read ? ::select(0, &ready, nullptr, nullptr, &tv)
+                                 : ::select(0, nullptr, &ready, &failed, &tv);
+#else
+    // Not select(): elsewhere fd_set only has room for descriptors below FD_SETSIZE (1024), and a
+    // host with many files open gives out higher ones.
+    pollfd p{};
+    p.fd = s;
+    p.events = what == WaitFor::Read ? POLLIN : POLLOUT;
+    const int n = ::poll(&p, 1, kWaitStepMs);
+    return n < 0 && errno == EINTR ? 0 : n;
+#endif
+}
+
+// false: stopped, no progress for kPeerTimeout, or an error.
+bool waitReady(SocketFd s, WaitFor what, const std::atomic<bool>& running) {
+    const auto giveUp = std::chrono::steady_clock::now() + kPeerTimeout;
+    while (running.load()) {
+        const int ready = waitStep(s, what);
+        if (ready != 0) return ready > 0;
+        if (std::chrono::steady_clock::now() >= giveUp) return false;
+    }
+    return false;
+}
+
+bool connectTo(SocketFd s, const sockaddr_in& addr, const std::atomic<bool>& running) {
+    if (::connect(s, reinterpret_cast<const sockaddr*>(&addr), sizeof(addr)) == 0) return true;
+    if (!notReadyYet() || !waitReady(s, WaitFor::Write, running)) return false;
+    int error = 0;
+    socklen_t len = sizeof(error);
+    return ::getsockopt(s, SOL_SOCKET, SO_ERROR, reinterpret_cast<char*>(&error), &len) == 0 && error == 0;
+}
+
+bool sendAll(SocketFd s, const uint8_t* data, size_t len, const std::atomic<bool>& running) {
     size_t sent = 0;
     while (sent < len) {
         int n = static_cast<int>(::send(s, reinterpret_cast<const char*>(data + sent), static_cast<int>(len - sent), kSendFlags));
-        if (n <= 0) return false;
-        sent += static_cast<size_t>(n);
+        if (n > 0) {
+            sent += static_cast<size_t>(n);
+        } else if (n == 0 || !notReadyYet() || !waitReady(s, WaitFor::Write, running)) {
+            return false;
+        }
     }
     return true;
 }
 
-bool recvExact(SocketFd s, uint8_t* buf, size_t len) {
+bool recvExact(SocketFd s, uint8_t* buf, size_t len, const std::atomic<bool>& running) {
     size_t got = 0;
     while (got < len) {
         int n = static_cast<int>(::recv(s, reinterpret_cast<char*>(buf + got), static_cast<int>(len - got), 0));
-        if (n <= 0) return false;
-        got += static_cast<size_t>(n);
+        if (n > 0) {
+            got += static_cast<size_t>(n);
+        } else if (n == 0 || !notReadyYet() || !waitReady(s, WaitFor::Read, running)) {
+            return false;
+        }
     }
     return true;
 }
@@ -165,6 +244,8 @@ struct Client::Impl {
     std::atomic<uint32_t> shortId{ 0 };
     std::atomic<uint32_t> meterSeq{ 0 };
 
+    // The worker's socket while it has one. Only the worker closes it: once closed, its number may
+    // belong to one of the host's own files. stop() shuts it down, which ends a wait at once.
     std::mutex sockMutex;
     SocketFd sock = kInvalidSocket;
 
@@ -215,7 +296,7 @@ struct Client::Impl {
             uint32_t r = rng();
             std::memcpy(mask, &r, 4);
             auto frame = detail::buildMaskedClientFrame(item.first, item.second.data(), item.second.size(), mask);
-            if (!sendAll(s, frame.data(), frame.size())) {
+            if (!sendAll(s, frame.data(), frame.size(), running)) {
                 return false;
             }
         }
@@ -238,17 +319,16 @@ struct Client::Impl {
             << "Sec-WebSocket-Key: " << keyB64 << "\r\n"
             << "Sec-WebSocket-Version: 13\r\n\r\n";
         const std::string reqStr = req.str();
-        if (!sendAll(s, reinterpret_cast<const uint8_t*>(reqStr.data()), reqStr.size())) {
+        if (!sendAll(s, reinterpret_cast<const uint8_t*>(reqStr.data()), reqStr.size(), running)) {
             return false;
         }
 
         // Read HTTP response header until \r\n\r\n
         std::string resp;
-        char ch = 0;
+        uint8_t ch = 0;
         while (resp.size() < 4096) {
-            int n = static_cast<int>(::recv(s, &ch, 1, 0));
-            if (n <= 0) return false;
-            resp.push_back(ch);
+            if (!recvExact(s, &ch, 1, running)) return false;
+            resp.push_back(static_cast<char>(ch));
             if (resp.size() >= 4 && resp.compare(resp.size() - 4, 4, "\r\n\r\n") == 0) {
                 break;
             }
@@ -270,16 +350,30 @@ struct Client::Impl {
         });
     }
 
+    void closeSock() {
+        std::lock_guard<std::mutex> lk(sockMutex);
+        closeSocket(sock);
+        sock = kInvalidSocket;
+    }
+
+    // Between two attempts; stop() ends it early.
+    void pause(int tenthsOfASecond) {
+        for (int i = 0; i < tenthsOfASecond && running.load(); ++i) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        }
+    }
+
     void runLoop() {
+        // Pause before the next attempt when a connection ended without a registration, in
+        // tenths of a second. It doubles up to the 2 s of the other waits below; a registration resets it.
+        int retryPause = 1;
         while (running.load()) {
             HubDiscoveryInfo info;
             if (!discoverLocalHub(info)) {
                 if (callbacks.onConnectionState) {
                     callbacks.onConnectionState(false, "JmRemote Hub is not running");
                 }
-                for (int i = 0; i < 20 && running.load(); ++i) {
-                    std::this_thread::sleep_for(std::chrono::milliseconds(100));
-                }
+                pause(20);
                 continue;
             }
 
@@ -292,16 +386,18 @@ struct Client::Impl {
                 if (callbacks.onConnectionState) {
                     callbacks.onConnectionState(false, "Cannot register with JmRemote Hub (invalid registration data)");
                 }
-                for (int i = 0; i < 20 && running.load(); ++i) {
-                    std::this_thread::sleep_for(std::chrono::milliseconds(100));
-                }
+                pause(20);
                 continue;
             }
 
             SocketFd s = openSocket();
             if (s == kInvalidSocket) {
-                std::this_thread::sleep_for(std::chrono::seconds(1));
+                pause(10);
                 continue;
+            }
+            {
+                std::lock_guard<std::mutex> lk(sockMutex);
+                sock = s;
             }
 
             sockaddr_in addr{};
@@ -309,21 +405,13 @@ struct Client::Impl {
             addr.sin_port = htons(info.loopbackPort);
             inet_pton(AF_INET, "127.0.0.1", &addr.sin_addr);
 
-            if (::connect(s, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) != 0 ||
-                !performHandshake(s, info.loopbackPort)) {
-                closeSocket(s);
+            if (!connectTo(s, addr, running) || !performHandshake(s, info.loopbackPort)) {
+                closeSock();
                 if (callbacks.onConnectionState) {
                     callbacks.onConnectionState(false, "Waiting for JmRemote Hub...");
                 }
-                for (int i = 0; i < 20 && running.load(); ++i) {
-                    std::this_thread::sleep_for(std::chrono::milliseconds(100));
-                }
+                pause(20);
                 continue;
-            }
-
-            {
-                std::lock_guard<std::mutex> lk(sockMutex);
-                sock = s;
             }
 
             // Clear stale queued messages and send plugin.register. The registration is encoded
@@ -349,38 +437,32 @@ struct Client::Impl {
                     lastPing = now;
                 }
 
-                fd_set rfds;
-                FD_ZERO(&rfds);
-                FD_SET(s, &rfds);
-                timeval tv{};
-                tv.tv_sec = 0;
-                tv.tv_usec = 20000; // 20ms poll interval
-                int sel = ::select(static_cast<int>(s + 1), &rfds, nullptr, nullptr, &tv);
-                if (sel < 0) break;
-                if (sel == 0) continue;
+                const int ready = waitStep(s, WaitFor::Read);
+                if (ready < 0) break;
+                if (ready == 0) continue;
 
                 uint8_t hdr[2];
-                if (!recvExact(s, hdr, 2)) break;
+                if (!recvExact(s, hdr, 2, running)) break;
                 const uint8_t opcode = hdr[0] & 0x0Fu;
                 const bool masked = (hdr[1] & 0x80u) != 0;
                 uint64_t payloadLen = hdr[1] & 0x7Fu;
                 if (payloadLen == 126) {
                     uint8_t ext[2];
-                    if (!recvExact(s, ext, 2)) break;
+                    if (!recvExact(s, ext, 2, running)) break;
                     payloadLen = (static_cast<uint64_t>(ext[0]) << 8) | ext[1];
                 } else if (payloadLen == 127) {
                     uint8_t ext[8];
-                    if (!recvExact(s, ext, 8)) break;
+                    if (!recvExact(s, ext, 8, running)) break;
                     payloadLen = 0;
                     for (int i = 0; i < 8; ++i) payloadLen = (payloadLen << 8) | ext[i];
                 }
                 if (payloadLen > 512 * 1024) break;
 
                 uint8_t maskKey[4] = { 0, 0, 0, 0 };
-                if (masked && !recvExact(s, maskKey, 4)) break;
+                if (masked && !recvExact(s, maskKey, 4, running)) break;
 
                 std::vector<uint8_t> payload(static_cast<size_t>(payloadLen));
-                if (payloadLen > 0 && !recvExact(s, payload.data(), static_cast<size_t>(payloadLen))) {
+                if (payloadLen > 0 && !recvExact(s, payload.data(), static_cast<size_t>(payloadLen), running)) {
                     break;
                 }
                 if (masked) {
@@ -396,18 +478,20 @@ struct Client::Impl {
                 }
             }
 
-            connected.store(false);
+            const bool wasRegistered = connected.exchange(false);
             shortId.store(0);
-            {
-                std::lock_guard<std::mutex> lk(sockMutex);
-                closeSocket(sock);
-                sock = kInvalidSocket;
-            }
+            closeSock();
             if (callbacks.onMeterControl) {
                 callbacks.onMeterControl(false, 0);
             }
             if (callbacks.onConnectionState) {
                 callbacks.onConnectionState(false, "Disconnected from JmRemote Hub");
+            }
+            if (wasRegistered) {
+                retryPause = 1; // and reconnect at once
+            } else {
+                pause(retryPause);
+                retryPause = retryPause < 10 ? retryPause * 2 : 20;
             }
         }
     }
@@ -416,10 +500,7 @@ struct Client::Impl {
         running.store(false);
         {
             std::lock_guard<std::mutex> lk(sockMutex);
-            if (sock != kInvalidSocket) {
-                closeSocket(sock);
-                sock = kInvalidSocket;
-            }
+            if (sock != kInvalidSocket) ::shutdown(sock, kShutdownBoth);
         }
         if (workerThread.joinable()) {
             workerThread.join();
