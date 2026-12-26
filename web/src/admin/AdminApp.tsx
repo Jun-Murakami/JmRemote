@@ -815,7 +815,7 @@ function PluginRow({ inst: i }: { inst: PublicInstanceInfo }) {
             {i.pluginName}
           </Typography>
           {i.presetName && (
-            <Typography variant="caption" color="textSecondary" noWrap sx={{ minWidth: 0 }}>
+            <Typography variant="caption" noWrap sx={{ minWidth: 0 }}>
               {i.presetName}
             </Typography>
           )}

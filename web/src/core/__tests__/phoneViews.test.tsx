@@ -79,7 +79,7 @@ describe('phone views', () => {
     act(() => useRemoteStore.setState({ instances: [], invokeCommand: before }));
   });
 
-  it("a synth's card shows its preset beside the name, in smaller grey text", () => {
+  it("a synth's card shows its preset beside the name, in the primary text colour", () => {
     const synth = {
       instanceId: 'i1',
       instanceShortId: 1,
@@ -98,7 +98,7 @@ describe('phone views', () => {
     const name = textOf('Synth-80') as Element;
     const preset = textOf('Soft Pad')?.closest('button') as Element;
     expect(preset.parentElement).toBe(name.parentElement);
-    expect(getComputedStyle(preset).color).toBe('rgb(160, 160, 160)'); // text.secondary
+    expect(getComputedStyle(preset).color).toBe('rgb(224, 224, 224)'); // text.primary
     act(() => useRemoteStore.setState({ instances: [] }));
   });
 

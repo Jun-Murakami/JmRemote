@@ -252,10 +252,10 @@ function InstanceCard({
               {...keepFromDrag}
               sx={{
                 minWidth: 0,
-                color: 'text.secondary',
+                color: 'text.primary',
                 touchAction: 'manipulation',
                 borderRadius: 0.5,
-                '&:hover, &:active': { color: 'text.primary' },
+                '&:hover, &:active': { color: 'primary.main' },
                 '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main' },
                 // The text is small: the tap area reaches past it, over the line below as well.
                 '&::after': {
