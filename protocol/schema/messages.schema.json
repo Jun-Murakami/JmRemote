@@ -2816,7 +2816,7 @@
           "description": "スマホに見えている一覧の新しい順番。今つながっていない ID は無視され、ここにない接続中のインスタンスは後ろに付く。",
           "type": "array",
           "minItems": 1,
-          "maxItems": 256,
+          "maxItems": 1024,
           "uniqueItems": true,
           "items": {
             "$ref": "#/definitions/InstanceId"

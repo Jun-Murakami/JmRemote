@@ -88,6 +88,30 @@ impl HubHandle {
     }
 }
 
+/// Every plugin and phone connection is an open file. macOS starts an app with a limit of 256,
+/// at which neither plugins nor phones could connect any more; Linux usually with 1024. An app may
+/// raise its own limit. 10240 is the most macOS accepts (`OPEN_MAX`).
+fn raise_open_file_limit() {
+    #[cfg(unix)]
+    {
+        use rustix::process::{getrlimit, setrlimit, Resource, Rlimit};
+        const WANTED: u64 = 10_240;
+
+        // `None` = unlimited.
+        let Rlimit { current, maximum } = getrlimit(Resource::Nofile);
+        let wanted = maximum.map_or(WANTED, |max| max.min(WANTED));
+        if current.is_some_and(|now| now < wanted) {
+            let raised = Rlimit {
+                current: Some(wanted),
+                maximum,
+            };
+            if let Err(e) = setrlimit(Resource::Nofile, raised) {
+                tracing::warn!("could not raise the open file limit from {current:?}: {e}");
+            }
+        }
+    }
+}
+
 async fn bind_in_range(ip: Ipv4Addr, range: (u16, u16)) -> std::io::Result<(TcpListener, u16)> {
     for port in range.0..=range.1 {
         let addr = SocketAddr::from((ip, port));
@@ -104,6 +128,8 @@ async fn bind_in_range(ip: Ipv4Addr, range: (u16, u16)) -> std::io::Result<(TcpL
 /// Starts the hub. With `write_lock_file`, fails with `ErrorKind::ResourceBusy` when another
 /// hub of the same user is running (see [`security::ALREADY_RUNNING_MESSAGE`]).
 pub async fn start_hub(cfg: HubConfig) -> std::io::Result<HubHandle> {
+    raise_open_file_limit();
+
     // Take the lock before binding anything, so a second hub fails without side effects.
     let instance_lock = if cfg.write_lock_file {
         Some(acquire_hub_instance_lock()?)

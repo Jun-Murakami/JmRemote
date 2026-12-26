@@ -7,7 +7,7 @@ use crate::protocol::{
 };
 use crate::security::{verify_client_origin, verify_exact_host};
 use crate::state::{
-    build_instances_list_text, HubState, OutboundMsg, PairSecret, PairingVerdict, UnauthSlot,
+    HubState, OutboundMsg, PairSecret, PairingVerdict, RegisteredPlugin, UnauthSlot,
     MAX_CLIENT_QUEUE,
 };
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
@@ -16,6 +16,7 @@ use axum::http::{header, HeaderMap, HeaderValue, StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::Router;
+use futures_util::stream::SplitSink;
 use futures_util::{SinkExt, StreamExt};
 use rust_embed::Embed;
 use std::net::SocketAddr;
@@ -33,6 +34,39 @@ async fn finish_writer(out_tx: mpsc::Sender<OutboundMsg>, mut writer: JoinHandle
         .is_err()
     {
         writer.abort();
+    }
+}
+
+/// Sends a phone its queued messages and, once it is authenticated
+/// ([`OutboundMsg::FollowInstances`]), the plugin list: always the current one, however many
+/// changes there were while the previous message was on its way.
+async fn write_to_client(
+    mut ws_tx: SplitSink<WebSocket, Message>,
+    mut out_rx: mpsc::Receiver<OutboundMsg>,
+    state: HubState,
+) {
+    let mut instances = state.instances_changed();
+    let mut follows_instances = false;
+    loop {
+        let frame = tokio::select! {
+            queued = out_rx.recv() => match queued {
+                Some(OutboundMsg::FollowInstances) => {
+                    follows_instances = true;
+                    instances.mark_changed();
+                    continue;
+                }
+                Some(msg) => msg.into_frame(),
+                None => break,
+            },
+            Ok(()) = instances.changed(), if follows_instances => {
+                Some(Message::Text(state.instances_list_text().await.into()))
+            }
+        };
+        if let Some(frame) = frame {
+            if ws_tx.send(frame).await.is_err() {
+                break;
+            }
+        }
     }
 }
 
@@ -98,7 +132,10 @@ async fn handle_plugin_socket(socket: WebSocket, state: HubState) {
 
     let writer = tokio::spawn(async move {
         while let Some(msg) = out_rx.recv().await {
-            if ws_tx.send(msg.into()).await.is_err() {
+            let Some(frame) = msg.into_frame() else {
+                continue;
+            };
+            if ws_tx.send(frame).await.is_err() {
                 break;
             }
         }
@@ -121,9 +158,24 @@ async fn handle_plugin_socket(socket: WebSocket, state: HubState) {
             return;
         }
     };
-    let instance_id = reg.instance_id.clone();
+    // The id the plugin uses on this connection. The hub lists it under `instance_id`, which is
+    // another one when a duplicate of this plugin already has that id.
+    let own_id = reg.instance_id.clone();
 
-    let (short_id, hub_id) = match state.register_plugin(*reg, out_tx.clone()).await {
+    let mut stop = state.shutdown_signal();
+    // Registering may wait for an old connection to go; a shutdown does not wait for that.
+    let registered = tokio::select! {
+        _ = stop.wait_for(|stopping| *stopping) => {
+            writer.abort();
+            return;
+        }
+        registered = state.register_plugin(*reg, out_tx.clone()) => registered,
+    };
+    let RegisteredPlugin {
+        instance_id,
+        short_id,
+        hub_id,
+    } = match registered {
         Ok(ok) => ok,
         Err(code) => {
             let err = HubToPlugin::SysError(SysErrorPayload {
@@ -138,7 +190,7 @@ async fn handle_plugin_socket(socket: WebSocket, state: HubState) {
     };
 
     let ack = HubToPlugin::PluginRegisterAck(PluginRegisterAckPayload {
-        instance_id: instance_id.clone(),
+        instance_id: own_id.clone(),
         instance_short_id: short_id,
         hub_id,
     });
@@ -146,7 +198,6 @@ async fn handle_plugin_socket(socket: WebSocket, state: HubState) {
 
     // Main plugin receive loop (15s idle timeout via ping/pong or traffic)
     // Ends on idle timeout, socket close/error, or hub shutdown (closes the connection).
-    let mut stop = state.shutdown_signal();
     loop {
         let msg = tokio::select! {
             _ = stop.wait_for(|stopping| *stopping) => break,
@@ -163,15 +214,18 @@ async fn handle_plugin_socket(socket: WebSocket, state: HubState) {
                 };
                 match body {
                     // A plugin connection may only speak for its own instance.
-                    PluginToHub::ParamUpdate(upd) if upd.instance_id == instance_id => {
+                    PluginToHub::ParamUpdate(mut upd) if upd.instance_id == own_id => {
+                        upd.instance_id = instance_id.clone();
                         state.broadcast_param_update(upd).await;
                     }
-                    PluginToHub::StateUpdate(st) if st.instance_id == instance_id => {
-                        state.broadcast_state_update(st.instance_id, st.patch).await;
-                    }
-                    PluginToHub::TrackUpdate(t) if t.instance_id == instance_id => {
+                    PluginToHub::StateUpdate(st) if st.instance_id == own_id => {
                         state
-                            .update_track(&t.instance_id, &t.track_name, t.track_color.as_deref())
+                            .broadcast_state_update(instance_id.clone(), st.patch)
+                            .await;
+                    }
+                    PluginToHub::TrackUpdate(t) if t.instance_id == own_id => {
+                        state
+                            .update_track(&instance_id, &t.track_name, t.track_color.as_deref())
                             .await;
                     }
                     PluginToHub::CommandResult(result) => {
@@ -198,7 +252,7 @@ async fn handle_plugin_socket(socket: WebSocket, state: HubState) {
         }
     }
 
-    state.unregister_plugin(&instance_id).await;
+    state.unregister_plugin(short_id).await;
     finish_writer(out_tx, writer).await;
 }
 
@@ -246,16 +300,9 @@ async fn handle_client_socket(
     peer_ip: std::net::IpAddr,
     slot: UnauthSlot,
 ) {
-    let (mut ws_tx, mut ws_rx) = socket.split();
-    let (out_tx, mut out_rx) = mpsc::channel::<OutboundMsg>(MAX_CLIENT_QUEUE);
-
-    let writer = tokio::spawn(async move {
-        while let Some(msg) = out_rx.recv().await {
-            if ws_tx.send(msg.into()).await.is_err() {
-                break;
-            }
-        }
-    });
+    let (ws_tx, mut ws_rx) = socket.split();
+    let (out_tx, out_rx) = mpsc::channel::<OutboundMsg>(MAX_CLIENT_QUEUE);
+    let writer = tokio::spawn(write_to_client(ws_tx, out_rx, state.clone()));
 
     let timings = state.timings().await;
 
@@ -375,12 +422,7 @@ async fn handle_client_socket(
         device_id,
     });
     let _ = out_tx.send(OutboundMsg::Text(encode(&ok_msg, None))).await;
-
-    let list_txt = {
-        let g = state.inner.read().await;
-        build_instances_list_text(&g)
-    };
-    let _ = out_tx.send(OutboundMsg::Text(list_txt)).await;
+    let _ = out_tx.send(OutboundMsg::FollowInstances).await;
 
     // Authenticated client loop (15s idle timeout; client sends 5s sys.ping)
     // Ends on idle timeout, socket close/error, or hub shutdown (closes the connection).

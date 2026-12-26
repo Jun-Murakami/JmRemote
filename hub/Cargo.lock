@@ -1996,6 +1996,7 @@ dependencies = [
  "rand",
  "reqwest 0.12.28",
  "rust-embed",
+ "rustix",
  "serde",
  "serde_json",
  "sha2 0.10.9",

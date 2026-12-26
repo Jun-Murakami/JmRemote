@@ -942,7 +942,7 @@ export interface InstancesReorderPayload {
    * スマホに見えている一覧の新しい順番。今つながっていない ID は無視され、ここにない接続中のインスタンスは後ろに付く。
    *
    * @minItems 1
-   * @maxItems 256
+   * @maxItems 1024
    */
   instanceIds: InstanceId[];
 }

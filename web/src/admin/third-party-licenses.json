@@ -4443,6 +4443,7 @@
         "30fefc3a7d6a0041"
       ],
       "platforms": [
+        "macos",
         "linux"
       ]
     },

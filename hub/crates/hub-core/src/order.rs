@@ -7,12 +7,14 @@
 
 use crate::protocol::{PublicInstanceInfo, MAX_ID_CHARS};
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 /// The most ids the saved order keeps (connected or not). Beyond it, the last ids of plugins
-/// that are not connected are dropped.
-pub const MAX_SAVED_IDS: usize = 256;
+/// that are not connected are dropped. Larger than one phone's request
+/// ([`crate::protocol::MAX_REORDER_IDS`]), so ordering one very large project does not push out
+/// the others.
+pub const MAX_SAVED_IDS: usize = 4096;
 
 /// File name of the saved order in [`crate::security::user_config_dir`].
 pub const ORDER_FILE_NAME: &str = "instance-order.json";
@@ -66,13 +68,15 @@ impl InstanceOrder {
     /// Sorts connected instances: ids in the saved order first, in that order; the others
     /// after them by short id (the order they connected in).
     pub fn sort(&self, instances: &mut [PublicInstanceInfo]) {
+        let places: HashMap<&str, usize> = self
+            .ids
+            .iter()
+            .enumerate()
+            .map(|(place, id)| (id.as_str(), place))
+            .collect();
         instances.sort_by_key(|i| {
-            let pos = self
-                .ids
-                .iter()
-                .position(|id| *id == i.instance_id)
-                .unwrap_or(usize::MAX);
-            (pos, i.instance_short_id)
+            let place = places.get(i.instance_id.as_str());
+            (place.copied().unwrap_or(usize::MAX), i.instance_short_id)
         });
     }
 

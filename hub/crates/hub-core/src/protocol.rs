@@ -836,8 +836,9 @@ pub struct UnsubscribePayload {
     pub instance_id: String,
 }
 
-/// Most ids an `instances.reorder` may carry (schema `maxItems`).
-pub const MAX_REORDER_IDS: usize = 256;
+/// Most ids an `instances.reorder` may carry (schema `maxItems`). That many UUIDs stay well below
+/// [`MAX_CLIENT_JSON_BYTES`].
+pub const MAX_REORDER_IDS: usize = 1024;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

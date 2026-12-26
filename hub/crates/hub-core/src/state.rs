@@ -4,7 +4,7 @@ use crate::protocol::{
     encode, CommandInvokePayload, CommandResultPayload, ErrorCode, HubParamSetPayload, HubToClient,
     HubToPlugin, InstanceSnapshotPayload, InstancesListPayload, MeterControlPayload, MeterLayout,
     ParamDescriptor, ParamGesturePayload, ParamUpdatePayload, ParamValue, PluginRegisterPayload,
-    PublicInstanceInfo, SnapshotParam, StateUpdatePayload, MAX_TRACK_NAME_CHARS,
+    PublicInstanceInfo, SnapshotParam, StateUpdatePayload, MAX_ID_CHARS, MAX_TRACK_NAME_CHARS,
 };
 use crate::security::{
     ct_eq, generate_approval_code, generate_pair_code, generate_token_256, sanitize_device_name,
@@ -18,7 +18,7 @@ use std::net::IpAddr;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use tokio::sync::{mpsc, oneshot, watch, RwLock};
+use tokio::sync::{mpsc, oneshot, watch, Notify, RwLock};
 use uuid::Uuid;
 
 pub const MAX_CLIENT_CONCURRENT_GESTURES: usize = 4;
@@ -26,7 +26,6 @@ pub const MAX_CLIENT_CONCURRENT_GESTURES: usize = 4;
 pub const MAX_AUTH_FAILURES: u32 = 5;
 pub const MAX_UNAUTH_CONNECTIONS: usize = 8;
 pub const MAX_UNAUTH_PER_IP: usize = 2;
-pub const MAX_PLUGIN_CONNECTIONS: usize = 64;
 pub const MAX_CLIENT_QUEUE: usize = 128;
 
 /// Timeouts and lifetimes from docs/02-protocol.md and docs/03-security.md. The defaults are the
@@ -37,6 +36,10 @@ pub struct HubTimings {
     pub first_message_timeout: Duration,
     /// A connection with no traffic is dropped (both sides ping every 5 s). Docs: 15 s.
     pub idle_timeout: Duration,
+    /// How long a registration waits when its instance id is still connected: a plugin that
+    /// reconnects gets its id back once its old connection is gone, a duplicate (the DAW copied
+    /// the saved id) is registered under an id of its own after this. Docs: 500 ms.
+    pub reconnect_grace: Duration,
     /// Lifetime of the QR pair token. Docs: 5 min.
     pub pair_token_ttl: Duration,
     /// How long a pairing waits for the PC-side approval. Docs: 60 s.
@@ -60,6 +63,7 @@ impl Default for HubTimings {
         Self {
             first_message_timeout: Duration::from_secs(5),
             idle_timeout: Duration::from_secs(15),
+            reconnect_grace: Duration::from_millis(500),
             pair_token_ttl: Duration::from_secs(300),
             approval_timeout: Duration::from_secs(60),
             gesture_idle_timeout: Duration::from_secs(10),
@@ -101,8 +105,10 @@ impl Drop for UnauthSlot {
     }
 }
 
-/// (plugin sender, instance id, param id) of a gesture whose last holder went away.
-pub type GestureEnd = (mpsc::Sender<OutboundMsg>, String, String);
+/// (plugin, param id) of a gesture whose last holder went away.
+pub type GestureEnd = (PluginLink, String);
+/// (plugin, enabled, hz) of a `meter.control` to send.
+pub type MeterControl = (PluginLink, bool, u32);
 
 #[derive(Debug, Clone)]
 pub enum OutboundMsg {
@@ -111,22 +117,54 @@ pub enum OutboundMsg {
     /// Sends a Close frame (code 1008 policy violation) with this reason; the peer's close reply
     /// then ends the connection handler.
     Close(String),
+    /// Sends nothing itself: from here on the connection gets `instances.list`, now and after
+    /// every change (queued once, behind `auth.ok`).
+    FollowInstances,
 }
 
-impl From<OutboundMsg> for Message {
-    fn from(m: OutboundMsg) -> Self {
-        match m {
+impl OutboundMsg {
+    /// The WebSocket frame, or `None` for [`OutboundMsg::FollowInstances`].
+    pub fn into_frame(self) -> Option<Message> {
+        Some(match self {
             OutboundMsg::Text(s) => Message::Text(s.into()),
             OutboundMsg::Binary(b) => Message::Binary(b.into()),
             OutboundMsg::Close(reason) => Message::Close(Some(axum::extract::ws::CloseFrame {
                 code: axum::extract::ws::close_code::POLICY,
                 reason: reason.into(),
             })),
-        }
+            OutboundMsg::FollowInstances => return None,
+        })
     }
 }
 
+/// The way to one plugin connection.
+#[derive(Debug, Clone)]
+pub struct PluginLink {
+    /// The id the plugin registered with. Messages to it carry this one: it differs from the
+    /// listed [`PluginEntry::instance_id`] when another plugin already had that id.
+    pub own_id: String,
+    pub tx: mpsc::Sender<OutboundMsg>,
+}
+
+impl PluginLink {
+    /// Queues a message without waiting (dropped if the plugin's queue is full).
+    fn send(&self, msg: &HubToPlugin, id: Option<&str>) {
+        let _ = self.tx.try_send(OutboundMsg::Text(encode(msg, id)));
+    }
+}
+
+/// What a plugin connection got from [`HubState::register_plugin`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RegisteredPlugin {
+    /// The id the hub lists it under.
+    pub instance_id: String,
+    /// Unique per connection; [`HubState::unregister_plugin`] takes it.
+    pub short_id: u32,
+    pub hub_id: String,
+}
+
 pub struct PluginEntry {
+    /// The id phones and the hub window know it by; unique among the connected plugins.
     pub instance_id: String,
     pub short_id: u32,
     pub plugin_type: String,
@@ -142,7 +180,7 @@ pub struct PluginEntry {
     pub meter_layout: MeterLayout,
     pub params: Vec<ParamDescriptor>,
     pub state: Value,
-    pub tx: mpsc::Sender<OutboundMsg>,
+    pub link: PluginLink,
     pub meter_subscribers: HashSet<String>,
     pub meter_hz: u32,
 }
@@ -347,6 +385,13 @@ pub struct HubState {
     devices_saved_version: Arc<std::sync::Mutex<u64>>,
     /// Becomes `true` when the hub shuts down; every connection handler watches it.
     shutdown: Arc<watch::Sender<bool>>,
+    /// Notified when a plugin connection ends (registrations waiting for its id).
+    plugin_left: Arc<Notify>,
+    /// Marked when `instances.list` changes. Lists do not go through the phones' queues: those
+    /// drop what does not fit, and the list dropped would be the newest. Each phone's writer
+    /// sends the current list when it sees the mark, so many changes in a row become one list
+    /// for a slow phone and the last one always arrives.
+    instances_changed: Arc<watch::Sender<()>>,
 }
 
 impl HubState {
@@ -408,6 +453,8 @@ impl HubState {
                 ip_failures: HashMap::new(),
             })),
             shutdown: Arc::new(watch::channel(false).0),
+            plugin_left: Arc::new(Notify::new()),
+            instances_changed: Arc::new(watch::channel(()).0),
             order_saved_version: Arc::new(std::sync::Mutex::new(0)),
             devices_saved_version: Arc::new(std::sync::Mutex::new(0)),
         }
@@ -425,6 +472,16 @@ impl HubState {
     /// Tells every listener and connection handler to stop.
     pub fn begin_shutdown(&self) {
         self.shutdown.send_replace(true);
+    }
+
+    /// A receiver that is marked whenever `instances.list` changes.
+    pub fn instances_changed(&self) -> watch::Receiver<()> {
+        self.instances_changed.subscribe()
+    }
+
+    /// The current `instances.list` message.
+    pub async fn instances_list_text(&self) -> String {
+        build_instances_list_text(&*self.inner.read().await)
     }
 
     pub async fn lan_host(&self) -> String {
@@ -722,22 +779,42 @@ impl HubState {
     }
 
     /// Registers a plugin after validating local_secret.
+    ///
+    /// The instance id is part of the state the DAW saves, so a duplicated track is a second
+    /// live plugin with the same id. A connection that still holds the id is therefore never
+    /// replaced: the registration waits up to `HubTimings::reconnect_grace` for it to go (the
+    /// same plugin reconnecting; its old socket is closed already and only has to be noticed),
+    /// then takes an id of its own ([`duplicate_instance_id`]).
     pub async fn register_plugin(
         &self,
         reg: PluginRegisterPayload,
         tx: mpsc::Sender<OutboundMsg>,
-    ) -> Result<(u32, String), ErrorCode> {
-        let (short_id, hub_id, list_msg, client_txs) = {
+    ) -> Result<RegisteredPlugin, ErrorCode> {
+        let mut deadline = None;
+        let registered = loop {
+            // Created before the check: a connection that ends right after it is not missed.
+            let left = self.plugin_left.notified();
             let mut g = self.inner.write().await;
             if !ct_eq(&reg.local_secret, &g.local_secret) {
                 return Err(ErrorCode::AuthInvalid);
             }
-            if g.plugins.len() >= MAX_PLUGIN_CONNECTIONS {
-                return Err(ErrorCode::RateLimited);
+            let id_in_use = g.plugins.contains_key(&reg.instance_id);
+            if id_in_use {
+                let now = tokio::time::Instant::now();
+                let until = *deadline.get_or_insert(now + g.timings.reconnect_grace);
+                if now < until {
+                    drop(g);
+                    let _ = tokio::time::timeout_at(until, left).await;
+                    continue;
+                }
             }
             let short_id = g.next_short_id;
             g.next_short_id = g.next_short_id.wrapping_add(1).max(1);
-            let instance_id = reg.instance_id.clone();
+            let instance_id = if id_in_use {
+                duplicate_instance_id(&reg.instance_id, |id| g.plugins.contains_key(id))
+            } else {
+                reg.instance_id.clone()
+            };
 
             let entry = PluginEntry {
                 instance_id: instance_id.clone(),
@@ -754,26 +831,23 @@ impl HubState {
                 meter_layout: reg.meter_layout,
                 params: reg.params,
                 state: reg.initial_state,
-                tx,
+                link: PluginLink {
+                    own_id: reg.instance_id,
+                    tx,
+                },
                 meter_subscribers: HashSet::new(),
                 meter_hz: 30,
             };
             g.plugins.insert(instance_id.clone(), entry);
-            g.short_id_to_instance.insert(short_id, instance_id);
-
-            let list_msg = build_instances_list_text(&g);
-            let client_txs: Vec<_> = g
-                .sessions
-                .values()
-                .filter_map(|s| s.active_tx.clone())
-                .collect();
-            (short_id, g.hub_id.clone(), list_msg, client_txs)
+            g.short_id_to_instance.insert(short_id, instance_id.clone());
+            break RegisteredPlugin {
+                instance_id,
+                short_id,
+                hub_id: g.hub_id.clone(),
+            };
         };
-
-        for ctx in client_txs {
-            let _ = ctx.try_send(OutboundMsg::Text(list_msg.clone()));
-        }
-        Ok((short_id, hub_id))
+        self.instances_changed.send_replace(());
+        Ok(registered)
     }
 
     /// `track.update` from the plugin connection that owns `instance_id`: replaces the track name
@@ -785,7 +859,7 @@ impl HubState {
         track_name: &str,
         track_color: Option<&str>,
     ) {
-        let (list_msg, client_txs) = {
+        {
             let mut g = self.inner.write().await;
             let Some(entry) = g.plugins.get_mut(instance_id) else {
                 return;
@@ -797,24 +871,15 @@ impl HubState {
             }
             entry.track_name = name;
             entry.track_color = color;
-            let list_msg = build_instances_list_text(&g);
-            let client_txs: Vec<_> = g
-                .sessions
-                .values()
-                .filter_map(|s| s.active_tx.clone())
-                .collect();
-            (list_msg, client_txs)
-        };
-        for ctx in client_txs {
-            let _ = ctx.try_send(OutboundMsg::Text(list_msg.clone()));
         }
+        self.instances_changed.send_replace(());
     }
 
     /// `instances.reorder` from a phone: applies the order (see [`InstanceOrder::reorder`]),
     /// sends every phone the reordered `instances.list` and saves the order. Nothing happens
     /// when the order is unchanged.
     pub async fn reorder_instances(&self, requested: &[String]) {
-        let (list_msg, client_txs, save) = {
+        let save = {
             let mut g = self.inner.write().await;
             let connected: Vec<String> = sorted_public_instances(&g)
                 .into_iter()
@@ -824,21 +889,11 @@ impl HubState {
                 return;
             }
             g.instance_order_version += 1;
-            let list_msg = build_instances_list_text(&g);
-            let client_txs: Vec<_> = g
-                .sessions
-                .values()
-                .filter_map(|s| s.active_tx.clone())
-                .collect();
-            let save = g
-                .instance_order_path
+            g.instance_order_path
                 .clone()
-                .map(|path| (path, g.instance_order.clone(), g.instance_order_version));
-            (list_msg, client_txs, save)
+                .map(|path| (path, g.instance_order.clone(), g.instance_order_version))
         };
-        for ctx in client_txs {
-            let _ = ctx.try_send(OutboundMsg::Text(list_msg.clone()));
-        }
+        self.instances_changed.send_replace(());
         if let Some((path, order, version)) = save {
             let saved = self.order_saved_version.clone();
             let _ = tokio::task::spawn_blocking(move || {
@@ -855,27 +910,22 @@ impl HubState {
         }
     }
 
-    pub async fn unregister_plugin(&self, instance_id: &str) {
-        let (list_msg, client_txs) = {
+    /// The plugin connection that got `short_id` ended: removes what it registered, and nothing
+    /// of another connection.
+    pub async fn unregister_plugin(&self, short_id: u32) {
+        {
             let mut g = self.inner.write().await;
-            if let Some(removed) = g.plugins.remove(instance_id) {
-                g.short_id_to_instance.remove(&removed.short_id);
-            }
-            g.gestures.retain(|(inst, _), _| inst != instance_id);
+            let Some(instance_id) = g.short_id_to_instance.remove(&short_id) else {
+                return;
+            };
+            g.plugins.remove(&instance_id);
+            g.gestures.retain(|(inst, _), _| *inst != instance_id);
             for sess in g.sessions.values_mut() {
-                sess.subscribed_instances.remove(instance_id);
+                sess.subscribed_instances.remove(&instance_id);
             }
-            let list_msg = build_instances_list_text(&g);
-            let client_txs: Vec<_> = g
-                .sessions
-                .values()
-                .filter_map(|s| s.active_tx.clone())
-                .collect();
-            (list_msg, client_txs)
-        };
-        for ctx in client_txs {
-            let _ = ctx.try_send(OutboundMsg::Text(list_msg.clone()));
         }
+        self.plugin_left.notify_waiters();
+        self.instances_changed.send_replace(());
     }
 
     /// Authenticates with an existing sessionToken (enforcing 1 concurrent connection + token rotation).
@@ -1163,12 +1213,12 @@ impl HubState {
         instance_id: &str,
         param_id: &str,
     ) -> Result<(), ErrorCode> {
-        let forward_tx = {
+        let forward_to = {
             let mut g = self.inner.write().await;
             let Some(plugin) = g.plugins.get(instance_id) else {
                 return Err(ErrorCode::InstanceNotFound);
             };
-            let plugin_tx = plugin.tx.clone();
+            let link = plugin.link.clone();
 
             // Count active gestures for this client
             let client_count = g
@@ -1191,19 +1241,15 @@ impl HubState {
             });
             let was_empty = entry.clients.is_empty();
             entry.clients.insert(client_id.to_string(), Instant::now());
-            if was_empty {
-                Some(plugin_tx)
-            } else {
-                None
-            }
+            was_empty.then_some(link)
         };
 
-        if let Some(tx) = forward_tx {
+        if let Some(link) = forward_to {
             let msg = HubToPlugin::ParamBegin(ParamGesturePayload {
-                instance_id: instance_id.to_string(),
+                instance_id: link.own_id.clone(),
                 param_id: param_id.to_string(),
             });
-            let _ = tx.try_send(OutboundMsg::Text(encode(&msg, None)));
+            link.send(&msg, None);
         }
         Ok(())
     }
@@ -1215,7 +1261,7 @@ impl HubState {
         param_id: &str,
         value: f64,
     ) -> Result<(), ErrorCode> {
-        let plugin_tx = {
+        let link = {
             let mut g = self.inner.write().await;
             let key = (instance_id.to_string(), param_id.to_string());
             if let Some(entry) = g.gestures.get_mut(&key) {
@@ -1229,16 +1275,16 @@ impl HubState {
             if let Some(p) = plugin.params.iter_mut().find(|p| p.id == param_id) {
                 p.value = value;
             }
-            plugin.tx.clone()
+            plugin.link.clone()
         };
 
         let msg = HubToPlugin::ParamSet(HubParamSetPayload {
-            instance_id: instance_id.to_string(),
+            instance_id: link.own_id.clone(),
             param_id: param_id.to_string(),
             value,
             origin_client_id: client_id.to_string(),
         });
-        let _ = plugin_tx.try_send(OutboundMsg::Text(encode(&msg, None)));
+        link.send(&msg, None);
         Ok(())
     }
 
@@ -1249,7 +1295,7 @@ impl HubState {
         instance_id: &str,
         param_id: &str,
     ) -> Result<(), ErrorCode> {
-        let forward_tx = {
+        let forward_to = {
             let mut g = self.inner.write().await;
             let key = (instance_id.to_string(), param_id.to_string());
             let mut became_empty = false;
@@ -1260,18 +1306,15 @@ impl HubState {
             }
             if became_empty {
                 g.gestures.remove(&key);
-                g.plugins.get(instance_id).map(|p| p.tx.clone())
+                g.plugins.get(instance_id).map(|p| p.link.clone())
             } else {
                 None
             }
         };
 
-        if let Some(tx) = forward_tx {
-            let msg = HubToPlugin::ParamEnd(ParamGesturePayload {
-                instance_id: instance_id.to_string(),
-                param_id: param_id.to_string(),
-            });
-            let _ = tx.try_send(OutboundMsg::Text(encode(&msg, None)));
+        if let Some(link) = forward_to {
+            self.dispatch_gesture_ends(vec![(link, param_id.to_string())])
+                .await;
         }
         Ok(())
     }
@@ -1321,7 +1364,7 @@ impl HubState {
                 if became_empty {
                     g.gestures.remove(&key);
                     if let Some(plugin) = g.plugins.get(&key.0) {
-                        ends.push((plugin.tx.clone(), key.0, key.1));
+                        ends.push((plugin.link.clone(), key.1));
                     }
                 }
             }
@@ -1387,8 +1430,7 @@ impl HubState {
                 plugin.meter_subscribers.insert(client_id.to_string());
                 plugin.meter_hz = clamped_hz;
                 if was_empty {
-                    meter_ctrl =
-                        Some((plugin.tx.clone(), instance_id.to_string(), true, clamped_hz));
+                    meter_ctrl = Some((plugin.link.clone(), true, clamped_hz));
                 }
             }
 
@@ -1438,12 +1480,7 @@ impl HubState {
             if let Some(plugin) = g.plugins.get_mut(instance_id) {
                 if plugin.meter_subscribers.remove(client_id) && plugin.meter_subscribers.is_empty()
                 {
-                    Some((
-                        plugin.tx.clone(),
-                        instance_id.to_string(),
-                        false,
-                        plugin.meter_hz,
-                    ))
+                    Some((plugin.link.clone(), false, plugin.meter_hz))
                 } else {
                     None
                 }
@@ -1521,14 +1558,14 @@ impl HubState {
         &self,
         client_id: &str,
         client_command_id: &str,
-        cmd: CommandInvokePayload,
+        mut cmd: CommandInvokePayload,
     ) -> Result<(), ErrorCode> {
-        let (plugin_tx, hub_command_id) = {
+        let (link, hub_command_id) = {
             let mut g = self.inner.write().await;
             let Some(plugin) = g.plugins.get(&cmd.instance_id) else {
                 return Err(ErrorCode::InstanceNotFound);
             };
-            let plugin_tx = plugin.tx.clone();
+            let link = plugin.link.clone();
             let seq = g.next_command_seq;
             g.next_command_seq += 1;
             let hub_command_id = format!("h{seq}");
@@ -1540,10 +1577,10 @@ impl HubState {
                     created_at: Instant::now(),
                 },
             );
-            (plugin_tx, hub_command_id)
+            (link, hub_command_id)
         };
-        let msg = HubToPlugin::CommandInvoke(cmd);
-        let _ = plugin_tx.try_send(OutboundMsg::Text(encode(&msg, Some(&hub_command_id))));
+        cmd.instance_id = link.own_id.clone();
+        link.send(&HubToPlugin::CommandInvoke(cmd), Some(&hub_command_id));
         Ok(())
     }
 
@@ -1587,27 +1624,40 @@ impl HubState {
     }
 
     async fn dispatch_gesture_ends(&self, ends: Vec<GestureEnd>) {
-        for (tx, instance_id, param_id) in ends {
+        for (link, param_id) in ends {
             let msg = HubToPlugin::ParamEnd(ParamGesturePayload {
-                instance_id,
+                instance_id: link.own_id.clone(),
                 param_id,
             });
-            let _ = tx.try_send(OutboundMsg::Text(encode(&msg, None)));
+            link.send(&msg, None);
         }
     }
 
-    async fn dispatch_meter_controls(
-        &self,
-        ctrls: Vec<(mpsc::Sender<OutboundMsg>, String, bool, u32)>,
-    ) {
-        for (tx, instance_id, enabled, hz) in ctrls {
+    async fn dispatch_meter_controls(&self, ctrls: Vec<MeterControl>) {
+        for (link, enabled, hz) in ctrls {
             let msg = HubToPlugin::MeterControl(MeterControlPayload {
-                instance_id,
+                instance_id: link.own_id.clone(),
                 enabled,
                 hz: hz.clamp(1, 30),
             });
-            let _ = tx.try_send(OutboundMsg::Text(encode(&msg, None)));
+            link.send(&msg, None);
         }
+    }
+}
+
+/// The id a second plugin with `id` is listed under while the first is connected: `id#2`, or the
+/// lowest number that is free. Derived rather than random, so a project with duplicates gets the
+/// same ids each time and the saved list order ([`InstanceOrder`]) still finds them.
+fn duplicate_instance_id(id: &str, in_use: impl Fn(&str) -> bool) -> String {
+    let mut n = 2u32;
+    loop {
+        let suffix = format!("#{n}");
+        let kept: String = id.chars().take(MAX_ID_CHARS - suffix.len()).collect();
+        let candidate = kept + &suffix;
+        if !in_use(&candidate) {
+            return candidate;
+        }
+        n += 1;
     }
 }
 
@@ -1647,22 +1697,42 @@ fn release_client_gestures_locked(g: &mut HubInner, client_id: &str) -> Vec<Gest
         if became_empty {
             g.gestures.remove(&key);
             if let Some(plugin) = g.plugins.get(&key.0) {
-                ends.push((plugin.tx.clone(), key.0, key.1));
+                ends.push((plugin.link.clone(), key.1));
             }
         }
     }
     ends
 }
 
-fn release_client_subscriptions_locked(
-    g: &mut HubInner,
-    client_id: &str,
-) -> Vec<(mpsc::Sender<OutboundMsg>, String, bool, u32)> {
+fn release_client_subscriptions_locked(g: &mut HubInner, client_id: &str) -> Vec<MeterControl> {
     let mut stops = Vec::new();
-    for (inst_id, plugin) in g.plugins.iter_mut() {
+    for plugin in g.plugins.values_mut() {
         if plugin.meter_subscribers.remove(client_id) && plugin.meter_subscribers.is_empty() {
-            stops.push((plugin.tx.clone(), inst_id.clone(), false, plugin.meter_hz));
+            stops.push((plugin.link.clone(), false, plugin.meter_hz));
         }
     }
     stops
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn duplicates_get_the_lowest_free_number() {
+        assert_eq!(duplicate_instance_id("a", |_| false), "a#2");
+        let used = ["a#2", "a#3", "a#5"];
+        assert_eq!(duplicate_instance_id("a", |id| used.contains(&id)), "a#4");
+    }
+
+    #[test]
+    fn duplicate_ids_stay_within_the_id_length() {
+        let longest = "x".repeat(MAX_ID_CHARS);
+        let first = duplicate_instance_id(&longest, |_| false);
+        assert_eq!(first.chars().count(), MAX_ID_CHARS);
+        assert!(first.ends_with("#2"));
+        let second = duplicate_instance_id(&longest, |id| id == first);
+        assert_eq!(second.chars().count(), MAX_ID_CHARS);
+        assert_ne!(first, second);
+    }
 }
