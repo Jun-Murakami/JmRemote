@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 //
-// The preset name on a synth's card opens the synth in its preset browser; Open still opens the
-// editor. Runs the whole app in Demo Mode.
+// Between the plugin list and a plugin, in the whole app (Demo Mode): the preset name on a synth's
+// card opens the synth in its preset browser, Open still opens the editor, and the list keeps its
+// scroll position.
 
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -76,4 +77,25 @@ describe.each([
     expect(useRemoteStore.getState().activeInstance?.pluginType).toBe(pluginType);
     expect(container.querySelector(BACK_TO_EDITOR)).toBeNull();
   });
+});
+
+it('the list is where it was after a plugin was open, and at the top in a new Demo Mode', () => {
+  const list = () =>
+    [...container.querySelectorAll('.screen *')].find(
+      (e) => getComputedStyle(e).overflowY === 'auto',
+    ) as Element;
+  expect(list().scrollTop).toBe(0);
+  act(() => {
+    list().scrollTop = 240;
+    list().dispatchEvent(new Event('scroll'));
+  });
+  const before = list();
+  act(() => buttons('Open')[7].click());
+  act(() => buttons('← Back')[0].click());
+  expect(list()).not.toBe(before);
+  expect(list().scrollTop).toBe(240);
+
+  act(() => useRemoteStore.getState().exitDemoMode());
+  act(() => useRemoteStore.getState().enterDemoMode(demoInstances));
+  expect(list().scrollTop).toBe(0);
 });

@@ -40,6 +40,7 @@ import {
 import { describeDevice } from '../homeScreen';
 import { instanceLabel } from '../instanceLabel';
 import { orderInstances } from '../instanceOrder';
+import { forgetListScroll } from '../listScroll';
 import { switchScreen } from '../screenTransition';
 import { parseTextByReadout } from '../valueEntry';
 
@@ -284,6 +285,7 @@ function endDemo() {
   activeDemo = null;
   activeGestures.clear();
   resetMeterSink();
+  forgetListScroll();
   return {
     demo: false,
     instances: [],

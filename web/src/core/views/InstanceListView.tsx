@@ -33,6 +33,7 @@ import { StatusChip } from '../components/StatusChip';
 import { headerGap, headerHeight, screenPadding } from '../components/screenPadding';
 import { instanceLabel } from '../instanceLabel';
 import { moveId } from '../instanceOrder';
+import { rememberListScroll, restoreListScroll } from '../listScroll';
 import { switchScreen } from '../screenTransition';
 import { useRemoteStore } from '../store/remoteStore';
 
@@ -99,7 +100,11 @@ export function InstanceListView() {
         <StaleHomeScreenNotice />
       </Box>
 
-      <Box sx={{ flex: 1, overflowY: 'auto' }}>
+      <Box
+        ref={restoreListScroll}
+        onScroll={(e) => rememberListScroll(e.currentTarget)}
+        sx={{ flex: 1, overflowY: 'auto' }}
+      >
         {instances.length === 0 ? (
           <>
             <Paper elevation={2} sx={{ p: 3, textAlign: 'center', borderRadius: 2 }}>
