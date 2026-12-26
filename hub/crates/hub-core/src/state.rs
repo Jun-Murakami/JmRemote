@@ -4,11 +4,12 @@ use crate::protocol::{
     encode, CommandInvokePayload, CommandResultPayload, ErrorCode, HubParamSetPayload, HubToClient,
     HubToPlugin, InstanceSnapshotPayload, InstancesListPayload, MeterControlPayload, MeterLayout,
     ParamDescriptor, ParamGesturePayload, ParamUpdatePayload, ParamValue, PluginRegisterPayload,
-    PublicInstanceInfo, SnapshotParam, StateUpdatePayload, MAX_ID_CHARS, MAX_TRACK_NAME_CHARS,
+    PublicInstanceInfo, SnapshotParam, StateUpdatePayload, MAX_ID_CHARS, MAX_PRESET_NAME_CHARS,
+    MAX_TRACK_NAME_CHARS,
 };
 use crate::security::{
     ct_eq, generate_approval_code, generate_pair_code, generate_token_256, sanitize_device_name,
-    sanitize_track_name, LanInterface,
+    sanitize_preset_name, sanitize_track_name, LanInterface,
 };
 use axum::extract::ws::Message;
 use serde::Serialize;
@@ -194,6 +195,7 @@ impl PluginEntry {
             plugin_name: self.plugin_name.clone(),
             track_name: self.track_name.clone(),
             track_color: self.track_color.clone(),
+            preset_name: current_preset_name(&self.plugin_type, &self.state),
             nickname: self.nickname.clone(),
             format: self.format.clone(),
             schema_hash: self.schema_hash.clone(),
@@ -1520,10 +1522,15 @@ impl HubState {
         }
     }
 
+    /// `state.update` from a plugin: merges the patch and passes it on to the phones that have the
+    /// plugin open. When it changes the preset the list shows, every phone gets a new
+    /// `instances.list` too.
     pub async fn broadcast_state_update(&self, instance_id: String, patch: Value) {
+        let mut preset_changed = false;
         let (msg_text, targets) = {
             let mut g = self.inner.write().await;
             if let Some(plugin) = g.plugins.get_mut(&instance_id) {
+                let preset_before = current_preset_name(&plugin.plugin_type, &plugin.state);
                 if let (Some(base), Some(obj)) = (plugin.state.as_object_mut(), patch.as_object()) {
                     for (k, v) in obj {
                         base.insert(k.clone(), v.clone());
@@ -1531,6 +1538,8 @@ impl HubState {
                 } else if patch.is_object() {
                     plugin.state = patch.clone();
                 }
+                preset_changed =
+                    current_preset_name(&plugin.plugin_type, &plugin.state) != preset_before;
             }
             let txt = encode(
                 &HubToClient::StateUpdate(StateUpdatePayload {
@@ -1549,6 +1558,9 @@ impl HubState {
         };
         for tx in targets {
             let _ = tx.try_send(OutboundMsg::Text(msg_text.clone()));
+        }
+        if preset_changed {
+            self.instances_changed.send_replace(());
         }
     }
 
@@ -1659,6 +1671,20 @@ fn duplicate_instance_id(id: &str, in_use: impl Fn(&str) -> bool) -> String {
         }
         n += 1;
     }
+}
+
+/// The preset a synth has loaded, for the instance list; empty for every other product. This is
+/// the only place where the hub looks into a product's state (`Synth80State` / `Synth81ZState`):
+/// Synth81Z keeps one current preset per kind, and its mode says which of them is playing.
+fn current_preset_name(plugin_type: &str, state: &Value) -> String {
+    let current = &state["current"];
+    let name = match plugin_type {
+        "synth80" => &current["name"],
+        "synth81z" if state["mode"] == "performance" => &current["performance"]["name"],
+        "synth81z" => &current["voice"]["name"],
+        _ => return String::new(),
+    };
+    sanitize_preset_name(name.as_str().unwrap_or_default(), MAX_PRESET_NAME_CHARS)
 }
 
 /// Whether a remembered device has a live connection.

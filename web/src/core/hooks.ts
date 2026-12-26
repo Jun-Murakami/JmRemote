@@ -140,6 +140,11 @@ export function useActiveInstance(): ActiveInstance {
   return { info, missing, leave, identify };
 }
 
+/** True when the list opened this synth from its preset name: start in the preset browser. */
+export function useStartInPresets(): boolean {
+  return useRemoteStore((s) => s.startInPresets);
+}
+
 /** The product's structured state (`instance.snapshot.state` with `state.update` patches merged). */
 export function useInstanceState(): JsonObject | undefined {
   return useRemoteStore((s) => s.snapshot?.state);

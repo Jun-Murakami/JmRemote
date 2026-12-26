@@ -1,6 +1,12 @@
 import Box from '@mui/material/Box';
 import { useState } from 'react';
-import { ControlScreen, useActiveInstance, useInstanceState, useInvokeCommand } from '../../core';
+import {
+  ControlScreen,
+  useActiveInstance,
+  useInstanceState,
+  useInvokeCommand,
+  useStartInPresets,
+} from '../../core';
 import { BrowserScreen } from '../presetBrowser/BrowserScreen';
 import { TEXT_MUTED } from '../presetBrowser/parts';
 import { SYNTH81Z_BROWSER_THEME, useSynth81zBrowser, useSynth81zPartVoicePicker } from './browser';
@@ -16,7 +22,7 @@ import { kindOfMode, readSynth81zState } from './state';
 // Synth81Z on the phone: the editor (the loaded voice's or performance's name on top; a tap opens
 // the preset browser; the SINGLE / PERFORMANCE tabs switch the mode) and the preset browser as a
 // screen of its own: the list of the plugin's current mode (Voices in SINGLE, Performances in
-// PERFORMANCE).
+// PERFORMANCE). Opened from the preset name in the plugin list, it starts in the browser.
 
 function Synth81zBrowser({ onBack }: { onBack: () => void }) {
   const { view, kind, b } = useSynth81zBrowser();
@@ -141,7 +147,9 @@ function EditorScreen({
 
 export function Synth81zView() {
   // The editor, the browser of the current mode, or the Voice browser picking a part's voice.
-  const [screen, setScreen] = useState<'editor' | 'browser' | { pickPart: number }>('editor');
+  const [screen, setScreen] = useState<'editor' | 'browser' | { pickPart: number }>(
+    useStartInPresets() ? 'browser' : 'editor',
+  );
   // The pages stay as they were while the browser is open, one for each mode.
   const [singlePage, setSinglePage] = useState<EditorPage>('full');
   const [performancePage, setPerformancePage] = useState<EditorPage>('mixer');

@@ -264,6 +264,12 @@
         "trackColor": {
           "$ref": "#/definitions/TrackColor"
         },
+        "presetName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "シンセが今読み込んでいるプリセットの名前（ハブが状態の current から取る）。プリセットのない製品と、名前がないときは付かない。"
+        },
         "nickname": {
           "type": "string",
           "maxLength": 64

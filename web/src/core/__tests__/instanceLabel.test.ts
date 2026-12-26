@@ -47,6 +47,11 @@ describe('instanceLabel', () => {
     }
   });
 
+  it('has the preset name of a synth, and none for the others', () => {
+    expect(instanceLabel({ ...base, presetName: 'Soft Pad' }).presetName).toBe('Soft Pad');
+    expect(instanceLabel(base).presetName).toBeUndefined();
+  });
+
   it('uses the plugin type when the plugin has no name', () => {
     expect(instanceLabel({ ...base, pluginName: '' }).pluginName).toBe('mixcompare');
   });

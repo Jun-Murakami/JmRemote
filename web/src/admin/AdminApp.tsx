@@ -806,9 +806,20 @@ function PluginRow({ inst: i }: { inst: PublicInstanceInfo }) {
       </Box>
       <ProductIcon pluginType={i.pluginType} size={28} />
       <Box sx={{ flex: 1, minWidth: 0 }}>
-        <Typography variant="body2" noWrap sx={{ fontWeight: 600 }}>
-          {i.pluginName}
-        </Typography>
+        <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1 }}>
+          <Typography
+            variant="body2"
+            noWrap
+            sx={{ fontWeight: 600, flexShrink: i.presetName ? 0 : 1, maxWidth: '100%' }}
+          >
+            {i.pluginName}
+          </Typography>
+          {i.presetName && (
+            <Typography variant="caption" color="textSecondary" noWrap sx={{ minWidth: 0 }}>
+              {i.presetName}
+            </Typography>
+          )}
+        </Box>
         <Typography
           variant="caption"
           color="textSecondary"

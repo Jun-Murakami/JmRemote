@@ -25,6 +25,7 @@ export const DEMO_INFO: PublicInstanceInfo = {
   pluginName: 'Synth81Z',
   trackName: 'FM Keys',
   trackColor: '#3a7bd5',
+  presetName: 'Tine Piano',
   nickname: '',
   format: 'Demo',
   schemaHash: 'demo-synth81z-v1',

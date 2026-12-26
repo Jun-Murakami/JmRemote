@@ -4,6 +4,8 @@ import type { PublicInstanceInfo } from '../protocol/types';
 export interface InstanceLabel {
   /** Plugin name: the large text of an instance card. */
   pluginName: string;
+  /** The preset a synth has loaded (not on other products). */
+  presetName?: string;
   /** The DAW track (or the plugin's own nickname), or "(No Track Name #7)". */
   track: string;
   /** True when `track` is the "(No Track Name #n)" placeholder (shown in italics). */
@@ -28,6 +30,7 @@ export function instanceLabel(info: PublicInstanceInfo): InstanceLabel {
   const shortId = `#${info.instanceShortId}`;
   return {
     pluginName: info.pluginName || info.pluginType,
+    presetName: info.presetName || undefined,
     track: track || `(No Track Name ${shortId})`,
     placeholder: !track,
     shortId,

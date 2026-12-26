@@ -158,6 +158,7 @@ const view: HubView = {
         pluginName: 'Synth-80',
         trackName: 'Pad',
         trackColor: '#8e4ec6',
+        presetName: 'Soft Pad',
         nickname: '',
         format: 'CLAP',
         schemaHash: 's80',

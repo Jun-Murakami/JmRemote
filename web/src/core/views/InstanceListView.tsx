@@ -20,6 +20,7 @@ import FilterCenterFocusIcon from '@mui/icons-material/FilterCenterFocus';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
+import ButtonBase from '@mui/material/ButtonBase';
 import IconButton from '@mui/material/IconButton';
 import Paper from '@mui/material/Paper';
 import Snackbar from '@mui/material/Snackbar';
@@ -45,6 +46,12 @@ export function InstanceListView() {
   const notice = useRemoteStore((s) => s.listNotice);
   const dismissNotice = useRemoteStore((s) => s.dismissListNotice);
   const ids = instances.map((i) => i.instanceId);
+  const open = (instanceId: string, presets: boolean) =>
+    switchScreen(
+      'forward',
+      () => selectInstance(instanceId, { presets }),
+      () => useRemoteStore.getState().snapshot !== null,
+    );
 
   // The whole card (except its buttons) is the drag handle. Touch: hold briefly, so a swipe
   // still scrolls the list; mouse: move a few pixels. Keyboard: focus the ≡ handle, Space.
@@ -126,13 +133,8 @@ export function InstanceListView() {
                     onIdentify={() =>
                       invokeCommand({ command: 'ui.identify', args: {} }, inst.instanceId)
                     }
-                    onOpen={() =>
-                      switchScreen(
-                        'forward',
-                        () => selectInstance(inst.instanceId),
-                        () => useRemoteStore.getState().snapshot !== null,
-                      )
-                    }
+                    onOpen={() => open(inst.instanceId, false)}
+                    onOpenPresets={() => open(inst.instanceId, true)}
                   />
                 ))}
               </Stack>
@@ -180,10 +182,13 @@ function InstanceCard({
   inst,
   onIdentify,
   onOpen,
+  onOpenPresets,
 }: {
   inst: PublicInstanceInfo;
   onIdentify: () => void;
   onOpen: () => void;
+  /** The preset name was tapped: straight to the synth's preset browser. */
+  onOpenPresets: () => void;
 }) {
   const label = instanceLabel(inst);
   const {
@@ -230,9 +235,46 @@ function InstanceCard({
     >
       <ProductIcon pluginType={inst.pluginType} size={34} />
       <Box sx={{ flex: 1, minWidth: 0 }}>
-        <Typography variant="subtitle1" noWrap sx={{ fontWeight: 700 }}>
-          {label.pluginName}
-        </Typography>
+        {/* A long preset name is cut off; the plugin name beside it is not. */}
+        <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1 }}>
+          <Typography
+            variant="subtitle1"
+            noWrap
+            sx={{ fontWeight: 700, flexShrink: label.presetName ? 0 : 1, maxWidth: '100%' }}
+          >
+            {label.pluginName}
+          </Typography>
+          {label.presetName && (
+            <ButtonBase
+              disableRipple
+              onClick={onOpenPresets}
+              title="Browse presets"
+              {...keepFromDrag}
+              sx={{
+                minWidth: 0,
+                color: 'text.secondary',
+                touchAction: 'manipulation',
+                borderRadius: 0.5,
+                '&:hover, &:active': { color: 'text.primary' },
+                '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main' },
+                // The text is small: the tap area reaches past it, over the line below as well.
+                '&::after': {
+                  content: '""',
+                  position: 'absolute',
+                  top: -12,
+                  bottom: -12,
+                  left: -8,
+                  right: -8,
+                  minWidth: 44,
+                },
+              }}
+            >
+              <Typography variant="caption" noWrap>
+                {label.presetName}
+              </Typography>
+            </ButtonBase>
+          )}
+        </Box>
         <Typography variant="caption" color="textSecondary" noWrap component="div">
           <Box component="span" sx={label.placeholder ? { fontStyle: 'italic' } : undefined}>
             {label.track}
@@ -251,7 +293,14 @@ function InstanceCard({
           size="small"
           variant="contained"
           onClick={onOpen}
-          sx={{ fontWeight: 700, touchAction: 'manipulation' }}
+          // As tall as the icon button beside it, and only as wide as the word needs.
+          sx={{
+            alignSelf: 'stretch',
+            minWidth: 0,
+            px: 1,
+            fontWeight: 700,
+            touchAction: 'manipulation',
+          }}
         >
           Open
         </Button>

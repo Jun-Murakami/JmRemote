@@ -79,6 +79,29 @@ describe('phone views', () => {
     act(() => useRemoteStore.setState({ instances: [], invokeCommand: before }));
   });
 
+  it("a synth's card shows its preset beside the name, in smaller grey text", () => {
+    const synth = {
+      instanceId: 'i1',
+      instanceShortId: 1,
+      pluginType: 'synth80',
+      pluginName: 'Synth-80',
+      trackName: 'Pad',
+      presetName: 'Soft Pad',
+      nickname: '',
+      format: 'VST3',
+      schemaHash: 'x',
+    };
+    act(() => useRemoteStore.setState({ phase: 'connected', instances: [synth] }));
+    render(<InstanceListView />);
+    const textOf = (text: string) =>
+      [...container.querySelectorAll('.MuiTypography-root')].find((e) => e.textContent === text);
+    const name = textOf('Synth-80') as Element;
+    const preset = textOf('Soft Pad')?.closest('button') as Element;
+    expect(preset.parentElement).toBe(name.parentElement);
+    expect(getComputedStyle(preset).color).toBe('rgb(160, 160, 160)'); // text.secondary
+    act(() => useRemoteStore.setState({ instances: [] }));
+  });
+
   it('waiting for the hub shows grey "Reconnecting…" and no spinner', () => {
     act(() => useRemoteStore.setState({ phase: 'reconnecting' }));
     render(<PairingView demoInstances={[]} />);

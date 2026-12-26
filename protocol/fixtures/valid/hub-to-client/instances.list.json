@@ -24,6 +24,17 @@
         "nickname": "",
         "format": "CLAP",
         "schemaHash": "mixcompare-3.0.10"
+      },
+      {
+        "instanceId": "3b7e5a90-1c2d-4f6e-8a9b-0c1d2e3f4a5b",
+        "instanceShortId": 9,
+        "pluginType": "synth80",
+        "pluginName": "Synth-80",
+        "trackName": "Lead Synth",
+        "presetName": "Soft Pad",
+        "nickname": "",
+        "format": "VST3",
+        "schemaHash": "synth80-1.5.0"
       }
     ]
   }

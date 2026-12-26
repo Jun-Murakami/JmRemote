@@ -1039,6 +1039,10 @@ export interface PublicInstanceInfo {
    */
   trackName: string;
   trackColor?: TrackColor;
+  /**
+   * シンセが今読み込んでいるプリセットの名前（ハブが状態の current から取る）。プリセットのない製品と、名前がないときは付かない。
+   */
+  presetName?: string;
   nickname: string;
   format: string;
   schemaHash: string;

@@ -31,6 +31,7 @@ export {
   useParamIds,
   useParamSelect,
   useRequestCommand,
+  useStartInPresets,
 } from './hooks';
 export { type InstanceLabel, instanceLabel } from './instanceLabel';
 export { enumIndex, enumNorm, isOn } from './params';

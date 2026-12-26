@@ -83,6 +83,8 @@ interface RemoteStoreState {
    */
   activeInstance: PublicInstanceInfo | null;
   activeInstanceMissing: boolean;
+  /** The open instance was opened from its preset name: its view starts in the preset browser. */
+  startInPresets: boolean;
   /**
    * Why the phone went back to the list by itself; the list says so (until dismissed or another
    * plugin is opened).
@@ -108,7 +110,8 @@ interface RemoteStoreState {
   enterDemoMode: (instances: readonly DemoInstance[]) => void;
   /** Back to where the connection stands. */
   exitDemoMode: () => void;
-  selectInstance: (instanceId: string) => void;
+  /** Opens a plugin; `presets`: a synth starts in its preset browser instead of the editor. */
+  selectInstance: (instanceId: string, options?: { presets?: boolean }) => void;
   leaveInstance: () => void;
   dismissListNotice: () => void;
   beginParam: (paramId: string) => void;
@@ -713,7 +716,9 @@ function openWebSocket(intent: ConnectIntent) {
       }
       return;
     }
-    useRemoteStore.setState({ phase: 'reconnecting' });
+    // The open view is mounted again after the reconnect; it then starts in the editor as usual
+    // (the user may have left the browser long ago).
+    useRemoteStore.setState({ phase: 'reconnecting', startInPresets: false });
     const delay = reconnectBackoffMs;
     reconnectBackoffMs = Math.min(5000, reconnectBackoffMs * 2);
     reconnectTimer = window.setTimeout(() => {
@@ -763,6 +768,7 @@ export const useRemoteStore = create<RemoteStoreState>((set, get) => ({
   activeInstanceId: null,
   activeInstance: null,
   activeInstanceMissing: false,
+  startInPresets: false,
   listNotice: null,
   snapshot: null,
   params: {},
@@ -845,10 +851,10 @@ export const useRemoteStore = create<RemoteStoreState>((set, get) => ({
     if (get().demo) set(endDemo());
   },
 
-  selectInstance: (instanceId: string) => {
+  selectInstance: (instanceId, { presets = false } = {}) => {
     const st = get();
     cancelClosedCheck();
-    if (st.listNotice) set({ listNotice: null });
+    set({ listNotice: null, startInPresets: presets });
     if (st.demo) {
       const demo = demoInstances.find((d) => d.info.instanceId === instanceId);
       if (!demo) return;

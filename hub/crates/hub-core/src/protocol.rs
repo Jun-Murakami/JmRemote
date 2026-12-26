@@ -277,6 +277,7 @@ fn valid_id(s: &str) -> bool {
 
 /// Longest `trackName` the schema allows (code points).
 pub const MAX_TRACK_NAME_CHARS: usize = 128;
+pub const MAX_PRESET_NAME_CHARS: usize = 128;
 
 /// `TrackColor`: lower-case `#rrggbb`.
 pub fn valid_track_color(s: &str) -> bool {
@@ -599,6 +600,9 @@ pub struct PublicInstanceInfo {
     /// `#rrggbb`; omitted when the DAW gave no colour.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub track_color: String,
+    /// The preset a synth has loaded; omitted for products without presets.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub preset_name: String,
     pub nickname: String,
     pub format: String,
     pub schema_hash: String,

@@ -165,7 +165,7 @@
 }
 ```
 
-- `patch` の中身は製品ごとの State 定義に従う（スキーマの `MixCompareState` / `TinyVuState`）。ハブは中身を解釈せず、トップレベルのキー単位で上書きマージする。
+- `patch` の中身は製品ごとの State 定義に従う（スキーマの `MixCompareState` / `TinyVuState`）。ハブは中身を解釈せず、トップレベルのキー単位で上書きマージする（例外は一覧に出すシンセのプリセット名だけ。§4.2 の `presetName`）。
 - TinyVU（`pluginType: "tinyvu"`）の状態は `{ "numChannels": 1 | 2 }` だけで、メインバスのチャンネル数が変わったときに送る。メーターは `levelFields` の `rmsDbL` / `rmsDbR`（短い窓の RMS、dBFS、無音は -120）で、VU の弾道はスマホ側で計算する。固有コマンドはない（`ui.identify` のみ）。
 - Synth-80（シンセ本体、`pluginType: "synth80"`）の状態は `Synth80State`。プリセットブラウザの分と、エフェクトラックのノブ定義 `fxMeta`（Synth-80 FX と同じ `Synth80FxMeta`。古いプラグインには無い）。
   - パラメータはエディタの全部（196 個、並びと名前は `web/src/products/synth80/params.ts` の `allParamIds()`）。トーンのパラメータと演奏系（OCT SHIFT〜MOD & AFTER TOUCH）は `UPPER_<名前>` / `LOWER_<名前>`（例 `UPPER_VCF_CUTOFF`・`LOWER_ASSIGN_MODE`）、共通のものは `MASTER_VOLUME`・`KEY_MODE`・`OVERSAMPLING`・`EFFECT_LOCK` など、エフェクトラックは Synth-80 FX と同じ `SLOTn_*`・`FX_MASTER_BYPASS`・`PATCH_VOLUME`。
@@ -335,6 +335,7 @@
 ```
 
 - `trackColor` は DAW が色を伝えたときだけ付く。スマホは `#rrggbb` 以外の値を CSS に渡さない。
+- `presetName` はシンセ（`synth80` / `synth81z`）が今読み込んでいるプリセットの名前。ハブが状態の `current` から取り（Synth81Z は `mode` の側）、トラック名と同じく制御文字と BiDi 制御文字を取り除く。プラグインは別に送らない。名前がないときと他の製品では付かない。ロードで変わると、画面を開いていないスマホにも `instances.list` を送り直す。
 
 ```json
 // Client → Hub（購読開始）

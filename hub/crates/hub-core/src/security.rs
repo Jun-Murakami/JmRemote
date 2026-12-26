@@ -74,6 +74,11 @@ pub fn sanitize_track_name(raw: &str, max_chars: usize) -> String {
     sanitize_label(raw, max_chars)
 }
 
+/// As [`sanitize_track_name`], for the preset name in the instance list.
+pub fn sanitize_preset_name(raw: &str, max_chars: usize) -> String {
+    sanitize_label(raw, max_chars)
+}
+
 fn sanitize_label(raw: &str, max_chars: usize) -> String {
     let cleaned: String = raw
         .chars()

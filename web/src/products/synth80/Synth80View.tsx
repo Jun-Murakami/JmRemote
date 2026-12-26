@@ -1,6 +1,6 @@
 import Box from '@mui/material/Box';
 import { useState } from 'react';
-import { ControlScreen, useInstanceState } from '../../core';
+import { ControlScreen, useInstanceState, useStartInPresets } from '../../core';
 import { BrowserScreen } from '../presetBrowser/BrowserScreen';
 import { SYNTH80_BROWSER_THEME } from '../presetBrowser/parts';
 import { useSynth80Browser } from './browser';
@@ -15,7 +15,7 @@ import { readSynth80State } from './state';
 
 // Synth-80 on the phone: the editor (its patch name always on top; a tap opens the preset browser)
 // and the preset browser as a screen of its own (the shared browser of presetBrowser/, with LOAD TO
-// and the MODE chips).
+// and the MODE chips). Opened from the preset name in the plugin list, it starts in the browser.
 
 /** The value box also takes the MKS-80 panel's 0-100 (the plugin's default entry mode). */
 const SYNTH80_ENTRY = { panelValues: true };
@@ -80,7 +80,9 @@ function EditorScreen({
 }
 
 export function Synth80View() {
-  const [screen, setScreen] = useState<'editor' | 'browser'>('editor');
+  const [screen, setScreen] = useState<'editor' | 'browser'>(
+    useStartInPresets() ? 'browser' : 'editor',
+  );
   // The tone being edited and the page stay as they were while the browser is open.
   const [slot, setSlot] = useState<ToneSlot>('upper');
   const [mode, setMode] = useState<EditorMode>('full');

@@ -124,7 +124,7 @@ describe('remoteStore on the wire', () => {
     sock.serverSend(fixture('sys.pong.json'));
 
     sock.serverSend(fixture('instances.list.json'));
-    expect(store.getState().instances).toHaveLength(2);
+    expect(store.getState().instances).toHaveLength(3);
 
     // Reorder: shown at once and sent to the hub; the same order again sends nothing
     const listed = store.getState().instances.map((i) => i.instanceId);
@@ -369,8 +369,11 @@ describe('remoteStore on the wire', () => {
 
       // Right after a reconnect the plugins may still be reconnecting: wait the longer grace.
       sock.serverSend(fullList);
-      store.getState().selectInstance(INSTANCE_ID);
+      store.getState().selectInstance(INSTANCE_ID, { presets: true });
+      expect(store.getState().startInPresets).toBe(true);
       sock.serverDrop();
+      // The view is mounted again after the reconnect: in the editor, not in the browser.
+      expect(store.getState().startInPresets).toBe(false);
       vi.advanceTimersByTime(500);
       sock = lastSocket();
       sock.serverOpen();

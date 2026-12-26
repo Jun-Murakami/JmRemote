@@ -178,6 +178,7 @@ mod tests {
             plugin_name: "P".into(),
             track_name: String::new(),
             track_color: String::new(),
+            preset_name: String::new(),
             nickname: String::new(),
             format: String::new(),
             schema_hash: "h".into(),

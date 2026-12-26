@@ -23,6 +23,7 @@ export const DEMO_INFO: PublicInstanceInfo = {
   pluginName: 'Synth-80',
   trackName: 'Lead Synth',
   trackColor: '#d5503a',
+  presetName: 'Sync Lead',
   nickname: '',
   format: 'Demo',
   schemaHash: 'demo-synth80-v1',
