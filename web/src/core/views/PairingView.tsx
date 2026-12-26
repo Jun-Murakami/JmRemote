@@ -10,6 +10,7 @@ import { type FormEvent, useState } from 'react';
 import { monoFontFamily } from '../../design';
 import { AddToHomeScreenButton } from '../components/AddToHomeScreen';
 import { DisplayDiagnostics, StaleHomeScreenNotice } from '../components/HomeScreenNotice';
+import { ScanQrButton } from '../components/ScanQrButton';
 import { insetSurface } from '../components/surfaces';
 import type { DemoInstance } from '../demo/types';
 import { isStandaloneApp, normalizePairCode } from '../pairCode';
@@ -25,7 +26,7 @@ export function PairingView({ demoInstances }: PairingViewProps) {
   const approvalCode = useRemoteStore((s) => s.approvalCode);
   const errorMessage = useRemoteStore((s) => s.errorMessage);
   const enterDemoMode = useRemoteStore((s) => s.enterDemoMode);
-  // A Home Screen app cannot scan the QR code: the typed code is its way in.
+  // The Camera app opens the QR code in Safari, not here: the Home Screen app reads a photo of it.
   const [standalone] = useState(isStandaloneApp);
   const demoButton = (
     <Button
@@ -128,9 +129,10 @@ export function PairingView({ demoInstances }: PairingViewProps) {
               )}
               <Typography variant="body2" color="textSecondary" sx={{ lineHeight: 1.6 }}>
                 {standalone
-                  ? 'Enter the code shown under the QR code in JmRemote Hub on your computer.'
+                  ? 'Take a photo of the QR code in JmRemote Hub on your computer, or enter the code shown under it.'
                   : "Start JmRemote Hub on your computer and scan the QR code it shows with your phone's camera, or enter the code shown under it."}
               </Typography>
+              {standalone && <ScanQrButton />}
               <PairCodeForm />
               {demoButton}
               <AddToHomeScreenButton />

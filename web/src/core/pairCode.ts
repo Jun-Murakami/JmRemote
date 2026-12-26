@@ -1,6 +1,5 @@
-// The pairing code the hub window shows under the QR code (docs/02 §4.1): for a JmRemote page
-// added to the Home Screen, which cannot scan the QR code (the camera needs https, and a QR
-// scanned with the Camera app opens Safari, whose storage the Home Screen app does not share).
+// The pairing code the hub window shows under the QR code (docs/02 §4.1): for when the QR code
+// cannot be scanned. The Home Screen app can also read a photo of the QR code (core/qrPhoto.ts).
 
 /** Crockford base32: no I, L, O or U. Same alphabet as the hub. */
 const ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
