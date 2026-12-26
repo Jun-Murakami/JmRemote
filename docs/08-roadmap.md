@@ -219,8 +219,8 @@ PoV（[07](07-pov-report.md)）を受けて本開発へ移行する。メンテ�
 | Web | http なので PWA のインストールと Service Worker は使えない。ハブが止まっているときにホーム画面のアイコンを開くと、ブラウザのエラー画面になる | HTTPS（Capacitor 化など）を入れるとき |
 | Web | スマホの側から「このコンピュータを忘れる」操作がない（PC の Forget か、ブラウザのデータ削除で消える） | 要望次第 |
 | 実機 | 覚えた端末の自動再接続を実機（iPhone / Android）で未確認。in-app ブラウザ（http・`crypto.subtle` なし）と開発用 CLI では、ペアリング・照合コードの一致・再読み込みでの自動接続・ハブ再起動後の接続・Forget を確認済み | 実機確認 |
-| C++（macOS） | サンドボックスのホスト（GarageBand など）では、プラグインがハブを見つけられない見込み（実機では未確認）。`ClientImpl.cpp` の `discoverLocalHub` が `getenv("HOME")` から `hub.json` のパスを作るが、サンドボックスの中の `HOME` はコンテナ（`~/Library/Containers/<アプリ>/Data`）を指す。「Remote: Auto」のまま変わらないはず。直す案は `getpwuid(getuid())->pw_dir` で本当のホームを使うこと。ただし、読めるかどうかは次の行の宣言による | [10](10-macos-handoff.md) §5 の確認のあと |
-| Synth80 / Synth81Z（macOS） | AU の `Info.plist` が `sandboxSafe: true` だけで、`resourceUsage`（`network.client` とファイル読み取りの例外）を宣言していない。JUCE の 6 製品の AU にはある。上の行と合わせて、サンドボックスのホストで Remote がつながらない見込み（未確認） | 同上 |
+| C++（macOS） | サンドボックスのホスト（GarageBand など）でハブを見つけられない見込みだった点は修正済み、実機では未確認。サンドボックスの中の `HOME` はコンテナ（`~/Library/Containers/<アプリ>/Data`）を指すので、`discoverLocalHub` はその場合だけ本当のホームの `hub.json` を見る（`homeOutsideContainer`）。読めるかどうかは、ホストのサンドボックスが許すかどうかによる | [10](10-macos-handoff.md) §5 の確認 |
+| Synth80 / Synth81Z（macOS） | AU の `Info.plist` が `sandboxSafe: true` だけで、`resourceUsage`（`network.client`・`temporary-exception.files.all.read-write`）を宣言していない。Apple の説明（TN2247）では、`sandboxSafe` はファイルにもネットワークにも触らない AU のための宣言なので、実態と合わない。JUCE の 6 製品と同じ宣言に変えると、GarageBand で「セキュリティ設定を下げる」確認が新しく出ることがあり、`audio-unit-host` の権限を持たないサンドボックスのホストでは読み込めなくなるため、GarageBand で確かめてから決める。Logic では今の宣言で問題の報告はない。また、プリセットなどの保存先も `HOME` から作るので、GarageBand ではコンテナの中になり、ほかの DAW と共有されない見込み（未確認） | 同上 |
 
 ## 未決事項（v1.2 で新たに出たもの）
 

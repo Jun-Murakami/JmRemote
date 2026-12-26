@@ -188,7 +188,11 @@ cmake --build build-remote --config Release \
 - サンドボックスのホストで動くか：GarageBand、Logic Pro で AU を別プロセスで動かす設定など。
   - `~/Library/Application Support/JmRemote/hub.json` を読めない、または `127.0.0.1` に繋がらない可能性がある。
   - その場合は「Remote: Auto」（`hub.json` が読めない）か「Remote: Waiting」（ハブは見つかったが接続できない）のまま変わらないはず。どちらだったかを記録する。
-  - コードを読んだ限りでは「Auto」のままになる見込み（[08](08-roadmap.md) の「既知の課題」）。
+  - **GarageBand ではシンセ（Synth-80）を先に試す**。セキュリティ設定を下げるかどうかは GarageBand 全体の設定らしく、JUCE の製品で先に下げると、シンセの宣言だけで足りるかどうかが分からなくなる。ハブを起動しておき、次を記録する。
+    1. Synth-80 を挿したとき、「セキュリティ設定を下げる」確認が出るか。
+    2. Remote が ON になるか、Auto のままか。Auto のままなら、AU の宣言を JUCE の 6 製品と同じにする（[08](08-roadmap.md) の「既知の課題」）。
+    3. プリセットの一覧に、ほかの DAW で保存したものが出るか。
+    4. 続けて ZeroEQ を挿し、1 と 2 を同じように見る。
 - Remote ボタン：
   - OFF / Auto / Waiting / ON の表示と、押したときの動き。
   - ハブが動いていないときの入手案内のダイアログ。

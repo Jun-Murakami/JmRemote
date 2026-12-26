@@ -49,6 +49,15 @@ namespace detail {
 std::array<uint8_t, 20> sha1(const uint8_t* data, size_t len);
 std::string base64Encode(const uint8_t* data, size_t len);
 std::vector<uint8_t> buildMaskedClientFrame(uint8_t opcode, const uint8_t* payload, size_t len, const uint8_t maskKey[4]);
+
+// In a sandboxed host (GarageBand) HOME is the host's container,
+// <home>/Library/Containers/<bundle id>/Data. The hub runs outside the sandbox and writes to the
+// user's own home, so look there. Any other HOME stays as it is: the products' tests point it at a
+// temporary folder to stay away from a running hub.
+std::string homeOutsideContainer(const std::string& home) {
+    const auto pos = home.find("/Library/Containers/");
+    return pos == std::string::npos || pos == 0 ? home : home.substr(0, pos);
+}
 } // namespace detail
 
 namespace {
@@ -106,7 +115,7 @@ bool discoverLocalHub(HubDiscoveryInfo& outInfo) {
     }
 #elif defined(__APPLE__)
     if (const char* home = std::getenv("HOME")) {
-        path = std::string(home) + "/Library/Application Support/JmRemote/hub.json";
+        path = detail::homeOutsideContainer(home) + "/Library/Application Support/JmRemote/hub.json";
     }
 #else
     // An empty XDG_RUNTIME_DIR counts as unset, as in the hub (user_state_dir).

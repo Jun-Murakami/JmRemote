@@ -29,6 +29,12 @@
 #include <string>
 #include <vector>
 
+namespace jmremote {
+namespace detail {
+std::string homeOutsideContainer(const std::string& home);
+} // namespace detail
+} // namespace jmremote
+
 #ifndef JMREMOTE_PROTOCOL_DIR
 #error "JMREMOTE_PROTOCOL_DIR must point at the JmRemote protocol/ directory"
 #endif
@@ -1508,6 +1514,17 @@ struct ScopedEnv {
 
 } // namespace
 
+TEST_CASE(home_outside_a_sandbox_container) {
+    using jmremote::detail::homeOutsideContainer;
+    CHECK_EQ(homeOutsideContainer("/Users/me/Library/Containers/com.apple.garageband10/Data"), std::string("/Users/me"));
+    CHECK_EQ(homeOutsideContainer("/Volumes/Ext/me/Library/Containers/a.b/Data"), std::string("/Volumes/Ext/me"));
+    // Not a container: unchanged.
+    for (const char* home : { "/Users/me", "/tmp/product-tests", "", "/Users/me/Library/Containers",
+                              "/Users/me/Library/Group Containers/x", "/Library/Containers/a.b/Data" }) {
+        CHECK_EQ(homeOutsideContainer(home), std::string(home));
+    }
+}
+
 TEST_CASE(discover_local_hub_parses_hub_json) {
     const fs::path root = fs::temp_directory_path() / "jmremote-client-tests";
 #ifdef _WIN32
@@ -1548,6 +1565,18 @@ TEST_CASE(discover_local_hub_parses_hub_json) {
         CHECK_EQ(info.loopbackPort, static_cast<uint16_t>(18770));
         CHECK(info.lanUrl.empty());
     }
+#ifdef __APPLE__
+    {
+        // A sandboxed host: HOME is its container, the hub's file is in the user's own home.
+        const fs::path container = root / "Library" / "Containers" / "com.example.host" / "Data";
+        fs::create_directories(container, ec);
+        REQUIRE(!ec);
+        ScopedEnv sandboxed("HOME", container.string());
+        jmremote::HubDiscoveryInfo info;
+        CHECK(jmremote::discoverLocalHub(info));
+        CHECK_EQ(info.loopbackPort, static_cast<uint16_t>(18770));
+    }
+#endif
     for (const std::string& bad : {
              std::string(R"({"loopbackPort":0,"localSecret":"s"})"),
              std::string(R"({"loopbackPort":65536,"localSecret":"s"})"),
