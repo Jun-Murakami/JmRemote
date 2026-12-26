@@ -136,7 +136,7 @@ Dialog シリーズの `build_windows_release.ps1` を元にした。署名の�
 | `JmRemoteHub_<version>_Linux_x64.rpm` | Fedora |
 | `JmRemoteHub_<version>_Linux_x64.tar.gz` | そのほか（Arch など）。`~/.local` か `/usr/local` に展開する。WebKitGTK 4.1 は自分で入れる（トレイには libayatana-appindicator も） |
 
-- 配布用は、本物の Linux マシンの上のコンテナで作る（プラグインと同じ）。Ubuntu 22.04 で作るので、必要な glibc は 2.34 以上。`--native` で作ったものは、その PC より古い環境で動かない。
+- 配布用は、必ずコンテナで作る。動かす場所は Linux の実機でも WSL でもよい（必要な glibc はコンテナで決まる）。Ubuntu 22.04 で作るので、必要な glibc は 2.34 以上。`--native` で作ったものは、その PC より古い環境で動かない。
 - WebKitGTK は同梱せず、OS のものを使う（deb / rpm は依存として自動で入る）。AppImage は作らない。同梱した WebKitGTK が新しい OS の部品と合わず、空のウィンドウになるため。
 - 使うポートは TCP 8765（LAN）。受信を止めるファイアウォールがある環境（openSUSE の既定、ufw を有効にした Ubuntu など）では、利用者が許可する必要がある。
 
