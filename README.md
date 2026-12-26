@@ -24,7 +24,7 @@ The plugins connect to **JmRemote Hub**, a small app on the computer that runs y
 
 ## Set up JmRemote Hub
 
-1. Download the installer for your computer from the [Releases page](https://github.com/Jun-Murakami/JmRemote/releases) and install it.
+1. Download the installer for your computer from the [JmRemote Hub page](https://jun-murakami.web.app/apps/remotehub) and install it.
 2. Start **JmRemote Hub**.
 3. Allow network access when your computer asks:
    - **macOS**: allow local network access (or incoming connections). Without it, the phone cannot connect.
