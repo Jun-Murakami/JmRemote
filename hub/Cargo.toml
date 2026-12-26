@@ -7,7 +7,7 @@ members = [
 ]
 # The Tauri app needs the WebView toolchain (WebView2 / WebKitGTK) and a built
 # web/dist-admin, so plain `cargo build` / `cargo test` / `cargo clippy` at the
-# workspace root skip it. Build it with `-p jmremote-hub-tauri` (see README).
+# workspace root skip it. Build it with `-p jmremote-hub-tauri` (see docs/README.md).
 default-members = [
     "crates/hub-core",
     "apps/hub-cli",

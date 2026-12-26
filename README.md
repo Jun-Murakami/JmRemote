@@ -1,64 +1,140 @@
-# JmRemote — 設計・仕様書（v1.2 / 本開発フェーズ）
+# JmRemote
 
-**JmRemote** は、ローカル LAN 経由でスマートフォン（まずはインストール不要の Web アプリ、将来的に Capacitor 化も可能な設計）から以下のオーディオプラグイン群を双方向リアルタイム制御するためのリモートコントロール基盤です。
+Control your audio plugins from a phone or tablet on the same Wi-Fi. There is no app to install on the phone: it opens a page in its browser.
 
-> **改訂履歴**:
-> - `v1.0` (2026-12-18): 初版作成
-> - `v1.1` (2026-12-18): 4 ロールのマルチエージェントレビュー指摘（全 Blocker / Major）および OQ-01〜OQ-07 の意思決定を反映
-> - `v1.2` (2026-12-18): MixCompare での PoV 結果（[07](docs/07-pov-report.md)）を受けて本開発へ移行。ADR-06〜09（プロトコル単一ソース・フレームワーク確定・統合 3 層構造・製品専用 UI 優先）と ADR-04 改訂（Tauri 早期導入）、ロードマップ（[08](docs/08-roadmap.md)）を追加
+The plugins connect to **JmRemote Hub**, a small app on the computer that runs your DAW, and the phone connects to the hub.
 
-## 対象プラグイン（6 製品）
+## What you can do
 
-| 製品 | フレームワーク | 主なリモート用途 |
-| :--- | :--- | :--- |
-| **MixCompare** | JUCE 8 + WebView | **PoV 最優先対象**。リスニング位置からの HOST/WAV 切替、再生/停止、シーク、トラック選択、HOST/WAV ゲイン・LPF、レベルメーター |
-| **ZeroEQ** | JUCE 8 + WebView | 8 バンド EQ の微調整、バイパス、Pre/Post スペクトラム・Momentary LKFS 表示 |
-| **ZeroComp** | JUCE 8 + WebView | コンプレッサー主要パラメータ調整、GR メーター表示 |
-| **ZeroLimit** | JUCE 8 + WebView | リミッター主要パラメータ調整、出力・GR メーター表示 |
-| **Synth-80** | iPlug2 + WebView | パフォーマンス用マクロ/主要ノブ（Cutoff, Reso, Env, LFO）、プリセット切替、FX バイパス、簡易鍵盤/XY パッド |
-| **Synth81Z** | iPlug2 + WebView | パフォーマンス用主要ノブ、プリセット切替、FX バイパス、簡易鍵盤/XY パッド |
+- See the plugins that are open in your DAW, with their track names.
+- Move their controls from the phone. The plugin, the DAW and the phone always show the same values.
+- Watch the meters from anywhere in the room.
 
-## 確定した基本方針（v1.2）
+| Product | Version |
+| --- | --- |
+| [ZeroEQ](https://github.com/Jun-Murakami/ZeroEQ), [ZeroComp](https://github.com/Jun-Murakami/ZeroComp), [ZeroLimit](https://github.com/Jun-Murakami/ZeroLimit), [TinyVU](https://github.com/Jun-Murakami/TinyVU), [TestTone](https://github.com/Jun-Murakami/TestTone) | 1.5.0 or later |
+| [MixCompare](https://github.com/Jun-Murakami/MixCompare) | 3.5.0 or later |
+| Synth-80, Synth-80 FX, Synth81Z | 1.5.0 or later |
 
-- **ハブ実装**: 独立した **Rust (`axum` + `tokio`)** アプリ。コアロジックは UI 非依存の `hub-core` crate に置き、**本開発の初期段階で Tauri アプリ化**する（トレイ常駐・承認ウィンドウ・QR 表示）。CLI は開発専用として残し、配布しない（QR と承認はターミナルで行う）。管理機能は HTTP で公開しない（ADR-12）。プラグインからの子プロセス自動起動は行わない。
-- **プロトコル**: [`protocol/`](protocol/) の JSON Schema とフィクスチャを唯一の正とし、Rust / TypeScript / C++ の各実装は同じフィクスチャでテストする（ADR-06）。
-- **フレームワーク**: MixCompare / ZeroEQ / ZeroComp / ZeroLimit は **JUCE を継続**（OSS のため）、Synth-80 / Synth81Z は iPlug2（ADR-07）。
-- **プラグイン側クライアント**: ゼロ外部依存の自前最小 RFC 6455 クライアント（C++17・平文 `ws://127.0.0.1` 専用・PIMPL 隠蔽）。各プラグインからは CMake `FetchContent`（タグ固定）で取り込み、手元の開発時だけ `FETCHCONTENT_SOURCE_DIR_JMREMOTE` でローカルの JmRemote に差し替える。製品固有の結線は各プラグインのリポジトリに置く（ADR-08）。
-- **スマホ UI**: 製品ごとの専用 UI を主役とする（PoV で最も評価が高かった点。ADR-09）。
-- **セキュリティ**: 単一プライベート IPv4 明示バインド（`0.0.0.0` 禁止）、ユーザー専用領域への原子的ロックファイル配置、256-bit `pairToken`＋PC 側承認、`sessionToken` は JS メモリ限定＋同時 1 接続・再接続時ローテーション。
+## What you need
 
-## ドキュメント一覧
+- **JmRemote Hub** for macOS, Windows or Linux, on the same computer as your DAW.
+- A phone or tablet on the same Wi-Fi as that computer.
+- One or more of the plugins above.
 
-| ファイル | 内容 | 主な担当ロール |
-| :--- | :--- | :--- |
-| [docs/01-architecture.md](docs/01-architecture.md) | 全体アーキテクチャ、独立ハブ構成（Rust / Tauri 拡張）、モノレポ構成、ADR | Architect / Tech Lead |
-| [docs/02-protocol.md](docs/02-protocol.md) | WebSocket プロトコル v1（JSON 制御 + Binary メーター）、全メッセージスキーマ、ジェスチャー参照カウント | Architect / Backend / Frontend |
-| [docs/03-security.md](docs/03-security.md) | 脅威モデル、認証・トークンローテーション、Origin/Host 検証、最小権限、誠実なユーザー説明文言 | Security Reviewer |
-| [docs/04-plugin-integration.md](docs/04-plugin-integration.md) | C++ 自前 WS クライアント、Single-Consumer 解消、MixCompare 実 APVTS 整合、iPlug2 同期、RT 安全性 | C++ / Audio DSP Engineer |
-| [docs/05-frontend-pov.md](docs/05-frontend-pov.md) | スマホ Web アプリ PoV UI/UX、iOS Safari 非 Secure Context 対策、Canvas 最適化、Capacitor 移行パス | Frontend / UX Engineer |
-| [docs/06-review-checklist.md](docs/06-review-checklist.md) | マルチエージェント・レビューチェックリスト、OQ-01〜07 決定記録、レビューログ | All Reviewers / QA |
-| [docs/07-pov-report.md](docs/07-pov-report.md) | MixCompare での PoV 結果、守るべき体験、本開発の受け入れ基準、PoV コードの課題 | All |
-| [docs/08-roadmap.md](docs/08-roadmap.md) | 本開発のフェーズ・作業順序・完了条件・既知の課題 | Tech Lead |
-| [docs/09-hub-distribution.md](docs/09-hub-distribution.md) | Tauri 版ハブのビルド・振る舞い・署名と配布の手順 | Tech Lead / Release |
-| [docs/10-macos-handoff.md](docs/10-macos-handoff.md) | macOS での実機確認の引き継ぎ（コードの取り出し方・ビルド・macOS 固有の確認項目・結果の渡し方） | Mac で作業するエージェント |
-| [docs/11-device-test-checklist.md](docs/11-device-test-checklist.md) | ハブ・スマホ・8 製品の実機確認チェックリスト（2026-12-21-9 時点） | QA |
-| [protocol/README.md](protocol/README.md) | プロトコル v1 の正（JSON Schema・フィクスチャ）と互換性ルール | Architect / 全実装者 |
+## Set up JmRemote Hub
 
-## リポジトリ構成とビルド
+1. Download the installer for your computer from the [Releases page](https://github.com/Jun-Murakami/JmRemote/releases) and install it.
+2. Start **JmRemote Hub**.
+3. Allow network access when your computer asks:
+   - **macOS**: allow local network access (or incoming connections). Without it, the phone cannot connect.
+   - **Windows**: allow **private networks** only. If your Wi-Fi is set to *Public* in Windows, the phone may not connect.
 
-| ディレクトリ | 中身 | 主なコマンド |
-| :--- | :--- | :--- |
-| `protocol/` | JSON Schema（`schema/`）とフィクスチャ（`fixtures/`） | — （各実装のテストから参照） |
-| `hub/` | Rust ワークスペース（`crates/hub-core`, `apps/hub-cli`, `apps/hub-tauri`） | `cargo test`（先に `web` で `bun run build`）。Tauri 版は `bun run build:admin` のあと `cargo build -p jmremote-hub-tauri`（[09](docs/09-hub-distribution.md)） |
-| `cpp/jmremote-client/` | C++17 WS クライアント | `cmake -S cpp -B build -DJMREMOTE_BUILD_TESTS=ON` → `cmake --build build` → `ctest --test-dir build -C Debug`（アダプタのテストも走る） |
-| `cpp/adapters/juce/` | JUCE アダプタ（ヘッダオンリー） | 各プラグインのビルドで使用 |
-| `cpp/adapters/iplug2/` | iPlug2 アダプタ（ヘッダオンリー。Synth-80 FX） | 各プラグインのビルドで使用。テストは上の `cpp` のビルドで走る |
-| `web/` | スマホ向け React アプリ（`index.html`）とハブ管理画面（`admin.html`）。共通デザインは `src/design/`（Zero シリーズ準拠） | `bun install` → `bun run build` / `bun run build:admin` / `bun run test:run`。管理画面の見た目確認は `bun run dev:admin-preview` |
+Closing the window does not quit the hub. It keeps running in the menu bar (macOS) or the system tray (Windows and Linux). On Linux desktops without a system tray, the window is minimized instead. To quit, click **Quit JmRemote Hub** in the window or in the menu bar / tray menu.
 
-PoV 時点のスナップショットはタグ `pov-0.1` に残してある。
+Turn on **Start at login** at the bottom left if you want the hub to be ready whenever you use your computer.
 
-ハブの配布用ビルドは、Windows（署名付き）が `build_windows.ps1`、Linux（deb / rpm / tar.gz）が `build_linux.sh`、macOS（署名・公証付きの pkg / zip）が `build_macos.zsh`（[09](docs/09-hub-distribution.md) §4）。
+## Pair your phone
 
-## ライセンス
+You do this once for each device.
 
-MIT License（[LICENSE](LICENSE)）。ハブが同梱する第三者のライセンス表記は、ハブの画面右上のクレジットから開くダイアログで読める（ADR-14）。
+1. On the computer, open the JmRemote Hub window. It shows a QR code under **Pair a device**.
+2. Scan the QR code with the phone's camera and open the link. If you cannot scan it, open the address shown in the hub window (for example `http://192.168.1.20:8765`) and enter the 8-character code shown next to the QR code.
+3. The phone shows a 6-digit code, and a **Connection request** appears in the hub window. Check that both show the **same code**, then click **Approve** on the computer. Approve within a minute, or the request expires.
+
+Leave **Remember this device** on to connect without the QR code next time.
+
+A QR code works once and expires after 5 minutes. Click **Renew QR code** to get a new one.
+
+## Add JmRemote to the Home Screen (recommended)
+
+Once the connection works, we recommend adding JmRemote to your phone's Home Screen. You can then open it by tapping its icon. On iPhone and iPad it also opens full screen, without the address bar, which leaves more room for the controls.
+
+**iPhone and iPad (Safari)**
+
+1. On the JmRemote page, tap **•••** next to the address bar, then **Share**. In older iOS versions, tap the Share button in the toolbar.
+2. Scroll down and tap **Add to Home Screen**.
+3. Keep **Open as Web App** on and tap **Add**.
+4. On the computer, click **Renew QR code** in the hub window to get a new code.
+5. Open JmRemote from the Home Screen, enter the 8-character code shown next to the QR code, and approve it once more. The Home Screen app keeps its own storage, separate from Safari, so it needs to be paired once.
+
+**Android (Chrome)**
+
+1. On the JmRemote page, tap **⋮** at the top right.
+2. Tap **Add to Home screen**, then **Add**. It opens in Chrome, so you do not need to pair again.
+
+## Control a plugin
+
+1. Open a plugin in your DAW. It appears in the list on the phone with its name, track name and format (such as VST3). Plugins that were already open appear when the hub starts.
+2. Tap it to open its controls.
+
+Drag the handle on the right of an entry to change the order of the list, on the phone or in the hub window.
+
+Changes made from the phone reach the DAW like changes made in the plugin window.
+
+To look around without a computer, tap **Try Demo Mode** on the phone's first screen.
+
+## Reconnecting
+
+A remembered device connects by itself when you open the Home Screen icon, or the page in the browser. JmRemote Hub must be running. There is no QR code and nothing to approve.
+
+You need to pair again when:
+
+- **The computer's address has changed**, for example because you moved to another Wi-Fi network. The phone remembers a computer by its address. If this happens often on the same network, reserve a fixed IP address for the computer in your router's settings.
+- The device was not used for 30 days.
+- You clicked **Forget** for the device in the hub window.
+
+The Home Screen icon opens the address the computer had when you added it. When the address changes, scan a new QR code to connect, and add the icon again.
+
+**Devices** in the hub window lists the remembered devices and shows which ones are online. Click **Forget** to remove a device. If the device is connected, it is disconnected.
+
+## What the Remote button shows
+
+Each plugin has a **Remote** button at the top of its window. Click it to turn the remote off or on.
+
+| Button | Meaning |
+| --- | --- |
+| **Remote: ON** | Connected to the hub. |
+| **Remote: Auto** | JmRemote Hub was not found. The plugin connects by itself when you start the hub. |
+| **Remote: Waiting** | The hub was found and the plugin is connecting. This also appears after you quit the hub, until it runs again. |
+| **Remote: OFF** | You turned the remote off for this plugin. |
+
+## Security and privacy
+
+- **The browser says "Not secure".** The phone connects directly to your computer without encryption (HTTPS), so browsers show this warning.
+- Nothing is sent to the internet, and no audio is sent to the phone.
+- Someone on the same Wi-Fi could see the traffic between the phone and the computer. **Use JmRemote only on a private Wi-Fi you trust**, such as at home or in your studio. Do not use it on public Wi-Fi.
+- No device can connect until you approve it on the computer.
+
+## Troubleshooting
+
+**The phone cannot open the page**
+- Check that the phone is on the same Wi-Fi as the computer, not on mobile data or a guest network.
+- Check that you allowed network access for JmRemote Hub (see [Set up JmRemote Hub](#set-up-jmremote-hub)).
+- If the computer has more than one network connection, choose the one the phone uses under **Network** in the hub window. A VPN can also block the connection.
+
+**The Home Screen icon does not open**
+- Check that JmRemote Hub is running.
+- The computer's address may have changed. See [Reconnecting](#reconnecting).
+
+**The phone asks for the QR code again**
+- The computer's address has probably changed. See [Reconnecting](#reconnecting).
+
+**A plugin is not in the list**
+- Look at the **Remote** button in the plugin window. If it says **OFF**, click it. If it says **Auto**, start JmRemote Hub.
+- Check that the plugin's version supports JmRemote (see [What you can do](#what-you-can-do)).
+- Check that the hub runs on the same computer as the DAW, under the same user account.
+
+**The meters on the phone do not move**
+- Some DAWs do not process audio while stopped. Start playback.
+
+**GarageBand asks to lower its security settings**
+- This is not caused by JmRemote. See "Using the plugin in GarageBand" in the README of [ZeroEQ](https://github.com/Jun-Murakami/ZeroEQ#using-the-plugin-in-garageband), [ZeroComp](https://github.com/Jun-Murakami/ZeroComp#using-the-plugin-in-garageband), [ZeroLimit](https://github.com/Jun-Murakami/ZeroLimit#using-the-plugin-in-garageband), [TinyVU](https://github.com/Jun-Murakami/TinyVU#using-the-plugin-in-garageband), [TestTone](https://github.com/Jun-Murakami/TestTone#using-the-plugin-in-garageband) or [MixCompare](https://github.com/Jun-Murakami/MixCompare#using-the-plugin-in-garageband).
+
+## For developers
+
+The design documents, the protocol and the build instructions are in [docs/](docs/README.md) (in Japanese).
+
+## License
+
+MIT License ([LICENSE](LICENSE)). The licenses of the third-party software in the hub are listed in the dialog that opens from **by Jun Murakami** at the top right of its window.
