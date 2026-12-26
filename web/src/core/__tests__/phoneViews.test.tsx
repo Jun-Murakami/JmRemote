@@ -8,8 +8,8 @@
 import { ThemeProvider } from '@mui/material/styles';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { zeroTheme } from '../../design';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { productIcons, zeroTheme } from '../../design';
 import { ControlScreen } from '../components/ControlScreen';
 import { useRemoteStore } from '../store/remoteStore';
 import { InstanceListView } from '../views/InstanceListView';
@@ -49,6 +49,36 @@ describe('phone views', () => {
     expect(getComputedStyle(howTo as Element).color).toBe('rgb(160, 160, 160)'); // text.secondary
   });
 
+  it('a card shows the product icon, and its icon button identifies that plugin', () => {
+    const info = {
+      instanceId: 'i1',
+      instanceShortId: 1,
+      pluginType: 'zeroeq',
+      pluginName: 'ZeroEQ',
+      trackName: 'Vocal',
+      trackColor: '',
+      nickname: '',
+      format: 'VST3',
+      schemaHash: 'x',
+    };
+    const other = { ...info, instanceId: 'i2', pluginType: 'someother', pluginName: 'Other' };
+    const invokeCommand = vi.fn();
+    const before = useRemoteStore.getState().invokeCommand;
+    act(() =>
+      useRemoteStore.setState({ phase: 'connected', instances: [info, other], invokeCommand }),
+    );
+    render(<InstanceListView />);
+    const icons = container.querySelectorAll('img');
+    expect(icons).toHaveLength(1); // a plugin without an icon gets an empty box
+    expect(icons[0].getAttribute('src')).toBe(productIcons.get('zeroeq'));
+    const button = container.querySelector<HTMLButtonElement>(
+      'button[aria-label="Identify ZeroEQ"]',
+    );
+    act(() => button?.click());
+    expect(invokeCommand).toHaveBeenCalledWith({ command: 'ui.identify', args: {} }, 'i1');
+    act(() => useRemoteStore.setState({ instances: [], invokeCommand: before }));
+  });
+
   it('waiting for the hub shows grey "Reconnecting…" and no spinner', () => {
     act(() => useRemoteStore.setState({ phase: 'reconnecting' }));
     render(<PairingView demoInstances={[]} />);
@@ -75,7 +105,7 @@ describe('phone views', () => {
     };
     act(() => useRemoteStore.setState({ phase: 'connected', activeInstance: info }));
     render(<ControlScreen title="ZeroEQ">controls</ControlScreen>);
-    expect(container.textContent).toContain('Identify');
+    expect(container.querySelector('button[aria-label="Identify"]')).not.toBeNull();
     expect(container.textContent).not.toMatch(/LIVE|SYNC|DEMO/);
     act(() => root.unmount());
     container.remove();

@@ -1,5 +1,7 @@
+import FilterCenterFocusIcon from '@mui/icons-material/FilterCenterFocus';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
+import IconButton from '@mui/material/IconButton';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import type { ReactNode } from 'react';
@@ -87,14 +89,15 @@ export function ControlScreen({ title, children }: ControlScreenProps) {
             }
             right={
               <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
-                <Button
-                  size="small"
-                  variant="text"
+                {/* Taller than the header's text line: the margin keeps the header's height. */}
+                <IconButton
                   onClick={identify}
-                  sx={{ color: 'text.secondary', minWidth: 0, touchAction: 'manipulation' }}
+                  aria-label="Identify"
+                  title="Identify"
+                  sx={{ color: 'text.secondary', my: -0.75, touchAction: 'manipulation' }}
                 >
-                  Identify
-                </Button>
+                  <FilterCenterFocusIcon />
+                </IconButton>
                 {demo && <StatusChip label="DEMO" demo />}
               </Stack>
             }

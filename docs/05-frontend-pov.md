@@ -35,7 +35,8 @@
      - 接続の状態（`phase`）とデモの表示（`demo`）は別に持ち、デモ中も裏で接続・再接続を続ける。つながったら（`auth.ok`）、製品の画面を開いていてもデモを終えて一覧に戻り、ハブのプラグインに差し替えて「Connected to JmRemote Hub. Demo Mode has ended.」と通知する（`listNotice`）。
      - Exit では、そのときの接続の表示（照合コードや「Reconnecting…」、切断の理由）に戻る。
 2. **インスタンス一覧画面 (`/instances`)**
-   - 起動中の対応プラグイン一覧＋各カードに **Identify ボタン**（`ui.identify` で PC 側プラグイン枠を点滅）。
+   - 起動中の対応プラグイン一覧＋各カードに **Identify ボタン**（`ui.identify` で PC 側プラグイン枠を点滅）。ボタンは文字なしのアイコン（MUI の `FilterCenterFocus`）で、操作画面のヘッダーも同じ。
+   - カードの左に製品のアイコン（`design/ProductIcon.tsx`。ハブの画面の Plugins も同じ画像）。元の画像は `assets/Icons/`、書き出しは `swift assets/make-product-icons.swift`（JUCE 6 製品の `cmake/icon.*` と `webui/public/favicon.ico` も同時に作る）。製品を足すときは `ProductIcon.tsx` にも足す（なければ同じ大きさの空白）。
    - カードは大きくプラグイン名、その下に小さく「トラック名 · フォーマット」、左端にトラック色の帯（`core/instanceLabel.ts`）。プラグイン内のニックネームがあればトラック名より優先する。トラック名が来ない（空の）ときは「(No Track Name #短縮 ID) · VST3」のように斜体で示す。短縮 ID はハブが振る番号で、ハブが動いている間は一意。長いインスタンス ID は出さない。同じプラグインを複数挿しても Identify なしで見分けられる。
    - **並べ替え**: カードはボタン以外の全体がドラッグハンドル（右端に ≡ の印）。タッチは 200ms 押してから動かす（すぐ動かせば一覧のスクロール）、マウスは 5px 動かすと掴む、キーボードは ≡ にフォーカスして Space。離すと一覧はすぐその順になり、`instances.reorder` をハブへ送る。ハブが順番を保存して全スマホとハブの画面に同じ順で出す（ハブの画面の Plugins でも同じ操作で並べ替えられ、スマホが追従する。[09](09-hub-distribution.md) §3）。カードをタップしても開かない（開くのは Open ボタン）。部品は MixCompare のプレイリストと同じ dnd-kit（`@dnd-kit/core` 6 / `sortable` 10）。
    - 操作画面のヘッダーにも、製品名の横にトラック色の丸とトラック名（なければ「No Track Name #短縮 ID」。狭い画面でも番号は省略しない）を出す。

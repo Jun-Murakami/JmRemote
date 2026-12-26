@@ -350,6 +350,16 @@
       ]
     },
     {
+      "name": "@mui/icons-material",
+      "version": "9.6.0",
+      "license": "MIT",
+      "publisher": "MUI Team",
+      "repository": "https://github.com/mui/material-ui",
+      "texts": [
+        "884ee1139125d01f"
+      ]
+    },
+    {
       "name": "@mui/material",
       "version": "9.6.0",
       "license": "MIT",

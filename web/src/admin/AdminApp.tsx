@@ -48,6 +48,7 @@ import {
   monoFontFamily,
   Panel,
   ProductHeader,
+  ProductIcon,
   TrackColorMark,
   zeroTheme,
 } from '../design';
@@ -803,6 +804,7 @@ function PluginRow({ inst: i }: { inst: PublicInstanceInfo }) {
       <Box sx={{ width: 10, display: 'flex', justifyContent: 'center', flexShrink: 0 }}>
         <TrackColorMark color={i.trackColor} />
       </Box>
+      <ProductIcon pluginType={i.pluginType} size={28} />
       <Box sx={{ flex: 1, minWidth: 0 }}>
         <Typography variant="body2" noWrap sx={{ fontWeight: 600 }}>
           {i.pluginName}

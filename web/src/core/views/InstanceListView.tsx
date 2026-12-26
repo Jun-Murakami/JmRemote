@@ -16,14 +16,16 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
+import FilterCenterFocusIcon from '@mui/icons-material/FilterCenterFocus';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
+import IconButton from '@mui/material/IconButton';
 import Paper from '@mui/material/Paper';
 import Snackbar from '@mui/material/Snackbar';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
-import { DragHandleIcon, ProductHeader } from '../../design';
+import { DragHandleIcon, ProductHeader, ProductIcon } from '../../design';
 import type { PublicInstanceInfo } from '../../protocol/generated/messages';
 import { StaleHomeScreenNotice } from '../components/HomeScreenNotice';
 import { StatusChip } from '../components/StatusChip';
@@ -192,7 +194,8 @@ function InstanceCard({
       {...listeners}
       elevation={isDragging ? 8 : 2}
       sx={{
-        p: 2,
+        py: 2,
+        pl: 1.5,
         pr: 1,
         borderRadius: 2,
         // DAW track colour as a stripe on the left (kept transparent without one, so every card
@@ -217,6 +220,7 @@ function InstanceCard({
         outlineColor: 'primary.main',
       }}
     >
+      <ProductIcon pluginType={inst.pluginType} size={34} />
       <Box sx={{ flex: 1, minWidth: 0 }}>
         <Typography variant="subtitle1" noWrap sx={{ fontWeight: 700 }}>
           {label.pluginName}
@@ -228,15 +232,22 @@ function InstanceCard({
           {label.format && ` · ${label.format}`}
         </Typography>
       </Box>
-      <Stack direction="row" spacing={1} {...keepFromDrag}>
-        <Button
-          size="small"
-          variant="outlined"
+      {/* The icon button brings its own space (padding), so the name gets the room beside it. */}
+      <Stack
+        direction="row"
+        spacing={0.5}
+        sx={{ alignItems: 'center', ml: -1, mr: -0.5 }}
+        {...keepFromDrag}
+      >
+        <IconButton
+          color="primary"
           onClick={onIdentify}
-          sx={{ minWidth: 72, touchAction: 'manipulation' }}
+          aria-label={`Identify ${label.pluginName}`}
+          title="Identify"
+          sx={{ touchAction: 'manipulation' }}
         >
-          Identify
-        </Button>
+          <FilterCenterFocusIcon />
+        </IconButton>
         <Button
           size="small"
           variant="contained"

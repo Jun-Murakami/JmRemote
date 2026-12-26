@@ -2,6 +2,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { GenericView } from '../../core';
+import { productIcons } from '../../design';
 import { validate } from '../../protocol/__tests__/protocolFixtures';
 import {
   type InstanceSnapshotMessage,
@@ -51,6 +52,12 @@ describe('resolveProductView', () => {
   it('has one entry per pluginType', () => {
     const types = PRODUCTS.map((p) => p.pluginType);
     expect(new Set(types).size).toBe(types.length);
+  });
+
+  it('has an icon for every product in the plugin lists', () => {
+    for (const { pluginType } of PRODUCTS) {
+      expect(productIcons.get(pluginType), pluginType).toBeTruthy();
+    }
   });
 });
 

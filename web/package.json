@@ -26,6 +26,7 @@
     "@emotion/styled": "^11.14.1",
     "@fontsource/jost": "^5.3.1",
     "@fontsource/red-hat-mono": "^5.3.1",
+    "@mui/icons-material": "^9.6.0",
     "@mui/material": "^9.6.0",
     "@noble/ed25519": "^3.3.0",
     "@noble/hashes": "^2.5.1",
