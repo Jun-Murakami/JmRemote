@@ -55,6 +55,7 @@ import type { PublicInstanceInfo } from '../protocol/generated/messages';
 import { useAdminStore } from './adminStore';
 import { LicenseDialog } from './LicenseDialog';
 import { type AdminStatus, type HostPlatform, hubApi, type HubView, type PendingApproval } from './hubApi';
+import { WINDOW_BUTTON_HEIGHT, WINDOW_BUTTON_WIDTH, WindowButtons } from './WindowButtons';
 
 const mono = { fontFamily: monoFontFamily } as const;
 
@@ -65,17 +66,37 @@ const QR_SIZE = 152;
 const TWO_COLUMNS = '@media (min-width: 720px)';
 
 /**
- * In the app on a Mac the window has no title bar of its own (tauri.conf.json: titleBarStyle
- * Overlay, hiddenTitle): the close / minimise / zoom buttons sit at the left of the header, which
- * leaves them room and moves the window when dragged (a double click zooms, as a title bar does).
- * Windows and the browser preview keep the plain header under their own title bar.
+ * In the app on a Mac and on Windows the window has no title bar of its own: the header takes its
+ * place. It leaves room for the window buttons and moves the window when dragged (a double click
+ * maximises it, as on a title bar). Linux and the browser preview keep the plain header under
+ * their own title bar.
+ * - macOS (tauri.conf.json: titleBarStyle Overlay, hiddenTitle) puts its buttons at the left.
+ * - On Windows (main.rs: set_decorations) the page draws them at the right: WindowButtons. The
+ *   header is an `app-region`, which WebView2 hands to Windows as a title bar.
  */
-const OVERLAY_TITLE_BAR =
-  typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window && /Macintosh/.test(navigator.userAgent);
-/** Room for the window buttons, on top of the page's own 24 px: they end about 70 px from the edge. */
-const WINDOW_BUTTONS_ROOM = 60;
-/** The header row's height there: the window buttons are centred 16 px from the top. */
-const OVERLAY_HEADER_HEIGHT = 32;
+const TITLE_BAR: 'mac' | 'windows' | null =
+  typeof window === 'undefined' || !('__TAURI_INTERNALS__' in window)
+    ? null
+    : /Macintosh/.test(navigator.userAgent)
+      ? 'mac'
+      : /Windows/.test(navigator.userAgent)
+        ? 'windows'
+        : null;
+/** The page's padding at the left and right (px: 2). */
+const PAGE_PADDING = 16;
+/** Both systems' window buttons are centred 16 px from the top. */
+const TITLE_BAR_HEADER = {
+  minHeight: WINDOW_BUTTON_HEIGHT,
+  display: 'flex',
+  flexDirection: 'column',
+  justifyContent: 'center',
+  userSelect: 'none',
+} as const;
+const HEADER = {
+  // On top of the page's and the header's own 24 px: the buttons end about 70 px from the edge.
+  mac: { ...TITLE_BAR_HEADER, pl: '60px' },
+  windows: { ...TITLE_BAR_HEADER, pr: `${3 * WINDOW_BUTTON_WIDTH - PAGE_PADDING}px`, appRegion: 'drag' },
+};
 
 /**
  * The credit and the Quit button are as bright as the plugins' credit: the body text colour
@@ -103,19 +124,8 @@ export function AdminApp() {
       <CssBaseline enableColorScheme />
       <Box sx={{ height: '100%', display: 'flex', flexDirection: 'column', px: 2 }}>
         <Box
-          data-tauri-drag-region={OVERLAY_TITLE_BAR ? 'deep' : undefined}
-          sx={
-            OVERLAY_TITLE_BAR
-              ? {
-                  pl: `${WINDOW_BUTTONS_ROOM}px`,
-                  minHeight: OVERLAY_HEADER_HEIGHT,
-                  display: 'flex',
-                  flexDirection: 'column',
-                  justifyContent: 'center',
-                  userSelect: 'none',
-                }
-              : undefined
-          }
+          data-tauri-drag-region={TITLE_BAR === 'mac' ? 'deep' : undefined}
+          sx={TITLE_BAR ? HEADER[TITLE_BAR] : undefined}
         >
           <ProductHeader
             name="JmRemote Hub"
@@ -134,13 +144,14 @@ export function AdminApp() {
                   }
                 }}
                 title="Licenses"
-                sx={{ color: CREDIT_COLOR, cursor: 'pointer' }}
+                sx={{ color: CREDIT_COLOR, cursor: 'pointer', appRegion: 'no-drag' }}
               >
                 by Jun Murakami
               </Typography>
             }
           />
         </Box>
+        {TITLE_BAR === 'windows' && <WindowButtons />}
         {/* Everything between the header and the footer; only this part may scroll. */}
         <Box
           sx={{

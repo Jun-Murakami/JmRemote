@@ -706,6 +706,13 @@ fn main() {
                 quitting: AtomicBool::new(false),
                 has_tray: AtomicBool::new(false),
             });
+            // Windows: no title bar either, as on macOS (tauri.conf.json: titleBarStyle). The page's
+            // header takes its place and draws the window buttons (web/src/admin/WindowButtons.tsx).
+            // The frame stays: shadow, rounded corners, resizing, snapping.
+            #[cfg(windows)]
+            if let Some(w) = app.get_webview_window(MAIN_WINDOW) {
+                w.set_decorations(false)?;
+            }
             build_tray(app)?;
             spawn_change_watcher(app.handle().clone());
             spawn_network_watcher(app.handle().clone());
