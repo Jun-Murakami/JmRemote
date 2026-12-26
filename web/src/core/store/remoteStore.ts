@@ -40,6 +40,7 @@ import {
 import { describeDevice } from '../homeScreen';
 import { instanceLabel } from '../instanceLabel';
 import { orderInstances } from '../instanceOrder';
+import { switchScreen } from '../screenTransition';
 import { parseTextByReadout } from '../valueEntry';
 
 export type ConnectionPhase =
@@ -190,18 +191,20 @@ function scheduleClosedCheck() {
     const st = useRemoteStore.getState();
     if (st.phase !== 'connected' || !st.activeInstanceId || !st.activeInstanceMissing) return;
     const info = st.activeInstance;
-    st.leaveInstance();
-    if (info) {
-      const label = instanceLabel(info);
-      useRemoteStore.setState({
-        listNotice: {
-          kind: 'closed',
-          pluginName: label.pluginName,
-          track: label.track,
-          placeholder: label.placeholder,
-        },
-      });
-    }
+    switchScreen('back', () => {
+      st.leaveInstance();
+      if (info) {
+        const label = instanceLabel(info);
+        useRemoteStore.setState({
+          listNotice: {
+            kind: 'closed',
+            pluginName: label.pluginName,
+            track: label.track,
+            placeholder: label.placeholder,
+          },
+        });
+      }
+    });
   }, delay);
 }
 let demoSeq = 0;

@@ -32,6 +32,7 @@ import { StatusChip } from '../components/StatusChip';
 import { headerGap, headerHeight, screenPadding } from '../components/screenPadding';
 import { instanceLabel } from '../instanceLabel';
 import { moveId } from '../instanceOrder';
+import { switchScreen } from '../screenTransition';
 import { useRemoteStore } from '../store/remoteStore';
 
 export function InstanceListView() {
@@ -62,6 +63,7 @@ export function InstanceListView() {
 
   return (
     <Box
+      className="screen"
       sx={{
         height: '100dvh',
         display: 'flex',
@@ -124,7 +126,13 @@ export function InstanceListView() {
                     onIdentify={() =>
                       invokeCommand({ command: 'ui.identify', args: {} }, inst.instanceId)
                     }
-                    onOpen={() => selectInstance(inst.instanceId)}
+                    onOpen={() =>
+                      switchScreen(
+                        'forward',
+                        () => selectInstance(inst.instanceId),
+                        () => useRemoteStore.getState().snapshot !== null,
+                      )
+                    }
                   />
                 ))}
               </Stack>
@@ -232,13 +240,21 @@ function InstanceCard({
           {label.format && ` · ${label.format}`}
         </Typography>
       </Box>
-      {/* The icon button brings its own space (padding), so the name gets the room beside it. */}
+      {/* The icon button brings its own space (padding), so it needs none before the handle. */}
       <Stack
         direction="row"
         spacing={0.5}
-        sx={{ alignItems: 'center', ml: -1, mr: -0.5 }}
+        sx={{ alignItems: 'center', mr: -1.5 }}
         {...keepFromDrag}
       >
+        <Button
+          size="small"
+          variant="contained"
+          onClick={onOpen}
+          sx={{ fontWeight: 700, touchAction: 'manipulation' }}
+        >
+          Open
+        </Button>
         <IconButton
           color="primary"
           onClick={onIdentify}
@@ -248,14 +264,6 @@ function InstanceCard({
         >
           <FilterCenterFocusIcon />
         </IconButton>
-        <Button
-          size="small"
-          variant="contained"
-          onClick={onOpen}
-          sx={{ fontWeight: 700, touchAction: 'manipulation' }}
-        >
-          Open
-        </Button>
       </Stack>
       <Box
         ref={setActivatorNodeRef}

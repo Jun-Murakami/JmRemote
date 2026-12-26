@@ -29,3 +29,81 @@ body {
   position: fixed;
   inset: 0;
 }
+
+/*
+ * The slide between the plugin list and a plugin's screen (core/screenTransition.ts sets
+ * data-screen while it runs). Only the screen moves; the page under it stays as it is.
+ * Every `animation` names its keyframes: the build shortens one without a name to `none`, and the
+ * duration set there is lost (the slide then works in `bun run dev` only).
+ */
+html[data-screen] {
+  view-transition-name: none;
+}
+html[data-screen] .screen {
+  view-transition-name: screen;
+}
+::view-transition-old(screen),
+::view-transition-new(screen) {
+  mix-blend-mode: normal;
+  /* The window colour: the screens are transparent and one passes over the other. */
+  background-color: #606f77;
+}
+html[data-screen="forward"]::view-transition-new(screen) {
+  animation: screen-from-right 340ms cubic-bezier(0.32, 0.72, 0, 1) both;
+  box-shadow: 0 0 24px rgba(0, 0, 0, 0.45);
+}
+html[data-screen="forward"]::view-transition-old(screen) {
+  animation: screen-to-behind 340ms cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+html[data-screen="back"]::view-transition-new(screen) {
+  animation: screen-from-behind 340ms cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+html[data-screen="back"]::view-transition-old(screen) {
+  animation: screen-to-right 340ms cubic-bezier(0.32, 0.72, 0, 1) both;
+  box-shadow: 0 0 24px rgba(0, 0, 0, 0.45);
+  z-index: 1;
+}
+@keyframes screen-from-right {
+  from {
+    transform: translateX(100%);
+  }
+}
+@keyframes screen-to-right {
+  to {
+    transform: translateX(100%);
+  }
+}
+@keyframes screen-to-behind {
+  to {
+    transform: translateX(-28%);
+    opacity: 0.4;
+  }
+}
+@keyframes screen-from-behind {
+  from {
+    transform: translateX(-28%);
+    opacity: 0.4;
+  }
+}
+
+/* Browsers without view transitions (Safari before 18): the new screen comes in by itself. */
+@supports not (view-transition-name: none) {
+  html[data-screen="forward"] .screen {
+    animation: screen-enter-forward 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  html[data-screen="back"] .screen {
+    animation: screen-enter-back 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+}
+@keyframes screen-enter-forward {
+  from {
+    transform: translateX(32px);
+    opacity: 0;
+  }
+}
+@keyframes screen-enter-back {
+  from {
+    transform: translateX(-32px);
+    opacity: 0;
+  }
+}

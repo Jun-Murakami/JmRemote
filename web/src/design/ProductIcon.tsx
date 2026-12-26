@@ -33,5 +33,15 @@ export function ProductIcon({ pluginType, size }: { pluginType: string; size: nu
   const sx = { width: size, height: size, flexShrink: 0 };
   if (!src) return <Box aria-hidden sx={sx} />;
   // Not draggable: the row itself is what the mouse picks up, not the browser's image drag.
-  return <Box component="img" src={src} alt="" draggable={false} sx={{ ...sx, display: 'block' }} />;
+  // Decoded with the row: otherwise the list slides back in with the icons missing at first.
+  return (
+    <Box
+      component="img"
+      src={src}
+      alt=""
+      decoding="sync"
+      draggable={false}
+      sx={{ ...sx, display: 'block' }}
+    />
+  );
 }

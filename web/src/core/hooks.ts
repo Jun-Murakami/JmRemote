@@ -9,6 +9,7 @@ import type {
   ParamDescriptor,
   PublicInstanceInfo,
 } from '../protocol/types';
+import { switchScreen } from './screenTransition';
 import { type CommandOutcome, useRemoteStore } from './store/remoteStore';
 
 export interface ParamControl {
@@ -120,7 +121,7 @@ export interface ActiveInstance {
   info: PublicInstanceInfo | null;
   /** The plugin is gone (DAW closed, plugin removed): lock the controls and offer the way back. */
   missing: boolean;
-  /** Back to the instance list (unsubscribes). */
+  /** Slides back to the instance list (unsubscribes). */
   leave: () => void;
   /** Flashes the plugin's window on the PC (`ui.identify`). */
   identify: () => void;
@@ -129,8 +130,9 @@ export interface ActiveInstance {
 export function useActiveInstance(): ActiveInstance {
   const info = useRemoteStore((s) => s.activeInstance);
   const missing = useRemoteStore((s) => s.activeInstanceMissing);
-  const leave = useRemoteStore((s) => s.leaveInstance);
+  const leaveInstance = useRemoteStore((s) => s.leaveInstance);
   const invokeCommand = useRemoteStore((s) => s.invokeCommand);
+  const leave = useMemo(() => () => switchScreen('back', leaveInstance), [leaveInstance]);
   const identify = useMemo(
     () => () => invokeCommand({ command: 'ui.identify', args: {} }),
     [invokeCommand],

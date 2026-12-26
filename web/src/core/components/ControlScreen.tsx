@@ -31,6 +31,7 @@ export function ControlScreen({ title, children }: ControlScreenProps) {
   const label = info ? instanceLabel(info) : undefined;
   return (
     <Box
+      className="screen"
       sx={{
         height: '100dvh',
         display: 'flex',
