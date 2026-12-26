@@ -118,7 +118,7 @@ describe('readQrPhoto', () => {
   });
 });
 
-describe('Scan QR code', () => {
+describe('Take a photo of the QR code', () => {
   let container: HTMLDivElement;
   let root: Root;
   const connect = vi.fn();
@@ -168,7 +168,7 @@ describe('Scan QR code', () => {
 
   it('is only there in the Home Screen app', () => {
     expect(show(false)).toBeNull();
-    expect(container.textContent).not.toContain('Scan QR code');
+    expect(container.textContent).not.toContain('Take a photo');
     expect(container.textContent).toContain("with your phone's camera");
     act(() => root.unmount());
     container.remove();
@@ -176,7 +176,7 @@ describe('Scan QR code', () => {
     const input = show(true);
     expect(input?.getAttribute('capture')).toBe('environment');
     expect(input?.accept).toBe('image/*');
-    expect(container.textContent).toContain('Scan QR code');
+    expect(input?.closest('label')?.textContent).toBe('Take a photo of the QR code');
     expect(container.textContent).toContain('Pairing code');
   });
 

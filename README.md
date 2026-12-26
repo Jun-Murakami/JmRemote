@@ -56,7 +56,7 @@ Once the connection works, we recommend adding JmRemote to your phone's Home Scr
 2. Scroll down and tap **Add to Home Screen**.
 3. Keep **Open as Web App** on and tap **Add**.
 4. On the computer, click **Renew QR code** in the hub window to get a new code.
-5. Open JmRemote from the Home Screen, tap **Scan QR code**, take a photo of the QR code in the hub window, and approve it once more. You can also enter the 8-character code shown next to the QR code instead. The Home Screen app keeps its own storage, separate from Safari, so it needs to be paired once.
+5. Open JmRemote from the Home Screen, tap **Take a photo of the QR code**, photograph the QR code in the hub window, and approve it once more. You can also enter the 8-character code shown next to the QR code instead. The Home Screen app keeps its own storage, separate from Safari, so it needs to be paired once.
 
 **Android (Chrome)**
 

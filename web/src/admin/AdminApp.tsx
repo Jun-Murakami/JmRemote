@@ -537,7 +537,7 @@ function PairingPanel({
           <Typography variant="body2" color="textSecondary">
             Scan with the camera of a phone or tablet on the same Wi-Fi. Each QR code pairs one device.
           </Typography>
-          <Box title="For a JmRemote page added to the Home Screen, which cannot scan QR codes">
+          <Box title="For a device that cannot read the QR code">
             <Typography variant="caption" color="textSecondary" component="div">
               Or enter this code on the device
             </Typography>

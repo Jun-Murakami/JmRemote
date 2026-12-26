@@ -1,5 +1,5 @@
-// "Scan QR code" of the pairing page in the Home Screen app: opens the camera for a photo of the
-// hub's QR code and pairs with what it says (core/qrPhoto.ts explains why a photo).
+// "Take a photo of the QR code" on the pairing page in the Home Screen app: opens the camera for a
+// photo of the hub's QR code and pairs with what it says (core/qrPhoto.ts explains why a photo).
 
 import QrCodeScannerIcon from '@mui/icons-material/QrCodeScanner';
 import Alert from '@mui/material/Alert';
@@ -49,7 +49,7 @@ export function ScanQrButton() {
         startIcon={<QrCodeScannerIcon />}
         sx={{ fontWeight: 700, touchAction: 'manipulation' }}
       >
-        {reading ? 'Reading the photo…' : 'Scan QR code'}
+        {reading ? 'Reading the photo…' : 'Take a photo of the QR code'}
         <input
           type="file"
           accept="image/*"
