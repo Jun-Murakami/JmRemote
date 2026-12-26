@@ -9,6 +9,7 @@ import { ProductHeader, TrackColorMark } from '../../design';
 import { useActiveInstance, useDemoMode } from '../hooks';
 import { instanceLabel } from '../instanceLabel';
 import { StatusChip } from './StatusChip';
+import { headerGap, headerHeight, screenPadding } from './screenPadding';
 
 interface ControlScreenProps {
   /** Product name shown in the header. */
@@ -34,17 +35,12 @@ export function ControlScreen({ title, children }: ControlScreenProps) {
         height: '100dvh',
         display: 'flex',
         flexDirection: 'column',
-        p: 1.5,
-        pt: 'max(12px, env(safe-area-inset-top))',
-        pb: 'max(12px, env(safe-area-inset-bottom))',
-        // Landscape iPhone: keep clear of the camera housing (viewport-fit=cover in index.html).
-        pl: 'max(12px, env(safe-area-inset-left))',
-        pr: 'max(12px, env(safe-area-inset-right))',
-        gap: 1.25,
+        ...screenPadding,
+        gap: headerGap,
         overflow: 'hidden',
       }}
     >
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+      <Box sx={{ minHeight: headerHeight, display: 'flex', alignItems: 'center', gap: 0.5 }}>
         <Button
           size="small"
           variant="outlined"
@@ -88,7 +84,8 @@ export function ControlScreen({ title, children }: ControlScreenProps) {
               )
             }
             right={
-              <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
+              // useFlexGap: without it Stack resets its children's margins.
+              <Stack direction="row" spacing={0.75} useFlexGap sx={{ alignItems: 'center' }}>
                 {/* Taller than the header's text line: the margin keeps the header's height. */}
                 <IconButton
                   onClick={identify}

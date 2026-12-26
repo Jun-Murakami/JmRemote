@@ -39,6 +39,7 @@
    - カードの左に製品のアイコン（`design/ProductIcon.tsx`。ハブの画面の Plugins も同じ画像）。元の画像は `assets/Icons/`、書き出しは `swift assets/make-product-icons.swift`（JUCE 6 製品の `cmake/icon.*` と `webui/public/favicon.ico` も同時に作る）。製品を足すときは `ProductIcon.tsx` にも足す（なければ同じ大きさの空白）。
    - カードは大きくプラグイン名、その下に小さく「トラック名 · フォーマット」、左端にトラック色の帯（`core/instanceLabel.ts`）。プラグイン内のニックネームがあればトラック名より優先する。トラック名が来ない（空の）ときは「(No Track Name #短縮 ID) · VST3」のように斜体で示す。短縮 ID はハブが振る番号で、ハブが動いている間は一意。長いインスタンス ID は出さない。同じプラグインを複数挿しても Identify なしで見分けられる。
    - **並べ替え**: カードはボタン以外の全体がドラッグハンドル（右端に ≡ の印）。タッチは 200ms 押してから動かす（すぐ動かせば一覧のスクロール）、マウスは 5px 動かすと掴む、キーボードは ≡ にフォーカスして Space。離すと一覧はすぐその順になり、`instances.reorder` をハブへ送る。ハブが順番を保存して全スマホとハブの画面に同じ順で出す（ハブの画面の Plugins でも同じ操作で並べ替えられ、スマホが追従する。[09](09-hub-distribution.md) §3）。カードをタップしても開かない（開くのは Open ボタン）。部品は MixCompare のプレイリストと同じ dnd-kit（`@dnd-kit/core` 6 / `sortable` 10）。
+   - 画面の外側の余白（12px とセーフエリアの大きい方）、ヘッダーの高さ、ヘッダーと本体の間は、一覧と操作画面で同じ（`core/components/screenPadding.ts`）。行き来しても位置がずれない。
    - 操作画面のヘッダーにも、製品名の横にトラック色の丸とトラック名（なければ「No Track Name #短縮 ID」。狭い画面でも番号は省略しない）を出す。
    - スマホ UI の文言は英語のみ（ADR-11）。DAW で名前を変えると `instances.list` の再送で追従する。
    - トラック色は `#rrggbb` の形のときだけ CSS に渡す（`design/TrackColorMark.tsx` の `safeTrackColor`）。

@@ -29,6 +29,7 @@ import { DragHandleIcon, ProductHeader, ProductIcon } from '../../design';
 import type { PublicInstanceInfo } from '../../protocol/generated/messages';
 import { StaleHomeScreenNotice } from '../components/HomeScreenNotice';
 import { StatusChip } from '../components/StatusChip';
+import { headerGap, headerHeight, screenPadding } from '../components/screenPadding';
 import { instanceLabel } from '../instanceLabel';
 import { moveId } from '../instanceOrder';
 import { useRemoteStore } from '../store/remoteStore';
@@ -65,28 +66,27 @@ export function InstanceListView() {
         height: '100dvh',
         display: 'flex',
         flexDirection: 'column',
-        p: 2,
-        pt: 'max(16px, env(safe-area-inset-top))',
-        pb: 'max(16px, env(safe-area-inset-bottom))',
-        // Landscape iPhone: keep clear of the camera housing (viewport-fit=cover in index.html).
-        pl: 'max(16px, env(safe-area-inset-left))',
-        pr: 'max(16px, env(safe-area-inset-right))',
+        ...screenPadding,
       }}
     >
-      <Box sx={{ mb: 2, display: 'flex', flexDirection: 'column', gap: 1.5 }}>
-        <ProductHeader
-          name="JmRemote — Plugins"
-          right={
-            <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-              <StatusChip label={demo ? 'DEMO' : 'CONNECTED'} demo={demo} />
-              {demo && (
-                <Button size="small" variant="outlined" onClick={exitDemoMode}>
-                  Exit
-                </Button>
-              )}
-            </Stack>
-          }
-        />
+      <Box sx={{ mb: headerGap, display: 'flex', flexDirection: 'column', gap: 1.5 }}>
+        <Box sx={{ minHeight: headerHeight, display: 'flex', alignItems: 'center' }}>
+          <Box sx={{ flex: 1, minWidth: 0 }}>
+            <ProductHeader
+              name="JmRemote — Plugins"
+              right={
+                <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+                  <StatusChip label={demo ? 'DEMO' : 'CONNECTED'} demo={demo} />
+                  {demo && (
+                    <Button size="small" variant="outlined" onClick={exitDemoMode}>
+                      Exit
+                    </Button>
+                  )}
+                </Stack>
+              }
+            />
+          </Box>
+        </Box>
         <StaleHomeScreenNotice />
       </Box>
 
