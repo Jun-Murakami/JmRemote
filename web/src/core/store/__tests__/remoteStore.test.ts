@@ -485,6 +485,83 @@ describe('remoteStore on the wire', () => {
     store.getState().dismissListNotice();
   });
 
+  it('Demo Mode started while connected lasts until it is left, and sends nothing', () => {
+    const store = useRemoteStore;
+    const { enterDemoMode, exitDemoMode, selectInstance } = store.getState();
+    const generic = genericDemoInstance.info.instanceId;
+    const hubList = fixture('instances.list.json');
+    const emptyList = fixture('instances.list.empty.json');
+    const connect = () => {
+      const sock = lastSocket();
+      sock.serverOpen();
+      sock.serverSend(fixture('auth.challenge.json'));
+      sock.serverSend(fixture('auth.ok.json'));
+      return sock;
+    };
+    store.getState().connectWithPairToken(PAIR_TOKEN);
+    let sock = connect();
+    sock.serverSend(emptyList);
+
+    // The pairing screen's button came too late: the hub's list is on screen.
+    enterDemoMode([genericDemoInstance]);
+    expect(store.getState().demo).toBe(false);
+
+    enterDemoMode([genericDemoInstance], { untilExit: true });
+    expect(store.getState()).toMatchObject({ demo: true, phase: 'connected' });
+    const sentBefore = sock.sent.length;
+    selectInstance(generic);
+    store.getState().beginParam('DRIVE');
+    store.getState().setParam('DRIVE', 0.75);
+    store.getState().flushAllGestures();
+    store.getState().beginParam('DRIVE');
+    store.getState().endParam('DRIVE');
+    store.getState().invokeCommand({ command: 'ui.identify', args: {} });
+    expect(store.getState().params.DRIVE.value).toBe(0.75);
+
+    // Plugins appear, and the open simulated one is not in the hub's list: nothing changes.
+    sock.serverSend(hubList);
+    sock.serverSend(fixture('instance.snapshot.full.json'));
+    vi.advanceTimersByTime(CLOSED_GRACE_MS + RECONNECT_GRACE_MS);
+    expect(store.getState()).toMatchObject({
+      demo: true,
+      activeInstanceId: generic,
+      activeInstanceMissing: false,
+      listNotice: null,
+    });
+    store.getState().leaveInstance();
+    expect(store.getState().instances.map((i) => i.instanceId)).toEqual([generic]);
+    const sentTypes = sock.sent.slice(sentBefore).map((t) => JSON.parse(t).type);
+    expect(new Set(sentTypes)).toEqual(new Set(['sys.ping']));
+
+    // The hub goes away and comes back.
+    sock.serverDrop();
+    expect(store.getState()).toMatchObject({ demo: true, phase: 'reconnecting' });
+    vi.advanceTimersByTime(500);
+    sock = connect();
+    expect(store.getState()).toMatchObject({ demo: true, phase: 'connected', listNotice: null });
+    sock.serverSend(hubList);
+    expect(store.getState().instances.map((i) => i.instanceId)).toEqual([generic]);
+
+    // Left by hand: the hub's plugins as they are now, and they work.
+    exitDemoMode();
+    expect(store.getState()).toMatchObject({ demo: false, phase: 'connected' });
+    expect(store.getState().instances).toHaveLength(3);
+    selectInstance(INSTANCE_ID);
+    expect(JSON.parse(sock.sent.at(-1) ?? '')).toMatchObject({
+      type: 'instance.subscribe',
+      payload: { instanceId: INSTANCE_ID },
+    });
+    store.getState().leaveInstance();
+
+    // The next one from the pairing screen ends by itself again.
+    sock.serverDrop();
+    enterDemoMode([genericDemoInstance]);
+    vi.advanceTimersByTime(500);
+    connect();
+    expect(store.getState()).toMatchObject({ demo: false, listNotice: { kind: 'connected' } });
+    store.getState().dismissListNotice();
+  });
+
   it('shows why the connection ended once Demo Mode is left', () => {
     const store = useRemoteStore;
     store.getState().connectWithPairToken(PAIR_TOKEN);

@@ -35,6 +35,7 @@
    - **「Try Demo Mode」** ボタンを、接続前・接続中・承認待ち・再接続待ち・切断後のどの表示にも出す（ハブ未起動で全製品ビュー・30Hz モックバイナリメーターを検証可能）。押すと、登録済みの全製品を 1 つずつ並べた一覧（DEMO の印と Exit ボタン付き）が開く。
      - 接続の状態（`phase`）とデモの表示（`demo`）は別に持ち、デモ中も裏で接続・再接続を続ける。つながったら（`auth.ok`）、製品の画面を開いていてもデモを終えて一覧に戻り、ハブのプラグインに差し替えて「Connected to JmRemote Hub. Demo Mode has ended.」と通知する（`listNotice`）。
      - Exit では、そのときの接続の表示（照合コードや「Reconnecting…」、切断の理由）に戻る。
+     - つながっていてプラグインが 1 つもない一覧にも、説明文の下に同じボタンを出す（枠線だけ、文字は `text.secondary`）。ここから始めたデモは接続のあとなので、Exit を押すまで続く（`enterDemoMode` の `untilExit`）。プラグインが現れても、ハブが切れてつながり直しても終わらない。その間に届いた `instances.list` は取っておき、Exit でその一覧を出す。デモ中の操作はハブに送らない（`isLive`）。
 2. **インスタンス一覧画面 (`/instances`)**
    - 起動中の対応プラグイン一覧＋各カードに **Identify ボタン**（`ui.identify` で PC 側プラグイン枠を点滅）。ボタンは文字なしのアイコン（MUI の `FilterCenterFocus`）で、操作画面のヘッダーも同じ。
    - エフェクト（`bypassed` が付く製品。[02](02-protocol.md) §4.2）には **バイパスボタン**。Cubase と同じ、四角の上に横棒のアイコン（`design/components.tsx` の `BypassIcon`、ボタンは `core/components/BypassButton.tsx`）。切ってあるときはアイコンだけ、バイパス中は黄色い四角（`zeroColors.bypass`）の上で色を反転する。一覧では左からバイパス・Identify・Open の順、操作画面のヘッダーでは Identify の右。シンセと Synth-80 FX にはないが、一覧ではバイパスが左端なので Identify と Open の位置は全製品で縦に揃い、空いた幅はプリセット名に回る。幅 374px 以下ではカード内の間隔を詰め、359px 以下では製品アイコンを省いて、製品名が切れないようにする。Demo Mode でも効き、一覧と操作画面で状態が続く。

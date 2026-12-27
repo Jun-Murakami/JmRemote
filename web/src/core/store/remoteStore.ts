@@ -70,9 +70,9 @@ export const meterSink: MeterSink = {
 };
 
 interface RemoteStoreState {
-  /** The connection to the hub. Goes on behind Demo Mode; `connected` ends it. */
+  /** The connection to the hub. Goes on behind Demo Mode (see enterDemoMode). */
   phase: ConnectionPhase;
-  /** Demo Mode: the instances below are simulated (never while `phase` is `connected`). */
+  /** Demo Mode: the instances below are simulated, and nothing done to them goes to the hub. */
   demo: boolean;
   approvalCode: string | null;
   errorMessage: string | null;
@@ -108,9 +108,11 @@ interface RemoteStoreState {
   /**
    * Lists simulated instances instead of a hub's. A connection being made goes on: once it is
    * established, Demo Mode ends by itself and the list shows the hub's plugins (listNotice).
+   * `untilExit`: started while connected (from the empty list), it only ends with exitDemoMode,
+   * whatever the connection and the hub's plugins do meanwhile.
    */
-  enterDemoMode: (instances: readonly DemoInstance[]) => void;
-  /** Back to where the connection stands. */
+  enterDemoMode: (instances: readonly DemoInstance[], options?: { untilExit?: boolean }) => void;
+  /** Back to where the connection stands (connected: the hub's plugins as they are now). */
   exitDemoMode: () => void;
   /** Opens a plugin; `presets`: a synth starts in its preset browser instead of the editor. */
   selectInstance: (instanceId: string, options?: { presets?: boolean }) => void;
@@ -219,6 +221,10 @@ function scheduleClosedCheck() {
 }
 let demoSeq = 0;
 let demoInstances: readonly DemoInstance[] = [];
+/** Demo Mode goes on when the hub answers (enterDemoMode's `untilExit`). */
+let demoUntilExit = false;
+/** The hub's latest list: what a connected phone shows again after Demo Mode. */
+let hubInstances: PublicInstanceInfo[] = [];
 /** The simulated instance that is open in Demo Mode (null on the instance list). */
 let activeDemo: DemoInstance | null = null;
 
@@ -288,6 +294,7 @@ function endDemo() {
     demoTimer = null;
   }
   demoInstances = [];
+  demoUntilExit = false;
   activeDemo = null;
   activeGestures.clear();
   resetMeterSink();
@@ -301,6 +308,11 @@ function endDemo() {
     snapshot: null,
     params: {},
   };
+}
+
+/** What the user does goes to the hub: connected, and not to Demo Mode's simulated instances. */
+function isLive(st: Pick<RemoteStoreState, 'phase' | 'demo'>): boolean {
+  return st.phase === 'connected' && !st.demo;
 }
 
 /** Sends one /client message. Typed as ClientToHubMessage: only schema-shaped messages compile. */
@@ -485,7 +497,7 @@ function handleHubMessage(msg: HubToClientMessage) {
         approvalCode: null,
         errorMessage: null,
         clientId: msg.payload.clientId,
-        ...(st.demo ? { ...endDemo(), listNotice: { kind: 'connected' } } : {}),
+        ...(st.demo && !demoUntilExit ? { ...endDemo(), listNotice: { kind: 'connected' } } : {}),
       });
       // Start 5s application-layer heartbeat
       pingTimer = window.setInterval(() => {
@@ -503,6 +515,8 @@ function handleHubMessage(msg: HubToClientMessage) {
     }
     case 'instances.list': {
       const list = msg.payload.instances ?? [];
+      hubInstances = list;
+      if (st.demo) break;
       const listed = st.activeInstanceId
         ? list.find((i) => i.instanceId === st.activeInstanceId)
         : undefined;
@@ -517,6 +531,7 @@ function handleHubMessage(msg: HubToClientMessage) {
       break;
     }
     case 'instance.snapshot': {
+      if (st.demo) break; // asked for before Demo Mode started
       applySnapshot(msg.payload);
       break;
     }
@@ -702,7 +717,7 @@ function openWebSocket(intent: ConnectIntent) {
 
   socket.onmessage = (ev) => {
     if (ev.data instanceof ArrayBuffer) {
-      handleBinaryMessage(ev.data);
+      if (!useRemoteStore.getState().demo) handleBinaryMessage(ev.data);
       return;
     }
     if (typeof ev.data !== 'string') return;
@@ -806,8 +821,8 @@ export const useRemoteStore = create<RemoteStoreState>((set, get) => ({
     });
   },
 
-  enterDemoMode: (instances: readonly DemoInstance[]) => {
-    if (get().phase === 'connected') return;
+  enterDemoMode: (instances: readonly DemoInstance[], { untilExit = false } = {}) => {
+    if (get().phase === 'connected' && !untilExit) return;
     cancelClosedCheck();
     set({
       ...endDemo(),
@@ -816,6 +831,7 @@ export const useRemoteStore = create<RemoteStoreState>((set, get) => ({
       listNotice: null,
     });
     demoInstances = instances;
+    demoUntilExit = untilExit;
     demoSeq = 0;
     const startTs = performance.now();
     demoTimer = window.setInterval(() => {
@@ -856,7 +872,8 @@ export const useRemoteStore = create<RemoteStoreState>((set, get) => ({
   },
 
   exitDemoMode: () => {
-    if (get().demo) set(endDemo());
+    if (!get().demo) return;
+    set({ ...endDemo(), instances: get().phase === 'connected' ? hubInstances : [] });
   },
 
   selectInstance: (instanceId, { presets = false } = {}) => {
@@ -900,7 +917,7 @@ export const useRemoteStore = create<RemoteStoreState>((set, get) => ({
     const st = get();
     cancelClosedCheck();
     get().flushAllGestures();
-    if (st.activeInstanceId && st.phase === 'connected') {
+    if (st.activeInstanceId && isLive(st)) {
       sendJson({
         v: PROTOCOL_VERSION,
         type: 'instance.unsubscribe',
@@ -924,7 +941,7 @@ export const useRemoteStore = create<RemoteStoreState>((set, get) => ({
     const st = get();
     if (!st.activeInstanceId) return;
     activeGestures.add(paramId);
-    if (st.phase === 'connected') {
+    if (isLive(st)) {
       sendJson({
         v: PROTOCOL_VERSION,
         type: 'param.begin',
@@ -954,7 +971,7 @@ export const useRemoteStore = create<RemoteStoreState>((set, get) => ({
       };
     });
 
-    if (st.phase === 'connected') {
+    if (isLive(st)) {
       const instId = st.activeInstanceId;
       rafPendingSets.set(paramId, clamped);
       if (rafHandle === null) {
@@ -968,7 +985,7 @@ export const useRemoteStore = create<RemoteStoreState>((set, get) => ({
   endParam: (paramId: string) => {
     const st = get();
     if (!st.activeInstanceId) return;
-    if (st.phase === 'connected') {
+    if (isLive(st)) {
       // Flush pending rAF value synchronously before param.end to avoid dropped final value
       flushRafParamSets(st.activeInstanceId);
       sendJson({
@@ -984,7 +1001,7 @@ export const useRemoteStore = create<RemoteStoreState>((set, get) => ({
   flushAllGestures: () => {
     const st = get();
     if (!st.activeInstanceId || activeGestures.size === 0) return;
-    if (st.phase === 'connected') {
+    if (isLive(st)) {
       flushRafParamSets(st.activeInstanceId);
       for (const paramId of activeGestures) {
         sendJson({
@@ -1011,7 +1028,7 @@ export const useRemoteStore = create<RemoteStoreState>((set, get) => ({
         params: param ? { ...cur.params, [BYPASS_PARAM_ID]: { ...param, value } } : cur.params,
       };
     });
-    if (st.phase !== 'connected') return;
+    if (!isLive(st)) return;
     const target = { instanceId, paramId: BYPASS_PARAM_ID };
     sendJson({ v: PROTOCOL_VERSION, type: 'param.begin', payload: target });
     sendJson({ v: PROTOCOL_VERSION, type: 'param.set', payload: { ...target, value } });
@@ -1077,7 +1094,7 @@ export const useRemoteStore = create<RemoteStoreState>((set, get) => ({
     const next = orderInstances(st.instances, instanceIds);
     if (next.every((inst, i) => inst === st.instances[i])) return;
     set({ instances: next });
-    if (st.phase === 'connected') {
+    if (isLive(st)) {
       sendJson({
         v: PROTOCOL_VERSION,
         type: 'instances.reorder',

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 //
 // Quiet states of the phone: the empty plugin list (only "No plugins connected." in the card,
-// the how-to under it), waiting for the hub (grey "Reconnecting…", no spinner; the way into Demo
+// the how-to and a grey way into Demo Mode under it), waiting for the hub (grey "Reconnecting…", no spinner; the way into Demo
 // Mode) and a plugin's
 // screen without a connection chip (only DEMO in Demo Mode).
 
@@ -11,6 +11,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { productIcons, zeroTheme } from '../../design';
 import { ControlScreen } from '../components/ControlScreen';
+import { genericDemoInstance } from '../demo/__tests__/genericDemo';
 import { useRemoteStore } from '../store/remoteStore';
 import { InstanceListView } from '../views/InstanceListView';
 import { PairingView } from '../views/PairingView';
@@ -37,7 +38,7 @@ function render(node: React.ReactNode) {
 describe('phone views', () => {
   it('the empty list keeps only "No plugins connected." in the card, the how-to under it', () => {
     act(() => useRemoteStore.setState({ phase: 'connected', instances: [] }));
-    render(<InstanceListView />);
+    render(<InstanceListView demoInstances={[]} />);
     const cards = container.querySelectorAll('.MuiPaper-root');
     expect(cards).toHaveLength(1);
     expect(cards[0].textContent).toBe('No plugins connected.');
@@ -47,6 +48,31 @@ describe('phone views', () => {
     expect(howTo).toBeDefined();
     expect(cards[0].contains(howTo as Node)).toBe(false);
     expect(getComputedStyle(howTo as Element).color).toBe('rgb(160, 160, 160)'); // text.secondary
+  });
+
+  it('the empty list has a grey Demo Mode button under the how-to; that one lasts until Exit', () => {
+    const store = useRemoteStore;
+    const button = (text: string) =>
+      [...container.querySelectorAll('button')].find((b) => b.textContent === text);
+    act(() => store.setState({ phase: 'connected', demo: false, instances: [] }));
+    render(<InstanceListView demoInstances={[genericDemoInstance]} />);
+
+    const demo = button('Try Demo Mode') as HTMLButtonElement;
+    const howTo = [...container.querySelectorAll('p')].at(-1) as Element;
+    expect(howTo.compareDocumentPosition(demo) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(demo.className).toContain('MuiButton-outlined');
+    expect(getComputedStyle(demo).color).toBe('rgb(160, 160, 160)'); // text.secondary
+
+    act(() => demo.click());
+    expect(store.getState()).toMatchObject({ phase: 'connected', demo: true });
+    expect(container.textContent).toContain('DEMO');
+    expect(container.textContent).toContain(genericDemoInstance.info.pluginName);
+    expect(button('Try Demo Mode')).toBeUndefined();
+
+    act(() => button('Exit')?.click());
+    expect(store.getState()).toMatchObject({ phase: 'connected', demo: false, instances: [] });
+    expect(container.textContent).toContain('CONNECTED');
+    expect(button('Try Demo Mode')).toBeDefined();
   });
 
   it('a card shows the product icon, and its icon button identifies that plugin', () => {
@@ -67,7 +93,7 @@ describe('phone views', () => {
     act(() =>
       useRemoteStore.setState({ phase: 'connected', instances: [info, other], invokeCommand }),
     );
-    render(<InstanceListView />);
+    render(<InstanceListView demoInstances={[]} />);
     const icons = container.querySelectorAll('img');
     expect(icons).toHaveLength(1); // a plugin without an icon gets an empty box
     expect(icons[0].getAttribute('src')).toBe(productIcons.get('zeroeq'));
@@ -92,7 +118,7 @@ describe('phone views', () => {
       schemaHash: 'x',
     };
     act(() => useRemoteStore.setState({ phase: 'connected', instances: [synth] }));
-    render(<InstanceListView />);
+    render(<InstanceListView demoInstances={[]} />);
     const textOf = (text: string) =>
       [...container.querySelectorAll('.MuiTypography-root')].find((e) => e.textContent === text);
     const name = textOf('Synth-80') as Element;
@@ -116,7 +142,7 @@ describe('phone views', () => {
     };
     const { bypassed: _, ...synth } = { ...effect, instanceId: 'i2', pluginName: 'Synth-80' };
     act(() => useRemoteStore.setState({ phase: 'connected', instances: [effect, synth] }));
-    render(<InstanceListView />);
+    render(<InstanceListView demoInstances={[]} />);
     const button = () =>
       container.querySelector('button[title="Bypass"]') as HTMLButtonElement | null;
     const square = () => getComputedStyle(button()?.firstElementChild as Element);
@@ -211,7 +237,7 @@ describe('phone views', () => {
         listNotice: { kind: 'connected' },
       }),
     );
-    render(<InstanceListView />);
+    render(<InstanceListView demoInstances={[]} />);
     expect(container.querySelector('.MuiAlert-root')?.textContent).toBe(
       'Connected to JmRemote Hub. Demo Mode has ended.',
     );

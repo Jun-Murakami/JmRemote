@@ -55,7 +55,7 @@ export function App() {
       ) : activeInstanceId ? (
         <ProductView key={activeInstanceId} />
       ) : (
-        <InstanceListView />
+        <InstanceListView demoInstances={demoInstances} />
       )}
       <ValueEntryHost />
     </ThemeProvider>

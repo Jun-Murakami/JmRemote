@@ -32,17 +32,24 @@ import { BypassButton } from '../components/BypassButton';
 import { StaleHomeScreenNotice } from '../components/HomeScreenNotice';
 import { StatusChip } from '../components/StatusChip';
 import { headerGap, headerHeight, screenPadding } from '../components/screenPadding';
+import type { DemoInstance } from '../demo/types';
 import { instanceLabel } from '../instanceLabel';
 import { moveId } from '../instanceOrder';
 import { rememberListScroll, restoreListScroll } from '../listScroll';
 import { switchScreen } from '../screenTransition';
 import { useRemoteStore } from '../store/remoteStore';
 
-export function InstanceListView() {
+interface InstanceListViewProps {
+  /** Simulated instances for the Demo Mode button (assembled by the app from the products). */
+  demoInstances: readonly DemoInstance[];
+}
+
+export function InstanceListView({ demoInstances }: InstanceListViewProps) {
   const demo = useRemoteStore((s) => s.demo);
   const instances = useRemoteStore((s) => s.instances);
   const selectInstance = useRemoteStore((s) => s.selectInstance);
   const invokeCommand = useRemoteStore((s) => s.invokeCommand);
+  const enterDemoMode = useRemoteStore((s) => s.enterDemoMode);
   const exitDemoMode = useRemoteStore((s) => s.exitDemoMode);
   const reorderInstances = useRemoteStore((s) => s.reorderInstances);
   const notice = useRemoteStore((s) => s.listNotice);
@@ -122,6 +129,17 @@ export function InstanceListView() {
               Open a supported plugin in your DAW and turn its Remote button on (it turns on by
               itself while JmRemote Hub is running).
             </Typography>
+            {/* The connection stands already, so this Demo Mode lasts until Exit. */}
+            <Box sx={{ mt: 3, textAlign: 'center' }}>
+              <Button
+                variant="outlined"
+                color="inherit"
+                onClick={() => enterDemoMode(demoInstances, { untilExit: true })}
+                sx={{ color: 'text.secondary', touchAction: 'manipulation' }}
+              >
+                Try Demo Mode
+              </Button>
+            </Box>
           </>
         ) : (
           <DndContext

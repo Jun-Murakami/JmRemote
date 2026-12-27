@@ -72,7 +72,7 @@ Drag the handle on the right of an entry to change the order of the list, on the
 
 Changes made from the phone reach the DAW like changes made in the plugin window.
 
-To look around without a computer, tap **Try Demo Mode** on the phone's first screen.
+To look around without a computer, tap **Try Demo Mode** on the phone's first screen. The plugin list has the same button while no plugin is connected.
 
 ## Reconnecting
 

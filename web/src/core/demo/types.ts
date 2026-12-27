@@ -1,5 +1,6 @@
 // Demo Mode (docs/05 §2): the phone UI runs without a hub against simulated instances, also while
-// it waits for the hub (which ends Demo Mode when it answers). Core drives
+// it waits for the hub (which ends Demo Mode when it answers), and from the empty list of a
+// connected phone (until the user leaves it). Core drives
 // the session (instance list, subscribe, gestures, meters); each simulated instance only supplies
 // what the plugin would: its snapshot, the display text for a value, meter levels, and how it
 // reacts to its own commands. Product demos live next to their views in src/products/.
