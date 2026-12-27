@@ -47,9 +47,6 @@ export function ScanQrButton() {
       {/* The camera that opens is the phone's own and cannot say this: people wait for it to
           recognize the code by itself, as the Camera app does. */}
       <Stack spacing={1} sx={{ width: '100%' }}>
-        <Typography id={hintId} variant="body2" sx={{ color: 'secondary.main', fontWeight: 700 }}>
-          The code is not recognized automatically. Press the shutter button to take a photo.
-        </Typography>
         <Button
           component="label"
           variant="contained"
@@ -69,6 +66,9 @@ export function ScanQrButton() {
             hidden
           />
         </Button>
+        <Typography id={hintId} variant="body2" sx={{ color: 'secondary.main', fontWeight: 700 }}>
+          The code is not recognized automatically. Press the shutter button to take a photo.
+        </Typography>
       </Stack>
       {problem && (
         <Alert severity="warning" sx={{ width: '100%', textAlign: 'left' }}>

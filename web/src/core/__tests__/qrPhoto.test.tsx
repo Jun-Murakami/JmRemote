@@ -179,8 +179,8 @@ describe('Take a photo of the QR code', () => {
     expect(input?.accept).toBe('image/*');
     const button = input?.closest('label') as Element;
     expect(button.textContent).toBe('Take a photo of the QR code');
-    // Right above the button, in orange: the camera will not do it by itself.
-    const hint = button.previousElementSibling as Element;
+    // Right under the button, in orange: the camera will not do it by itself.
+    const hint = button.nextElementSibling as Element;
     expect(hint.textContent).toContain('Press the shutter button to take a photo.');
     expect(getComputedStyle(hint).color).toBe('rgb(255, 171, 0)');
     expect(container.textContent).toContain('Pairing code');
