@@ -187,7 +187,7 @@ const keepFromDrag = {
 /** Narrower than most phones (360 px is common): the plugin names need every pixel. */
 const NARROW = '@media (max-width: 374px)';
 /** An iPhone with Display Zoom (320 px), a folded phone. The icon makes room for the name. */
-const VERY_NARROW = '@media (max-width: 354px)';
+const VERY_NARROW = '@media (max-width: 359px)';
 
 function InstanceCard({
   inst,
@@ -218,7 +218,7 @@ function InstanceCard({
       {...listeners}
       elevation={isDragging ? 8 : 2}
       sx={{
-        py: 2,
+        py: 1,
         pl: 1.5,
         pr: 1,
         borderRadius: 2,
@@ -296,13 +296,23 @@ function InstanceCard({
           {label.format && ` · ${label.format}`}
         </Typography>
       </Box>
-      {/* The icon buttons bring their own space (padding), so they need none before the handle. */}
-      <Stack
-        direction="row"
-        spacing={0.5}
-        sx={{ alignItems: 'center', mr: -1.5, [NARROW]: { mr: -1 } }}
-        {...keepFromDrag}
-      >
+      {/* Bypass comes first: a synth has none, and the other two stay in line down the list. */}
+      <Stack direction="row" sx={{ alignItems: 'center', mr: -0.75 }} {...keepFromDrag}>
+        {/* The icon buttons are a little narrower than usual, to leave room for the names. */}
+        <BypassButton
+          inst={inst}
+          label={`Bypass ${label.pluginName}`}
+          sx={{ color: 'primary.main', width: 36, height: 40 }}
+        />
+        <IconButton
+          color="primary"
+          onClick={onIdentify}
+          aria-label={`Identify ${label.pluginName}`}
+          title="Identify"
+          sx={{ p: 0, width: 36, height: 40, touchAction: 'manipulation' }}
+        >
+          <FilterCenterFocusIcon />
+        </IconButton>
         <Button
           size="small"
           variant="contained"
@@ -310,6 +320,7 @@ function InstanceCard({
           // As tall as the icon buttons beside it, and only as wide as the word needs.
           sx={{
             alignSelf: 'stretch',
+            ml: 0.5,
             minWidth: 0,
             px: 1,
             fontWeight: 700,
@@ -318,23 +329,6 @@ function InstanceCard({
         >
           Open
         </Button>
-        {/* Side by side and a little narrower than usual, to leave room for the names. */}
-        <Stack direction="row">
-          <IconButton
-            color="primary"
-            onClick={onIdentify}
-            aria-label={`Identify ${label.pluginName}`}
-            title="Identify"
-            sx={{ p: 0, width: 36, height: 40, touchAction: 'manipulation' }}
-          >
-            <FilterCenterFocusIcon />
-          </IconButton>
-          <BypassButton
-            inst={inst}
-            label={`Bypass ${label.pluginName}`}
-            sx={{ color: 'primary.main', width: 36, height: 40 }}
-          />
-        </Stack>
       </Stack>
       <Box
         ref={setActivatorNodeRef}

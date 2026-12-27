@@ -122,7 +122,7 @@ describe('phone views', () => {
     const square = () => getComputedStyle(button()?.firstElementChild as Element);
     expect(container.querySelectorAll('button[title="Bypass"]')).toHaveLength(1);
     expect(button()?.getAttribute('aria-label')).toBe('Bypass ZeroEQ');
-    expect(button()?.previousElementSibling?.getAttribute('aria-label')).toBe('Identify ZeroEQ');
+    expect(button()?.nextElementSibling?.getAttribute('aria-label')).toBe('Identify ZeroEQ');
     expect(button()?.getAttribute('aria-pressed')).toBe('false');
     expect(square().backgroundColor).toBe('rgba(0, 0, 0, 0)');
 
