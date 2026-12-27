@@ -102,7 +102,7 @@ describe('phone views', () => {
     act(() => useRemoteStore.setState({ instances: [] }));
   });
 
-  it('an effect has a bypass button under Identify and in its header; a synth has none', () => {
+  it('an effect has a bypass button beside Identify, in the list and in its header; a synth has none', () => {
     const effect = {
       instanceId: 'i1',
       instanceShortId: 1,

@@ -184,6 +184,11 @@ const keepFromDrag = {
   onTouchStart: (e: { stopPropagation: () => void }) => e.stopPropagation(),
 };
 
+/** Narrower than most phones (360 px is common): the plugin names need every pixel. */
+const NARROW = '@media (max-width: 374px)';
+/** An iPhone with Display Zoom (320 px), a folded phone. The icon makes room for the name. */
+const VERY_NARROW = '@media (max-width: 354px)';
+
 function InstanceCard({
   inst,
   onIdentify,
@@ -213,7 +218,7 @@ function InstanceCard({
       {...listeners}
       elevation={isDragging ? 8 : 2}
       sx={{
-        py: 1,
+        py: 2,
         pl: 1.5,
         pr: 1,
         borderRadius: 2,
@@ -225,6 +230,7 @@ function InstanceCard({
         justifyContent: 'space-between',
         alignItems: 'center',
         gap: 1.5,
+        [NARROW]: { gap: 1 },
         position: 'relative',
         zIndex: isDragging ? 1 : 'auto',
         transform: CSS.Translate.toString(transform),
@@ -239,7 +245,9 @@ function InstanceCard({
         outlineColor: 'primary.main',
       }}
     >
-      <ProductIcon pluginType={inst.pluginType} size={34} />
+      <Box sx={{ flexShrink: 0, [VERY_NARROW]: { display: 'none' } }}>
+        <ProductIcon pluginType={inst.pluginType} size={34} />
+      </Box>
       <Box sx={{ flex: 1, minWidth: 0 }}>
         {/* A long preset name is cut off; the plugin name beside it is not. */}
         <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1 }}>
@@ -292,14 +300,14 @@ function InstanceCard({
       <Stack
         direction="row"
         spacing={0.5}
-        sx={{ alignItems: 'center', mr: -1.5 }}
+        sx={{ alignItems: 'center', mr: -1.5, [NARROW]: { mr: -1 } }}
         {...keepFromDrag}
       >
         <Button
           size="small"
           variant="contained"
           onClick={onOpen}
-          // As tall as the icon buttons' column beside it, and only as wide as the word needs.
+          // As tall as the icon buttons beside it, and only as wide as the word needs.
           sx={{
             alignSelf: 'stretch',
             minWidth: 0,
@@ -310,22 +318,21 @@ function InstanceCard({
         >
           Open
         </Button>
-        {/* Identify over Bypass. A synth has Identify alone, in a column of the same height, so
-            every card and every Open button is the same size. */}
-        <Stack sx={{ height: 72, justifyContent: 'center' }}>
+        {/* Side by side and a little narrower than usual, to leave room for the names. */}
+        <Stack direction="row">
           <IconButton
             color="primary"
             onClick={onIdentify}
             aria-label={`Identify ${label.pluginName}`}
             title="Identify"
-            sx={{ p: 0, width: 40, height: 36, touchAction: 'manipulation' }}
+            sx={{ p: 0, width: 36, height: 40, touchAction: 'manipulation' }}
           >
             <FilterCenterFocusIcon />
           </IconButton>
           <BypassButton
             inst={inst}
             label={`Bypass ${label.pluginName}`}
-            sx={{ color: 'primary.main', width: 40, height: 36 }}
+            sx={{ color: 'primary.main', width: 36, height: 40 }}
           />
         </Stack>
       </Stack>
