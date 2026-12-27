@@ -230,7 +230,7 @@ function InstanceCard({
         justifyContent: 'space-between',
         alignItems: 'center',
         gap: 1.5,
-        [NARROW]: { gap: 1 },
+        [NARROW]: { gap: 1, pl: 1 },
         position: 'relative',
         zIndex: isDragging ? 1 : 'auto',
         transform: CSS.Translate.toString(transform),
@@ -250,7 +250,7 @@ function InstanceCard({
       </Box>
       <Box sx={{ flex: 1, minWidth: 0 }}>
         {/* A long preset name is cut off; the plugin name beside it is not. */}
-        <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1 }}>
+        <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1, [NARROW]: { gap: 0.5 } }}>
           <Typography
             variant="subtitle1"
             noWrap
@@ -268,8 +268,12 @@ function InstanceCard({
                 minWidth: 0,
                 color: 'text.primary',
                 touchAction: 'manipulation',
+                // Boxed like the preset browser's buttons: it can be tapped.
+                px: 0.75,
+                [NARROW]: { px: 0.5 },
+                border: '1px solid rgba(255, 255, 255, 0.22)',
                 borderRadius: 0.5,
-                '&:hover, &:active': { color: 'primary.main' },
+                '&:hover, &:active': { color: 'primary.main', borderColor: 'primary.main' },
                 '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main' },
                 // The text is small: the tap area reaches past it, over the line below as well.
                 '&::after': {
@@ -283,7 +287,7 @@ function InstanceCard({
                 },
               }}
             >
-              <Typography variant="caption" noWrap>
+              <Typography variant="caption" noWrap sx={{ lineHeight: 1.5 }}>
                 {label.presetName}
               </Typography>
             </ButtonBase>
