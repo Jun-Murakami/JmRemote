@@ -30,4 +30,3 @@ Thumbs.db
 web/dist-admin/
 hub/apps/hub-tauri/gen/
 releases/
-hub/tauri-build.log

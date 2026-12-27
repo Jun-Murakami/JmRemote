@@ -35,16 +35,6 @@
     "macOS": {
       "minimumSystemVersion": "10.15"
     },
-    "windows": {
-      "wix": {
-        "fragmentPaths": ["windows/login-start.wxs"],
-        "componentRefs": ["LoginStartCleanup"]
-      },
-      "signCommand": {
-        "cmd": "pwsh",
-        "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "sign-azure.ps1", "%1"]
-      }
-    },
     "shortDescription": "Control JmRemote-enabled plugins from a phone or tablet over the local network",
     "icon": [
       "icons/32x32.png",

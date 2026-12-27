@@ -70,7 +70,7 @@ cargo build -p jmremote-hub-tauri
 - **起動の仕方**：ログイン時はウィンドウを出さず、トレイだけで始める。ウィンドウは隠した状態で作り（`tauri.conf.json` の `visible: false`）、普段の起動では `setup` の最後に出す。ハブを開始できなかったときは、理由を見せるためにログイン時でも出す。見分け方は、Windows と Linux が引数 `--at-login`、macOS が起動イベント（ログイン項目には引数を渡せない）。
 - **Linux のトレイ**：ログイン直後はハブがパネルより先に立ち上がることがあるので、20 秒まで待つ。それでもトレイがなければ、ウィンドウを最小化して出す。
 - **アプリを移動したとき**：登録された実行ファイルがなくなっていれば、次に起動したハブが自分のパスに直す（リリースビルドだけ）。別の場所のハブがまだ存在するなら触らない。macOS はバンドル ID で探すので不要。
-- **アンインストール**：MSI は、更新のときを除いて Run の値を消す（`windows/login-start.wxs`。消えるのはアンインストールした利用者の分だけ）。Linux のパッケージはホームフォルダを触れないので、`.desktop` の `TryExec` で、本体がなければデスクトップが無視するようにしている。
+- **アンインストール**：Windows のインストーラーは、アンインストールのときに Run の値を消す（`installer.iss` の `[Registry]`。消えるのはアンインストールした利用者の分だけで、更新では残る）。Linux のパッケージはホームフォルダを触れないので、`.desktop` の `TryExec` で、本体がなければデスクトップが無視するようにしている。
 - **Linux のパスの制限**：実行ファイルのパスに `%` か `=` があると、デスクトップの仕組みが起動できない。チェックを付けたときにエラーで知らせる。
 
 ## 4. 配布用ビルド
@@ -105,21 +105,29 @@ cp /tmp/hub-icons-macos/icon.icns icons/              # macOS 用は icns だけ
 
 ### Windows（`build_windows.ps1`）
 
-Dialog シリーズの `build_windows_release.ps1` を元にした。署名の仕組み（Azure Key Vault の共通の証明書、署名対象の許可リスト、ビルド時だけの設定の重ね方、ログの絞り込み）は同じで、自動アップデータ関連（updater の鍵、`latest.json`、デプロイ）は持たない（ハブはインターネットに出ない。ADR-04）。
+インストーラーは 6 製品と同じ Inno Setup（6.6 以降）で作る。設定はルートの `installer.iss`。自動アップデータは持たない（ハブはインターネットに出ない。ADR-04）。
 
 ```powershell
 .\build_windows.ps1                 # 署名付き
 .\build_windows.ps1 -SkipCodeSign   # 署名なし（テスト用）
 ```
 
-1. ツールの確認（bun / cargo / Tauri CLI、署名するなら `azuresigntool` と Azure の認証情報）。
+1. ツールの確認（bun / cargo / Tauri CLI / Inno Setup、署名するなら `azuresigntool` と Azure の認証情報）。
 2. web のビルド：`bun install --frozen-lockfile` → `bun run build`（スマホ UI）→ `bun run build:admin`（ライセンス一覧の生成と管理画面）。一覧が変わったらコミットを促す。
-3. `cargo tauri build --bundles msi`。署名は `tauri.conf.json` の `bundle.windows.signCommand` が `hub/apps/hub-tauri/sign-azure.ps1` を 1 ファイルずつ呼び、アプリの exe（`release\jmremote-hub.exe`）と MSI だけを署名する（WiX の DLL などは素通り）。`-SkipCodeSign` のときは一時 JSON で `signCommand` を外す（`tauri.conf.json` は書き換えない）。全ログは `hub/tauri-build.log`。
-4. 成果物を探し、署名するビルドでは exe と MSI の Authenticode を検証する。
-5. `releases/<version>/` に `JmRemoteHub_<version>_Windows_x64.msi` とアプリの exe をコピーする（署名なしは `_unsigned` 付き）。
+3. `cargo tauri build --no-bundle` でアプリの exe だけを作る（Tauri のインストーラー作成と署名の機能は使わない）。
+4. exe を `releases/<version>/JmRemoteHub_<version>_Windows_x64.exe` にコピーし、`hub/apps/hub-tauri/sign-azure.ps1` で署名する。
+5. その exe を `installer.iss` で `JmRemoteHub_<version>_Windows_Setup.exe` にまとめる。インストーラーとアンインストーラーは、Inno Setup の `SignTool` が同じ `sign-azure.ps1` で署名する。最後に、exe とインストーラーの Authenticode を検証する。`-SkipCodeSign` では署名せず、ファイル名に `_unsigned` が付く。
 
 - 認証は `-kvm`（`AZURE_CLIENT_ID` / `AZURE_TENANT_ID` / `AZURE_CLIENT_SECRET`、または `az login`）。秘密情報は設定ファイルに書かない。
-- `cargo tauri build` を直接実行すると、`tauri.conf.json` の `signCommand` で署名しようとする（認証情報がなければ失敗する）。普段の開発は §2 の `cargo build` で、バンドルも署名もしない。
+- 普段の開発は §2 の `cargo build` で、インストーラーも署名も作らない。
+
+インストーラーは次のことも受け持つ。
+
+- WebView2 ランタイムがなければ、確認のうえ Microsoft から取得して入れる（ハブの画面に必要。Windows 11 には最初からある）。
+- 動いているハブを終了させてから更新する。ハブはウィンドウを閉じてもトレイに残るので、`CloseApplications=force` にしてある。アンインストールでは `taskkill` で終了させ、残った `hub.json` も消す（プラグインがハブを探すファイル）。
+- 1.0.0 の公開前に使っていた MSI 版のテストビルドが入っていれば、先に取り除く（同じフォルダーに入るため、残すと後のアンインストールで新しいファイルまで消える）。
+
+2026-12-27 に Windows サンドボックス（Windows 11）で、新規・MSI 版からの入れ替え・ハブを動かしたままの更新と削除・WebView2 を取得できないときの案内を確認した。
 
 ### Linux（`build_linux.sh`）
 
@@ -172,4 +180,4 @@ zsh build_macos.zsh --skip-codesign   # この Mac で試すだけのビルド�
 - macOS 10.15〜12 の実機での動作。画面は、Safari 13 にない機能を取り除いた新しい WebKit で表示だけを確かめた。
 - `build_macos.zsh` の Mac での実行（署名・公証・インストール）と、Xcode 16.4 でビルドしたときのウィンドウの見た目（左上のボタンとタイトルの位置）。Windows では、Mac 専用のコマンドを代役に置き換えて流れだけを確かめた。
 - `Source on GitHub` のリンク先（`https://github.com/Jun-Murakami/JmRemote`）はまだ公開されていない。
-- ログイン時の自動起動のうち、実際にログインし直しての確認（全 OS）と、macOS での動作全般（型検査だけ。Mac で確かめる項目は [10](10-macos-handoff.md) §5）、MSI のアンインストールでの後片付け（表の内容と、同じコマンドの実行だけを確認）。
+- ログイン時の自動起動のうち、実際にログインし直しての確認（全 OS）と、macOS での動作全般（型検査だけ。Mac で確かめる項目は [10](10-macos-handoff.md) §5）。
