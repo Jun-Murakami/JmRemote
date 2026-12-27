@@ -21,6 +21,11 @@ cpp/**/build-*/
 .DS_Store
 Thumbs.db
 
+# --- Coding agents (local settings) ---
+.claude/
+.agents/
+.codex/
+
 # --- Local secrets ---
 .env
 .env.*
