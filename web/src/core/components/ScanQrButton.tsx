@@ -4,7 +4,9 @@
 import QrCodeScannerIcon from '@mui/icons-material/QrCodeScanner';
 import Alert from '@mui/material/Alert';
 import Button from '@mui/material/Button';
-import { type ChangeEvent, useState } from 'react';
+import Stack from '@mui/material/Stack';
+import Typography from '@mui/material/Typography';
+import { type ChangeEvent, useId, useState } from 'react';
 import { type PairQr, parsePairQr, readQrPhoto } from '../qrPhoto';
 import { useRemoteStore } from '../store/remoteStore';
 
@@ -22,6 +24,7 @@ export function ScanQrButton() {
   const connectWithPairToken = useRemoteStore((s) => s.connectWithPairToken);
   const [reading, setReading] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
+  const hintId = useId();
 
   const onPhoto = async (e: ChangeEvent<HTMLInputElement>) => {
     const input = e.currentTarget;
@@ -41,24 +44,32 @@ export function ScanQrButton() {
 
   return (
     <>
-      <Button
-        component="label"
-        variant="contained"
-        fullWidth
-        disabled={reading}
-        startIcon={<QrCodeScannerIcon />}
-        sx={{ fontWeight: 700, touchAction: 'manipulation' }}
-      >
-        {reading ? 'Reading the photo…' : 'Take a photo of the QR code'}
-        <input
-          type="file"
-          accept="image/*"
-          capture="environment"
+      {/* The camera that opens is the phone's own and cannot say this: people wait for it to
+          recognize the code by itself, as the Camera app does. */}
+      <Stack spacing={1} sx={{ width: '100%' }}>
+        <Typography id={hintId} variant="body2" sx={{ color: 'secondary.main', fontWeight: 700 }}>
+          The code is not recognized automatically. Press the shutter button to take a photo.
+        </Typography>
+        <Button
+          component="label"
+          variant="contained"
+          fullWidth
           disabled={reading}
-          onChange={onPhoto}
-          hidden
-        />
-      </Button>
+          startIcon={<QrCodeScannerIcon />}
+          sx={{ fontWeight: 700, touchAction: 'manipulation' }}
+        >
+          {reading ? 'Reading the photo…' : 'Take a photo of the QR code'}
+          <input
+            type="file"
+            accept="image/*"
+            capture="environment"
+            aria-describedby={hintId}
+            disabled={reading}
+            onChange={onPhoto}
+            hidden
+          />
+        </Button>
+      </Stack>
       {problem && (
         <Alert severity="warning" sx={{ width: '100%', textAlign: 'left' }}>
           {PROBLEMS[problem]}

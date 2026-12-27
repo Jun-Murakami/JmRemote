@@ -169,6 +169,7 @@ describe('Take a photo of the QR code', () => {
   it('is only there in the Home Screen app', () => {
     expect(show(false)).toBeNull();
     expect(container.textContent).not.toContain('Take a photo');
+    expect(container.textContent).not.toContain('shutter button');
     expect(container.textContent).toContain("with your phone's camera");
     act(() => root.unmount());
     container.remove();
@@ -176,7 +177,12 @@ describe('Take a photo of the QR code', () => {
     const input = show(true);
     expect(input?.getAttribute('capture')).toBe('environment');
     expect(input?.accept).toBe('image/*');
-    expect(input?.closest('label')?.textContent).toBe('Take a photo of the QR code');
+    const button = input?.closest('label') as Element;
+    expect(button.textContent).toBe('Take a photo of the QR code');
+    // Right above the button, in orange: the camera will not do it by itself.
+    const hint = button.previousElementSibling as Element;
+    expect(hint.textContent).toContain('Press the shutter button to take a photo.');
+    expect(getComputedStyle(hint).color).toBe('rgb(255, 171, 0)');
     expect(container.textContent).toContain('Pairing code');
   });
 
