@@ -336,6 +336,7 @@
 
 - `trackColor` は DAW が色を伝えたときだけ付く。スマホは `#rrggbb` 以外の値を CSS に渡さない。
 - `presetName` はシンセ（`synth80` / `synth81z`）が今読み込んでいるプリセットの名前。ハブが状態の `current` から取り（Synth81Z は `mode` の側）、トラック名と同じく制御文字と BiDi 制御文字を取り除く。プラグインは別に送らない。名前がないときと他の製品では付かない。ロードで変わると、画面を開いていないスマホにも `instances.list` を送り直す。
+- `bypassed` は、共通の ID `BYPASS` のパラメータ（[04](04-plugin-integration.md) §3「バイパス」）を持つ製品だけに付き、その値が 0.5 以上なら `true`。ハブがパラメータの値から作るので、プラグインは別に送らない。スマホや DAW で切り替わると、画面を開いていないスマホにも `instances.list` を送り直す。スマホは一覧から、購読なしで `param.begin` → `param.set` → `param.end` を送って切り替える。
 
 ```json
 // Client → Hub（購読開始）

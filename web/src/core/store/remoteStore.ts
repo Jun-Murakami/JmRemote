@@ -41,6 +41,7 @@ import { describeDevice } from '../homeScreen';
 import { instanceLabel } from '../instanceLabel';
 import { orderInstances } from '../instanceOrder';
 import { forgetListScroll } from '../listScroll';
+import { BYPASS_PARAM_ID } from '../params';
 import { switchScreen } from '../screenTransition';
 import { parseTextByReadout } from '../valueEntry';
 
@@ -119,6 +120,11 @@ interface RemoteStoreState {
   setParam: (paramId: string, normValue: number) => void;
   endParam: (paramId: string) => void;
   flushAllGestures: () => void;
+  /**
+   * Bypasses a listed plugin or puts it back (its BYPASS parameter, as one whole gesture); it need
+   * not be open. Ignored for a plugin whose `bypassed` is not listed.
+   */
+  setBypassed: (instanceId: string, bypassed: boolean) => void;
   /** Sends `command.invoke` to `instanceId` (default: the active instance). */
   invokeCommand: (request: CommandRequest, instanceId?: string) => void;
   /**
@@ -861,7 +867,17 @@ export const useRemoteStore = create<RemoteStoreState>((set, get) => ({
       const demo = demoInstances.find((d) => d.info.instanceId === instanceId);
       if (!demo) return;
       activeDemo = demo;
-      applySnapshot(demo.createSnapshot());
+      const snapshot = demo.createSnapshot();
+      // It may have been bypassed from the list (a new snapshot is not).
+      const bypassed = st.instances.find((i) => i.instanceId === instanceId)?.bypassed;
+      applySnapshot({
+        ...snapshot,
+        params: snapshot.params.map((p) =>
+          p.id === BYPASS_PARAM_ID && bypassed
+            ? { ...p, value: 1, displayText: demo.formatDisplayText(p.id, 1) }
+            : p,
+        ),
+      });
       return;
     }
     set({
@@ -979,6 +995,27 @@ export const useRemoteStore = create<RemoteStoreState>((set, get) => ({
       }
     }
     activeGestures.clear();
+  },
+
+  setBypassed: (instanceId: string, bypassed: boolean) => {
+    const st = get();
+    const listed = st.instances.find((i) => i.instanceId === instanceId);
+    if (listed?.bypassed === undefined || listed.bypassed === bypassed) return;
+    const value = bypassed ? 1 : 0;
+    const mark = (i: PublicInstanceInfo) => (i.instanceId === instanceId ? { ...i, bypassed } : i);
+    set((cur) => {
+      const param = cur.activeInstanceId === instanceId ? cur.params[BYPASS_PARAM_ID] : undefined;
+      return {
+        instances: cur.instances.map(mark),
+        activeInstance: cur.activeInstance && mark(cur.activeInstance),
+        params: param ? { ...cur.params, [BYPASS_PARAM_ID]: { ...param, value } } : cur.params,
+      };
+    });
+    if (st.phase !== 'connected') return;
+    const target = { instanceId, paramId: BYPASS_PARAM_ID };
+    sendJson({ v: PROTOCOL_VERSION, type: 'param.begin', payload: target });
+    sendJson({ v: PROTOCOL_VERSION, type: 'param.set', payload: { ...target, value } });
+    sendJson({ v: PROTOCOL_VERSION, type: 'param.end', payload: target });
   },
 
   invokeCommand: (request: CommandRequest, instanceId?: string) => {

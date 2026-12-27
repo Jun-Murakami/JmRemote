@@ -88,6 +88,18 @@ JmRemote/cpp/
   - `param.end` → `param->endChangeGesture()`
 - 操作元の `clientId` をパラメータごとに記録し、次の変更通知（30Hz）で、そのパラメータの変更にだけ `originClientId` を付与する。記録は値が変わらなくても通知のたびに消す（iPlug2 アダプタの `pendingOrigin` と同じ）。スマホは自分の ID が付いた通知を自分の操作のこだまとして捨てるので、記録が残るとプラグイン側の次の変更がスマホに届かなくなる（以前は全パラメータで 1 つの記録を持ち、同じ値の `param.set` では消えず、ON / OFF がスマホとプラグインで逆に見えることがあった）。
 
+### バイパス（JUCE の 6 製品共通）
+スマホの一覧と操作画面のボタンと、DAW のバイパスが、同じパラメータ `BYPASS`（Bool、既定 Off）を動かす。スマホとハブはこの ID だけを見るので、ボタンを出したい製品はこの ID のパラメータを公開する（公開しない製品にはボタンが出ない）。
+
+- `AudioProcessor::getBypassParameter()` でこのパラメータを返す。これで VST3 は `kIsBypass`、CLAP は `CLAP_PARAM_IS_BYPASS`、AU と AAX もそれぞれのバイパスとして DAW に見える。**LV2 では `nullptr` を返す**（LV2 のラッパーは `lv2:enabled` の値を毎ブロック書き込むので、スマホからの操作が打ち消される）。その場合もふつうのパラメータとしては残る。
+- この形にすると、DAW がバイパスにしても `processBlockBypassed` ではなく `processBlock` が呼ばれる。素通しは自分で行う（各製品の `plugin/src/util/BypassSwitch.h`、内容は共通。10ms のクロスフェードで切り替え、そのあとは入力と 1 ビットも違わない）。6 製品とも遅延が 0 なので、入力を遅らせて揃える必要はない。
+- **バイパス中も本体の処理は続ける**。コンプの包絡・フィルターの状態・曲の再生位置が止まらず、外した瞬間から、ずっと動いていたのと同じ音に戻る。メーターは出ていく音を測る（ZeroComp / ZeroLimit の GR は 0、TinyVU は測るのをやめて針が落ちる）。
+- DAW のバイパスボタンとの連動は DAW しだい（2026-12-27、Linux で確認）。Bitwig の VST3 / CLAP と REAPER の CLAP は、DAW のボタンとスマホのボタンが互いに連動する。**REAPER の VST3 / LV2 は、REAPER が自分で音を素通しにし、プラグインには知らせない**ので、スマホのボタンは変わらない（パラメータの `Bypass` は連動する）。
+- REAPER の CLAP は、値を変えた直後のブロックで変更前の値を送り返してくる。そのままだとスマホの ON がときどき打ち消され、REAPER だけがバイパス中になるので、CLAP のラッパーに直しを入れてある（`JuceMasterPatches/juce-9/clap-juce-extensions-windows-dpi.patch` の `bypassSentToHost`）。
+- あとから足したパラメータなので、`ParameterID` のバージョンヒントは 2（ZeroEQ は前からあったので 1 のまま）。
+- VST3 では、以前 JUCE が自動で用意していたバイパス（ID `'byps'`）がこのパラメータに置き換わり、ID が変わる。以前のバージョンで保存したプロジェクトの、DAW 側のバイパスの状態とオートメーションは引き継がれない見込み（ソースからの判断。DAW では未確認）。
+- iPlug2 の 3 製品は対象外（iPlug2 のバイパスは DAW 専用で、プラグインから DAW へ伝える手段がない）。
+
 ### DAW のトラック名・色
 スマホのインスタンス一覧で、同じプラグインの複数インスタンスを見分けるために使う（`plugin.register` の `trackName` / `trackColor` と `track.update`、[02 §3.1・§3.3](02-protocol.md)）。
 
@@ -107,7 +119,7 @@ JmRemote/cpp/
 
 ### MixCompare 実コード整合（第 1 ターゲット・JUCE 継続 — ADR-07）
 実コード（`MixCompare/plugin/src/ParameterIDs.h`, `PluginEditor.cpp`）に合わせて以下を整備する：
-- **公開パラメータ（Phase 2-C で実装）**: `SOURCE_SELECT`, `HOST_GAIN`, `PLAYLIST_GAIN`, `LPF_ENABLED`, `LPF_FREQ`, `TRANSPORT_PLAYING`, `TRANSPORT_LOOP_ENABLED`, `TRANSPORT_SEEK_NORM`, `LOOP_START_NORM`, `LOOP_END_NORM`, `METERING_MODE`（Peak / RMS / Momentary）, `HOST_SYNC_ENABLED`（Sync to Host）。`HOST_SYNC_CAPABLE`・`PLAYLIST_CURRENT_INDEX_NORM` などは出さない（Sync が使えるかは状態の `hostSyncCapable`、選曲は `mixcompare.selectTrack` コマンド）。
+- **公開パラメータ（Phase 2-C で実装）**: `SOURCE_SELECT`, `HOST_GAIN`, `PLAYLIST_GAIN`, `LPF_ENABLED`, `LPF_FREQ`, `TRANSPORT_PLAYING`, `TRANSPORT_LOOP_ENABLED`, `TRANSPORT_SEEK_NORM`, `LOOP_START_NORM`, `LOOP_END_NORM`, `METERING_MODE`（Peak / RMS / Momentary）, `HOST_SYNC_ENABLED`（Sync to Host）, `BYPASS`。`HOST_SYNC_CAPABLE`・`PLAYLIST_CURRENT_INDEX_NORM` などは出さない（Sync が使えるかは状態の `hostSyncCapable`、選曲は `mixcompare.selectTrack` コマンド）。
 - **メーターの並び（`meterLayout.levelFields`）**: `hostPeakL, hostPeakR, playlistPeakL, playlistPeakR`（共有スナップショットの True Peak、線形ゲイン）、`hostRmsL, hostRmsR, playlistRmsL, playlistRmsR`（線形ゲイン）、`hostMomentary, playlistMomentary, hostMomentaryHold, playlistMomentaryHold`（LKFS）。RMS と Momentary は `MeteringService::getMeterValues`（読み取り専用。Editor の meterUpdate と同じ出どころ）。スマホはフィールド名で引くので、並びが変わっても古い版と共存できる。
 - **状態の再生位置**: `MixCompareState.positionSec`（`TransportManager::getPosition`）を、再生中は 10Hz の `state.update` で単独の patch として送る（止まっているときは 0.05 秒以上変わったときだけ）。プラグインの Editor は位置をイベントで受けているが、スマホへはパラメータにせず状態で送る（シーク用の `TRANSPORT_SEEK_NORM` を動かすとホストのオートメーションに書き込まれるため）。`hostSyncCapable`（`HOST_SYNC_CAPABLE` パラメータの値）は変化したときに全体の状態と一緒に送る。
 - **共有メータースナップショット（Phase 2-A で実装）**: `MeteringService::getTruePeakLevelAndDecay` は読むたびに減衰を進めるため、Processor の 60Hz タイマー（`juce::TimedCallback`）だけが呼び、結果を Editor とリモートで共有する。タイマーは読み手がいる間だけ動く（`acquireMeterSnapshot` / `releaseMeterSnapshot` の参照カウント）。メータリングのリセットも `PluginProcessor::resetMetering(type)` に集約した。`handlePlaylistAction` はファイルダイアログ以外すでに Processor 呼び出しだったため、選曲だけを製品結線層から `selectPlaylistItem` で行う。
@@ -116,13 +128,13 @@ JmRemote/cpp/
 - **識別（OQ-02）**: 任意ニックネーム（ValueTree / セッション保存）と、`ui.identify` 受信時の PC エディタ枠点滅をサポート。エディタが閉じていれば DAW に開くよう頼む（下の「Identify でエディタを開く」）。
 
 ### TinyVU（JUCE。2 製品目）
-- **製品結線層 `plugin/src/remote/TinyVuRemote`**: `JuceRemoteSession::Product` を組み立てるだけ。公開パラメータは `REFERENCE_LEVEL`（-24〜0 dBFS、1 dB 刻み）と `THEME`（Dark / Light）。メーターは `rmsDbL, rmsDbR`（`TinyVUAudioProcessor::getLatestDbFS` の値そのまま。atomic の読み出しだけなので Editor の 120Hz 読み出しと干渉しない）。状態は `TinyVuState`（`getMainBusNumOutputChannels` を 10Hz で見て、変わったときだけ送る）。固有コマンドはない。
+- **製品結線層 `plugin/src/remote/TinyVuRemote`**: `JuceRemoteSession::Product` を組み立てるだけ。公開パラメータは `REFERENCE_LEVEL`（-24〜0 dBFS、1 dB 刻み）と `THEME`（Dark / Light）と `BYPASS`。メーターは `rmsDbL, rmsDbR`（`TinyVUAudioProcessor::getLatestDbFS` の値そのまま。atomic の読み出しだけなので Editor の 120Hz 読み出しと干渉しない）。状態は `TinyVuState`（`getMainBusNumOutputChannels` を 10Hz で見て、変わったときだけ送る）。固有コマンドはない。
 - **プラグインの画面**: タイトル行のクレジットの左に Remote ボタン（MixCompare と同じ 4 状態・同じ色）。中央の操作子と重ならないよう、ウィンドウ幅 580px 未満では出さない（ハブが動いていれば、ボタンがなくても自動でつながる）。スマホの Identify でウィンドウの枠が点滅する。
 - **ビルド**: `TINYVU_ENABLE_REMOTE`（既定 ON）。取り込み方はほかの製品と同じ（§1）。
 - **ビルド時の注意（作業用ツリー）**: TinyVU / MixCompare の CMake は configure のたびに共有の `D:\Synching\code\JUCE\JuceMasterPatches` から JUCE パッチを同期し、当たらなければ JUCE の該当ファイルを元に戻して当て直す。作業用ツリーの `JUCE` を利用者のチェックアウトへのジャンクションにすると、利用者の JUCE が書き換わる。作業用ツリーには同じコミットの JUCE を別に用意する（`git clone --shared <repo>/.git/modules/JUCE` → 同じコミットを checkout）。
 
 ### ZeroLimit（JUCE。3 製品目）
-- **製品結線層 `plugin/src/remote/ZeroLimitRemote`**: `JuceRemoteSession::Product` を組み立てるだけ。公開パラメータは `THRESHOLD` / `OUTPUT_GAIN` / `LINK` / `AUTO_RELEASE` / `RELEASE_MS` / `MODE` / `BAND_COUNT` / `METERING_MODE` / `DISPLAY_MODE`。状態と固有コマンドはない。
+- **製品結線層 `plugin/src/remote/ZeroLimitRemote`**: `JuceRemoteSession::Product` を組み立てるだけ。公開パラメータは `THRESHOLD` / `OUTPUT_GAIN` / `LINK` / `AUTO_RELEASE` / `RELEASE_MS` / `MODE` / `BAND_COUNT` / `METERING_MODE` / `DISPLAY_MODE` / `BYPASS`。状態と固有コマンドはない。
 - **メーター（36 項目）**: `inPeakL/R`・`outPeakL/R`・`inRmsL/R`・`outRmsL/R`（dBFS、下限 -60）、`inMomentary`・`outMomentary`（LKFS）、`grDb`（0 以上）、`wfCount` と `wfPeak0..11`（リニア振幅）・`wfGr0..11`（dB）。波形 slice は Editor の `waveformUpdate` と同じ約 200Hz で、1 フレームに最大 12 個（30Hz なら平均 7 個弱）。
 - **共有メータースナップショット（MixCompare 2-A と同じ考え方）**: ZeroLimit の区間最大（`inPeakAccum*` など）は「読むたびに減衰を進める」作りで、以前は Editor の 60Hz タイマーが読んでいた。読み手が 2 つになっても減衰の速さが変わらないよう、Processor の 60Hz タイマー（`updateMeterSnapshot`、係数は従来どおり 0.965）だけが読み、Editor とリモートは結果（`getMeterSnapshot`）を読む。タイマーは読み手がいる間だけ動く（Editor は生成時に `acquireMeterSnapshot`、リモートは `onMeterSubscription`）。
 - **波形の 2 本目の読み口**: Editor 用の `waveformFifo` は読むと空になるので、audio thread はリモートがメーターを受信している間だけ同じ slice を `remoteWaveformFifo` にも書く（RT 安全。バッファは生成時に確保）。受信開始時に前回の残りを消費側で読み捨て、溜まりすぎたら古い分を捨ててスマホの表示が遅れないようにする（`readRemoteWaveform`）。
@@ -131,7 +143,7 @@ JmRemote/cpp/
 
 ### ZeroComp（JUCE。4 製品目）
 - ZeroLimit と同じ作り（同じ作者の同じ系統のコードなので、変更もほぼ同じ）。製品結線層 `plugin/src/remote/ZeroCompRemote`、共有メータースナップショット、波形の 2 本目の読み口、Remote ボタンと入手案内、Identify でエディタを開く依頼。
-- 公開パラメータは `THRESHOLD` / `RATIO` / `KNEE_DB` / `ATTACK_MS` / `RELEASE_MS` / `OUTPUT_GAIN` / `AUTO_MAKEUP` / `SIDECHAIN` / `SC_HPF_HZ` / `SC_HPF_SLOPE` / `SC_LPF_HZ` / `SC_LPF_SLOPE` / `MODE` / `METERING_MODE` / `DISPLAY_MODE`。メーターは ZeroLimit と同じ 36 項目・同じ名前（スマホの `ZeroIoMeterBlock` をそのまま使える）。状態と固有コマンドはない。
+- 公開パラメータは `THRESHOLD` / `RATIO` / `KNEE_DB` / `ATTACK_MS` / `RELEASE_MS` / `OUTPUT_GAIN` / `AUTO_MAKEUP` / `SIDECHAIN` / `SC_HPF_HZ` / `SC_HPF_SLOPE` / `SC_LPF_HZ` / `SC_LPF_SLOPE` / `MODE` / `METERING_MODE` / `DISPLAY_MODE` / `BYPASS`。メーターは ZeroLimit と同じ 36 項目・同じ名前（スマホの `ZeroIoMeterBlock` をそのまま使える）。状態と固有コマンドはない。
 - ビルド: `ZEROCOMP_ENABLE_REMOTE`（既定 ON）。
 
 ### ZeroEQ（JUCE。5 製品目）
@@ -145,7 +157,7 @@ JmRemote/cpp/
 
 ### TestTone（JUCE。6 製品目）
 - 作り方は TinyVU と同じ（製品結線層 `plugin/src/remote/TestToneRemote`、Remote ボタンと入手案内、Identify でエディタを開く依頼）。
-- 公開パラメータは `TONE_TYPE` / `FREQUENCY` / `DBFS` / `ON` / `CH_L` / `CH_R`（全部）。メーターはない（`levelFields` は空、`readMeters` も持たない。JUCE アダプタは登録の `capabilities` から `meters` を外す）。固有コマンドもない。
+- 公開パラメータは `TONE_TYPE` / `FREQUENCY` / `DBFS` / `ON` / `CH_L` / `CH_R` / `BYPASS`（全部）。メーターはない（`levelFields` は空、`readMeters` も持たない。JUCE アダプタは登録の `capabilities` から `meters` を外す）。固有コマンドもない。
 - 状態は `{ "numChannels": 1 | 2 }`（`TestToneState`）。Editor の `channelLayoutChanged` と同じ `getMainBusNumOutputChannels()` を `buildStateJson` で作り、`pollState` でメッセージスレッドから 10Hz で見て、変わったときだけ送る。
 - Editor のタイマーは 30Hz なので、Remote の状態の確認は約 4Hz（8 回に 1 回）にした。Remote ボタンは 450px 幅の固定ウィンドウのタイトル行にそのまま収まる（いちばん長い「Remote: Waiting」でも右に 160px 余る）。
 - ビルド: `TESTTONE_ENABLE_REMOTE`（既定 ON）。

@@ -603,6 +603,9 @@ pub struct PublicInstanceInfo {
     /// The preset a synth has loaded; omitted for products without presets.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub preset_name: String,
+    /// Whether the plugin is bypassed; omitted for plugins without a `BYPASS` parameter.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bypassed: Option<bool>,
     pub nickname: String,
     pub format: String,
     pub schema_hash: String,

@@ -1043,6 +1043,10 @@ export interface PublicInstanceInfo {
    * シンセが今読み込んでいるプリセットの名前（ハブが状態の current から取る）。プリセットのない製品と、名前がないときは付かない。
    */
   presetName?: string;
+  /**
+   * バイパス中か（ハブがプラグインのパラメータ BYPASS から取る）。BYPASS を公開していないプラグインには付かない。
+   */
+  bypassed?: boolean;
   nickname: string;
   format: string;
   schemaHash: string;

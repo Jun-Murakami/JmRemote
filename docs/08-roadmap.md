@@ -203,6 +203,7 @@ PoV（[07](07-pov-report.md)）を受けて本開発へ移行する。メンテ�
 | MixCompare | スマホの MixCompare 画面（プラグイン版の再現）に必要な送信（RMS・ソースごとの Momentary とホールド、再生位置、Sync to Host・メーター表示モード）は DAW 上で未確認。Demo Mode とコンパイルのみ確認 | 2-E の実機確認 |
 | MixCompare | VST3 をビルドすると `COPY_PLUGIN_AFTER_BUILD` でシステムの VST3 フォルダへ必ずコピーされる。DAW が読み込み中だと失敗し、インストール済みの版を開発ビルドで上書きしうる | 必要なら CMake オプション化 |
 | ~~MixCompare~~ | ~~結線層が `JuceRemoteSession` を使わず、同じ処理を Processor に個別に持っている~~ | 解消：`RemoteBinding` は `JuceRemoteSession` に `Product` を渡すだけになった（セッションに `onMeterSubscription` と `pollStatePatch` を追加）。DAW 上では未確認 |
+| JUCE の 6 製品 | バイパス（`BYPASS` を DAW のバイパスとして見せる。[04](04-plugin-integration.md) §3）は、Linux の REAPER と Bitwig で確認済み。ほかの DAW と、以前のプロジェクトのバイパスの状態とオートメーションは未確認 | 実機確認 |
 | MixCompare / TinyVU / ZeroLimit | Identify でエディタを開く依頼（VST3 `requestOpenEditor`・CLAP `request_show`）に、どの DAW が応えるかは未確認。CLAP のホストのポインタは clap-juce-extensions の非公開メンバーから読んでいる（更新で名前が変わればコンパイルエラーになる） | 実機確認 |
 | ZeroComp | DAW・実機では未確認（メーター、カーブの点、波形、サイドチェーンのフィルター、Remote ボタン、Identify、プラグイン本体のメーターの見た目）。リモートあり（Standalone のリンクまで）・なしのコンパイルと Demo Mode のみ確認 | 実機確認 |
 | ZeroEQ | DAW・実機では未確認（スペクトラム、ノードとノブの操作、Reset All、Remote ボタン、Identify、共有スナップショットに変えたあとのプラグイン本体のメーターとスペクトラムの見た目）。リモートあり（Standalone のリンクまで）・なしのコンパイルと Demo Mode のみ確認。ノブの上下ドラッグと列の横スクロールの両立（`touch-action: pan-x`）は実機のタッチでしか確かめられない | 実機確認 |

@@ -140,6 +140,25 @@ describe('remoteStore on the wire', () => {
     expect(sock.sent.length).toBe(sentBefore + 1);
     store.getState().reorderInstances(listed);
 
+    // Bypass from the list, without opening the plugin: one whole gesture, shown at once. Nothing
+    // for a plugin that has no bypass (the synth) or is in that state already.
+    const { setBypassed } = store.getState();
+    const bypassStates = () => store.getState().instances.map((i) => i.bypassed);
+    expect(bypassStates()).toEqual([false, true, undefined]);
+    const beforeBypass = sock.sent.length;
+    setBypassed(INSTANCE_ID, true);
+    setBypassed(INSTANCE_ID, true);
+    setBypassed(listed[2], true);
+    expect(bypassStates()).toEqual([true, true, undefined]);
+    const target = { instanceId: INSTANCE_ID, paramId: 'BYPASS' };
+    expect(sock.sent.slice(beforeBypass).map((t) => JSON.parse(t))).toMatchObject([
+      { type: 'param.begin', payload: target },
+      { type: 'param.set', payload: { ...target, value: 1 } },
+      { type: 'param.end', payload: target },
+    ]);
+    sock.serverSend(fixture('instances.list.json')); // put back in the DAW
+    expect(bypassStates()).toEqual([false, true, undefined]);
+
     // Subscribe
     store.getState().selectInstance(INSTANCE_ID);
     sock.serverSend(fixture('instance.snapshot.full.json'));
@@ -148,6 +167,8 @@ describe('remoteStore on the wire', () => {
       'HOST_GAIN',
       'LPF_ENABLED',
     ]);
+    setBypassed(INSTANCE_ID, true); // the open plugin: its header follows
+    expect(store.getState().activeInstance?.bypassed).toBe(true);
 
     // Gestures, including values that must be clamped into [0, 1]
     const { beginParam, setParam, endParam } = store.getState();
@@ -555,7 +576,7 @@ describe('remoteStore on the wire', () => {
     const values = sent
       .filter((m) => m.type === 'param.set')
       .map((m) => (m.payload as { value: number }).value);
-    expect(values).toEqual([0.5, 1, 0, 0]);
+    expect(values).toEqual([1, 1, 0.5, 1, 0, 0]); // the two bypasses, then the gain
   });
 
   it('exercised every member of ClientToHubMessage', () => {

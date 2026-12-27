@@ -102,6 +102,54 @@ describe('phone views', () => {
     act(() => useRemoteStore.setState({ instances: [] }));
   });
 
+  it('an effect has a bypass button under Identify and in its header; a synth has none', () => {
+    const effect = {
+      instanceId: 'i1',
+      instanceShortId: 1,
+      pluginType: 'zeroeq',
+      pluginName: 'ZeroEQ',
+      trackName: 'Vocal',
+      bypassed: false,
+      nickname: '',
+      format: 'VST3',
+      schemaHash: 'x',
+    };
+    const { bypassed: _, ...synth } = { ...effect, instanceId: 'i2', pluginName: 'Synth-80' };
+    act(() => useRemoteStore.setState({ phase: 'connected', instances: [effect, synth] }));
+    render(<InstanceListView />);
+    const button = () =>
+      container.querySelector('button[title="Bypass"]') as HTMLButtonElement | null;
+    const square = () => getComputedStyle(button()?.firstElementChild as Element);
+    expect(container.querySelectorAll('button[title="Bypass"]')).toHaveLength(1);
+    expect(button()?.getAttribute('aria-label')).toBe('Bypass ZeroEQ');
+    expect(button()?.previousElementSibling?.getAttribute('aria-label')).toBe('Identify ZeroEQ');
+    expect(button()?.getAttribute('aria-pressed')).toBe('false');
+    expect(square().backgroundColor).toBe('rgba(0, 0, 0, 0)');
+
+    // On: the icon turns dark on a yellow square.
+    act(() => button()?.click());
+    expect(button()?.getAttribute('aria-pressed')).toBe('true');
+    expect(square().backgroundColor).toBe('rgb(253, 216, 53)');
+    expect(square().color).toBe('rgb(26, 26, 26)');
+
+    act(() => root.unmount());
+    container.remove();
+    act(() =>
+      useRemoteStore.setState({
+        activeInstanceId: 'i1',
+        activeInstance: { ...effect, bypassed: true },
+      }),
+    );
+    render(<ControlScreen title="ZeroEQ">controls</ControlScreen>);
+    expect(button()?.previousElementSibling?.getAttribute('aria-label')).toBe('Identify');
+    expect(button()?.getAttribute('aria-pressed')).toBe('true');
+    act(() => button()?.click());
+    expect(button()?.getAttribute('aria-pressed')).toBe('false');
+    act(() =>
+      useRemoteStore.setState({ instances: [], activeInstanceId: null, activeInstance: null }),
+    );
+  });
+
   it('waiting for the hub shows grey "Reconnecting…" and no spinner', () => {
     act(() => useRemoteStore.setState({ phase: 'reconnecting' }));
     render(<PairingView demoInstances={[]} />);

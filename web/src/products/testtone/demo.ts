@@ -1,7 +1,7 @@
 // TestTone in Demo Mode: what a TestTone instance would send (snapshot and display texts), without
 // a hub or a plugin. The plugin sends no meters, so there is nothing to tick.
 
-import type { DemoInstance } from '../../core';
+import { type DemoInstance, demoBypassParam } from '../../core';
 import type { InstanceSnapshot, PublicInstanceInfo, TestToneState } from '../../protocol/types';
 import { FREQ, FREQ_DEFAULT, FREQ_MAX, FREQ_MIN, LEVEL, LEVEL_DEFAULT, TONE_TYPES } from './params';
 
@@ -15,6 +15,7 @@ export const DEMO_INFO: PublicInstanceInfo = {
   pluginName: 'TestTone',
   trackName: 'Test Tone',
   trackColor: '#e5484d',
+  bypassed: false,
   nickname: '',
   format: 'Demo',
   schemaHash: 'demo-testtone-v1',
@@ -63,6 +64,7 @@ export function createDemoSnapshot(): InstanceSnapshot {
       { id: 'ON', name: 'On', kind: 'bool', defaultNorm: 0, value: 0, displayText: 'Off' },
       { id: 'CH_L', name: 'Channel L', kind: 'bool', defaultNorm: 1, value: 1, displayText: 'On' },
       { id: 'CH_R', name: 'Channel R', kind: 'bool', defaultNorm: 1, value: 1, displayText: 'On' },
+      demoBypassParam(),
     ],
     state: { ...state },
   };

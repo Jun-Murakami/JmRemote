@@ -2,6 +2,12 @@
 // normalized value in [0, 1] (docs/02-protocol.md); these map it to on/off and to choice indices
 // the way the plugin frameworks do (JUCE AudioParameterBool / AudioParameterChoice).
 
+/**
+ * The parameter a plugin's bypass is, under the same id in every product (docs/04). The hub lists
+ * its value as `bypassed`, so the phone can show and switch it without opening the plugin.
+ */
+export const BYPASS_PARAM_ID = 'BYPASS';
+
 /** A bool parameter is on from 0.5 up. */
 export function isOn(norm: number): boolean {
   return norm >= 0.5;

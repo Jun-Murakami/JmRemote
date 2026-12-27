@@ -8,6 +8,9 @@ export const zeroColors = {
   primaryDark: '#0093c4',
   /** Amber accent (secondary). */
   accent: '#ffab00',
+  /** A bypassed plugin: the yellow square behind the bypass icon, and the icon on it. */
+  bypass: '#fdd835',
+  onBypass: '#1a1a1a',
   /** Slate window background behind the panels. */
   windowBackground: '#606F77',
   /** Dark panel surface (MUI Paper). */

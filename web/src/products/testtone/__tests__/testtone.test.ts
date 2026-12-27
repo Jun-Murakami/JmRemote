@@ -63,7 +63,7 @@ describe('TestTone demo', () => {
     expect(validate('TestToneState', createDemoSnapshot().state).errors).toBe('');
   });
 
-  it('has the plugin’s six parameters and no meters', () => {
+  it('has the plugin’s parameters and no meters', () => {
     const snap = createDemoSnapshot();
     expect(snap.params.map((p) => p.id)).toEqual([
       'TONE_TYPE',
@@ -72,6 +72,7 @@ describe('TestTone demo', () => {
       'ON',
       'CH_L',
       'CH_R',
+      'BYPASS',
     ]);
     expect(snap.meterLayout).toEqual({ levelFields: [], spectrumBins: 0 });
     expect(formatDemoDisplayText('TONE_TYPE', 1)).toBe('Pink Noise');

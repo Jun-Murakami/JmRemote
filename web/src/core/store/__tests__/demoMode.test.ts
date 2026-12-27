@@ -5,6 +5,7 @@
 
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { genericDemoInstance } from '../../demo/__tests__/genericDemo';
+import { demoBypassParam } from '../../demo/bypass';
 import type { DemoInstance } from '../../demo/types';
 import { meterSink, useRemoteStore } from '../remoteStore';
 
@@ -15,6 +16,7 @@ const fakeProduct: DemoInstance = {
     pluginType: 'fake',
     pluginName: 'Fake',
     trackName: 'Track',
+    bypassed: false,
     nickname: '',
     format: 'Demo',
     schemaHash: 'fake-1',
@@ -27,6 +29,7 @@ const fakeProduct: DemoInstance = {
     meterLayout: { levelFields: ['peak'], spectrumBins: 0 },
     params: [
       { id: 'GAIN', name: 'Gain', kind: 'float', defaultNorm: 0, value: 0, displayText: '0%' },
+      demoBypassParam(),
     ],
     state: { selected: 'a' },
   }),
@@ -58,7 +61,7 @@ describe('Demo Mode', () => {
     const st = useRemoteStore.getState();
     expect(st.activeInstanceId).toBe('demo-fake-1');
     expect(st.activeInstance?.pluginType).toBe('fake');
-    expect(Object.keys(st.params)).toEqual(['GAIN']);
+    expect(Object.keys(st.params)).toEqual(['GAIN', 'BYPASS']);
   });
 
   it('feeds meters through the binary decoder and simulates display texts', () => {
@@ -123,7 +126,25 @@ describe('Demo Mode', () => {
 
     store.getState().leaveInstance();
     store.getState().selectInstance('demo-fake-1');
-    expect(Object.keys(store.getState().params)).toEqual(['GAIN']);
+    expect(Object.keys(store.getState().params)).toEqual(['GAIN', 'BYPASS']);
+  });
+
+  it('a bypass from the list is still on in the opened plugin, and the other way round', () => {
+    const store = useRemoteStore;
+    const { setBypassed, selectInstance, leaveInstance } = store.getState();
+    const listed = () => store.getState().instances.map((i) => i.bypassed);
+    leaveInstance();
+    setBypassed('demo-fake-1', true);
+    expect(listed()).toEqual([true, undefined]);
+
+    selectInstance('demo-fake-1');
+    expect(store.getState().params.BYPASS.value).toBe(1);
+    expect(store.getState().activeInstance?.bypassed).toBe(true);
+    setBypassed('demo-fake-1', false);
+    expect(store.getState().params.BYPASS.value).toBe(0);
+    expect(store.getState().activeInstance?.bypassed).toBe(false);
+    leaveInstance();
+    expect(listed()).toEqual([false, undefined]);
   });
 
   it('leaves Demo Mode without a socket', () => {

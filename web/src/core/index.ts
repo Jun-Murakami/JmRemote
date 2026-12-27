@@ -15,6 +15,7 @@ export {
   type ValueEntryMode,
   type ValueEntrySpec,
 } from './components/ValueEntryBox';
+export { demoBypassParam, isDemoBypassed } from './demo/bypass';
 export type { DemoInstance, DemoTickInput, DemoTickOutput } from './demo/types';
 export {
   type ActiveInstance,

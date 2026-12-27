@@ -2,7 +2,7 @@
 // levels in dBFS) without a hub or a plugin. Parameters and meter fields match the plugin
 // (PluginProcessor::createParameterLayout, remote/TinyVuRemote.cpp). See src/core/demo/types.ts.
 
-import type { DemoInstance } from '../../core';
+import { type DemoInstance, demoBypassParam, isDemoBypassed } from '../../core';
 import type { InstanceSnapshot, PublicInstanceInfo, TinyVuState } from '../../protocol/types';
 
 export const DEMO_INSTANCE_ID = 'demo-tinyvu-1';
@@ -15,6 +15,7 @@ export const DEMO_INFO: PublicInstanceInfo = {
   pluginName: 'TinyVU',
   trackName: 'Mix Bus',
   trackColor: '#30a46c',
+  bypassed: false,
   nickname: '',
   format: 'Demo',
   schemaHash: 'demo-tinyvu-v1',
@@ -55,6 +56,7 @@ export function createDemoSnapshot(): InstanceSnapshot {
         labels: ['Dark', 'Light'],
         displayText: 'Dark',
       },
+      demoBypassParam(),
     ],
     state: { ...state },
   };
@@ -64,7 +66,7 @@ export function formatDemoDisplayText(paramId: string, norm: number): string {
   if (paramId === 'REFERENCE_LEVEL')
     return String(Math.round(REF_MIN + norm * (REF_MAX - REF_MIN)));
   if (paramId === 'THEME') return norm >= 0.5 ? 'Light' : 'Dark';
-  return norm.toFixed(2);
+  return norm >= 0.5 ? 'On' : 'Off';
 }
 
 /**
@@ -88,5 +90,8 @@ export const tinyVuDemo: DemoInstance = {
   info: DEMO_INFO,
   createSnapshot: createDemoSnapshot,
   formatDisplayText: formatDemoDisplayText,
-  tick: ({ tSec }) => ({ levels: demoLevels(tSec) }),
+  // Bypassed, the plugin stops measuring and the needle falls.
+  tick: ({ tSec, params }) => ({
+    levels: isDemoBypassed(params) ? [-120, -120] : demoLevels(tSec),
+  }),
 };

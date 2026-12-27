@@ -3,7 +3,7 @@
 // (PluginProcessor::createParameterLayout, remote/ZeroEQRemote.cpp). The spectrum is a drifting
 // pink-ish noise with a few partials; Post is Pre through the EQ curve and the output gain.
 
-import type { DemoInstance } from '../../core';
+import { type DemoInstance, demoBypassParam, isDemoBypassed } from '../../core';
 import {
   type InstanceSnapshot,
   type ParamDescriptor,
@@ -36,6 +36,7 @@ export const DEMO_INFO: PublicInstanceInfo = {
   pluginName: 'ZeroEQ',
   trackName: 'Mix Bus',
   trackColor: '#30a46c',
+  bypassed: false,
   nickname: '',
   format: 'Demo',
   schemaHash: 'demo-zeroeq-v1',
@@ -146,7 +147,7 @@ export function createDemoSnapshot(): InstanceSnapshot {
     compact: false,
     meterLayout: { levelFields: [...ZEROEQ_LEVEL_FIELDS], spectrumBins: SPECTRUM_BINS },
     params: [
-      toggle('BYPASS', 'Bypass', false),
+      demoBypassParam(),
       float('OUTPUT_GAIN', 'Output', OUTPUT, 0, 'dB', '0.0 dB'),
       choice('ANALYZER_MODE', 'Analyzer', ANALYZER_MODES, 3),
       choice('EQ_DB_RANGE', 'EQ Range', RANGE_LABELS, EQ_DB_RANGE_DEFAULT_IDX),
@@ -238,9 +239,10 @@ export const zeroEqDemo: DemoInstance = {
       pre[i] = sim.smooth[i];
     }
 
-    // Post: Pre through the current curve and the output gain.
-    const curve = sampleCurveDb(curveStates(params), BIN_HZ, SAMPLE_RATE);
-    const outDb = OUTPUT.fromNorm(params.OUTPUT_GAIN?.value ?? 0.5);
+    // Post: Pre through the current curve and the output gain (bypassed: Pre as it is).
+    const bypassed = isDemoBypassed(params);
+    const curve = sampleCurveDb(bypassed ? [] : curveStates(params), BIN_HZ, SAMPLE_RATE);
+    const outDb = bypassed ? 0 : OUTPUT.fromNorm(params.OUTPUT_GAIN?.value ?? 0.5);
     const spectrum = new Uint8Array(SPECTRUM_BINS * 2);
     for (let i = 0; i < SPECTRUM_BINS; i++) {
       spectrum[i] = spectrumDbToByte(pre[i]);
@@ -248,7 +250,7 @@ export const zeroEqDemo: DemoInstance = {
     }
 
     const inPeak = -9 + 3 * Math.sin(tSec * 2.1) + 1.5 * Math.sin(tSec * 5.3);
-    const outPeak = inPeak + outDb + 1;
+    const outPeak = inPeak + outDb + (bypassed ? 0 : 1);
     const levels = [
       inPeak,
       inPeak - 0.8,

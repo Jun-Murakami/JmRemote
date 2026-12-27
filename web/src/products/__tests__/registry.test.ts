@@ -7,6 +7,7 @@ import { validate } from '../../protocol/__tests__/protocolFixtures';
 import {
   type InstanceSnapshotMessage,
   type InstancesListMessage,
+  type ParamDescriptor,
   PROTOCOL_VERSION,
 } from '../../protocol/types';
 import { MixCompareView } from '../mixcompare/MixCompareView';
@@ -73,6 +74,44 @@ describe('demoInstances', () => {
     const shortIds = demoInstances.map((d) => d.info.instanceShortId);
     expect(new Set(ids).size).toBe(ids.length);
     expect(new Set(shortIds).size).toBe(shortIds.length);
+  });
+
+  it('can be bypassed, all but the synths and the synth effect', () => {
+    const bypassable = demoInstances.filter((d) => d.info.bypassed !== undefined);
+    expect(bypassable.map((d) => d.info.pluginType).sort()).toEqual([
+      'mixcompare',
+      'testtone',
+      'tinyvu',
+      'zerocomp',
+      'zeroeq',
+      'zerolimit',
+    ]);
+    for (const demo of demoInstances) {
+      const param = demo.createSnapshot().params.find((p) => p.id === 'BYPASS');
+      expect(param !== undefined, demo.info.pluginType).toBe(demo.info.bypassed !== undefined);
+    }
+  });
+
+  it('read the same before and after while bypassed', () => {
+    for (const demo of demoInstances) {
+      const snapshot = demo.createSnapshot();
+      const { levelFields } = snapshot.meterLayout;
+      if (!levelFields.includes('inPeakL') || demo.info.bypassed === undefined) continue;
+      const params = Object.fromEntries(
+        snapshot.params.map((p) => [
+          p.id,
+          { ...(p as ParamDescriptor), value: p.id === 'BYPASS' ? 1 : p.value },
+        ]),
+      );
+      for (let f = 1; f <= 60; f++) {
+        const levels = demo.tick?.({ tSec: f / 30, params, isGesturing: () => false }).levels ?? [];
+        const level = (name: string) => levels[levelFields.indexOf(name)];
+        expect(Math.abs(level('outPeakL') - level('inPeakL')), demo.info.pluginType).toBeLessThan(
+          1,
+        );
+        if (levelFields.includes('grDb')) expect(level('grDb')).toBe(0);
+      }
+    }
   });
 
   it('send what a hub would: valid instances.list and instance.snapshot messages', () => {

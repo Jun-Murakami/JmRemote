@@ -4,7 +4,7 @@
 // input peaks above the threshold become gain reduction, the threshold drop is made up and the
 // output ceiling applied (L2 style), enough to watch the meters and the waveform react.
 
-import type { DemoInstance } from '../../core';
+import { type DemoInstance, demoBypassParam, isDemoBypassed } from '../../core';
 import type { InstanceSnapshot, ParamDescriptor, PublicInstanceInfo } from '../../protocol/types';
 import { formatReleaseMs, gainDbFromNorm, releaseMsFromNorm, releaseNormFromMs } from './params';
 
@@ -18,6 +18,7 @@ export const DEMO_INFO: PublicInstanceInfo = {
   pluginName: 'ZeroLimit',
   trackName: 'Stereo Out',
   trackColor: '#e5484d',
+  bypassed: false,
   nickname: '',
   format: 'Demo',
   schemaHash: 'demo-zerolimit-v1',
@@ -112,6 +113,7 @@ export function createDemoSnapshot(): InstanceSnapshot {
       choice('BAND_COUNT', 'Band Count', ['3 Band', '4 Band', '5 Band'], 0),
       choice('METERING_MODE', 'Metering Mode', ['Peak', 'RMS', 'Momentary'], 0),
       choice('DISPLAY_MODE', 'Display Mode', ['Metering', 'Waveform'], 1),
+      demoBypassParam(),
     ],
     state: {},
   };
@@ -197,6 +199,11 @@ export const zeroLimitDemo: DemoInstance = {
   tick: ({ tSec, params }) => {
     const dt = sim.lastTickSec < 0 ? 1 / 30 : Math.min(0.2, tSec - sim.lastTickSec);
     sim.lastTickSec = tSec;
+    // Bypassed: the input stays under a 0 dB threshold, so nothing is reduced and Out reads as In.
+    if (isDemoBypassed(params)) {
+      sim.grDb = 0;
+      return { levels: demoFrame(tSec, 0, 0, dt) };
+    }
     const thresholdDb = gainDbFromNorm(params.THRESHOLD?.value ?? 1);
     const outputDb = gainDbFromNorm(params.OUTPUT_GAIN?.value ?? 1);
     return { levels: demoFrame(tSec, thresholdDb, outputDb, dt) };

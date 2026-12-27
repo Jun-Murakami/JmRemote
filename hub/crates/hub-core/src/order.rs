@@ -179,6 +179,7 @@ mod tests {
             track_name: String::new(),
             track_color: String::new(),
             preset_name: String::new(),
+            bypassed: None,
             nickname: String::new(),
             format: String::new(),
             schema_hash: "h".into(),

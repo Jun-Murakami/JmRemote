@@ -3,7 +3,7 @@
 // (PluginProcessor::createParameterLayout, remote/ZeroCompRemote.cpp). The compressor is a sketch:
 // the static curve with attack / release smoothing, auto makeup and output gain.
 
-import type { DemoInstance } from '../../core';
+import { type DemoInstance, demoBypassParam, isDemoBypassed } from '../../core';
 import type { InstanceSnapshot, ParamDescriptor, PublicInstanceInfo } from '../../protocol/types';
 import {
   ATTACK,
@@ -33,6 +33,7 @@ export const DEMO_INFO: PublicInstanceInfo = {
   pluginName: 'ZeroComp',
   trackName: 'Vocal',
   trackColor: '#8e4ec6',
+  bypassed: false,
   nickname: '',
   format: 'Demo',
   schemaHash: 'demo-zerocomp-v1',
@@ -130,6 +131,7 @@ export function createDemoSnapshot(): InstanceSnapshot {
       choice('MODE', 'Mode', MODES, 0),
       choice('METERING_MODE', 'Metering Mode', ['Peak', 'RMS', 'Momentary'], 0),
       choice('DISPLAY_MODE', 'Display Mode', ['Metering', 'Waveform'], 0),
+      demoBypassParam(),
     ],
     state: {},
   };
@@ -244,17 +246,20 @@ export const zeroCompDemo: DemoInstance = {
     const dt = sim.lastTickSec < 0 ? 1 / 30 : Math.min(0.2, tSec - sim.lastTickSec);
     sim.lastTickSec = tSec;
     const v = (id: string, fallback: number) => params[id]?.value ?? fallback;
+    // Bypassed: no reduction and no gain, so Out reads as In.
+    const bypassed = isDemoBypassed(params);
+    if (bypassed) sim.grDb = 0;
     return {
       levels: demoFrame(
         tSec,
         {
           thresholdDb: THRESHOLD.fromNorm(v('THRESHOLD', 1)),
-          ratio: RATIO.fromNorm(v('RATIO', 0)),
+          ratio: bypassed ? 1 : RATIO.fromNorm(v('RATIO', 0)),
           kneeDb: KNEE.fromNorm(v('KNEE_DB', 0.25)),
           attackMs: ATTACK.fromNorm(v('ATTACK_MS', ATTACK.toNorm(10))),
           releaseMs: RELEASE.fromNorm(v('RELEASE_MS', RELEASE.toNorm(100))),
-          outputDb: OUTPUT.fromNorm(v('OUTPUT_GAIN', 0.5)),
-          makeup: v('AUTO_MAKEUP', 0) >= 0.5,
+          outputDb: bypassed ? 0 : OUTPUT.fromNorm(v('OUTPUT_GAIN', 0.5)),
+          makeup: !bypassed && v('AUTO_MAKEUP', 0) >= 0.5,
         },
         dt,
       ),

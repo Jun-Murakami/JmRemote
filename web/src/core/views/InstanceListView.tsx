@@ -28,6 +28,7 @@ import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import { DragHandleIcon, ProductHeader, ProductIcon } from '../../design';
 import type { PublicInstanceInfo } from '../../protocol/generated/messages';
+import { BypassButton } from '../components/BypassButton';
 import { StaleHomeScreenNotice } from '../components/HomeScreenNotice';
 import { StatusChip } from '../components/StatusChip';
 import { headerGap, headerHeight, screenPadding } from '../components/screenPadding';
@@ -212,7 +213,7 @@ function InstanceCard({
       {...listeners}
       elevation={isDragging ? 8 : 2}
       sx={{
-        py: 2,
+        py: 1,
         pl: 1.5,
         pr: 1,
         borderRadius: 2,
@@ -287,7 +288,7 @@ function InstanceCard({
           {label.format && ` · ${label.format}`}
         </Typography>
       </Box>
-      {/* The icon button brings its own space (padding), so it needs none before the handle. */}
+      {/* The icon buttons bring their own space (padding), so they need none before the handle. */}
       <Stack
         direction="row"
         spacing={0.5}
@@ -298,7 +299,7 @@ function InstanceCard({
           size="small"
           variant="contained"
           onClick={onOpen}
-          // As tall as the icon button beside it, and only as wide as the word needs.
+          // As tall as the icon buttons' column beside it, and only as wide as the word needs.
           sx={{
             alignSelf: 'stretch',
             minWidth: 0,
@@ -309,15 +310,24 @@ function InstanceCard({
         >
           Open
         </Button>
-        <IconButton
-          color="primary"
-          onClick={onIdentify}
-          aria-label={`Identify ${label.pluginName}`}
-          title="Identify"
-          sx={{ touchAction: 'manipulation' }}
-        >
-          <FilterCenterFocusIcon />
-        </IconButton>
+        {/* Identify over Bypass. A synth has Identify alone, in a column of the same height, so
+            every card and every Open button is the same size. */}
+        <Stack sx={{ height: 72, justifyContent: 'center' }}>
+          <IconButton
+            color="primary"
+            onClick={onIdentify}
+            aria-label={`Identify ${label.pluginName}`}
+            title="Identify"
+            sx={{ p: 0, width: 40, height: 36, touchAction: 'manipulation' }}
+          >
+            <FilterCenterFocusIcon />
+          </IconButton>
+          <BypassButton
+            inst={inst}
+            label={`Bypass ${label.pluginName}`}
+            sx={{ color: 'primary.main', width: 40, height: 36 }}
+          />
+        </Stack>
       </Stack>
       <Box
         ref={setActivatorNodeRef}

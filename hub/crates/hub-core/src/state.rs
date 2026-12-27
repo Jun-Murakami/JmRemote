@@ -196,6 +196,7 @@ impl PluginEntry {
             track_name: self.track_name.clone(),
             track_color: self.track_color.clone(),
             preset_name: current_preset_name(&self.plugin_type, &self.state),
+            bypassed: bypass_state(&self.params),
             nickname: self.nickname.clone(),
             format: self.format.clone(),
             schema_hash: self.schema_hash.clone(),
@@ -1263,7 +1264,7 @@ impl HubState {
         param_id: &str,
         value: f64,
     ) -> Result<(), ErrorCode> {
-        let link = {
+        let (link, bypass_changed) = {
             let mut g = self.inner.write().await;
             let key = (instance_id.to_string(), param_id.to_string());
             if let Some(entry) = g.gestures.get_mut(&key) {
@@ -1274,10 +1275,12 @@ impl HubState {
             let Some(plugin) = g.plugins.get_mut(instance_id) else {
                 return Err(ErrorCode::InstanceNotFound);
             };
+            let bypass_before = bypass_state(&plugin.params);
             if let Some(p) = plugin.params.iter_mut().find(|p| p.id == param_id) {
                 p.value = value;
             }
-            plugin.link.clone()
+            let bypass_changed = bypass_state(&plugin.params) != bypass_before;
+            (plugin.link.clone(), bypass_changed)
         };
 
         let msg = HubToPlugin::ParamSet(HubParamSetPayload {
@@ -1287,6 +1290,9 @@ impl HubState {
             origin_client_id: client_id.to_string(),
         });
         link.send(&msg, None);
+        if bypass_changed {
+            self.instances_changed.send_replace(());
+        }
         Ok(())
     }
 
@@ -1495,10 +1501,14 @@ impl HubState {
         }
     }
 
+    /// `param.update` from a plugin: passes it on to the phones that have the plugin open. When it
+    /// changes the bypass the list shows, every phone gets a new `instances.list` too.
     pub async fn broadcast_param_update(&self, upd: ParamUpdatePayload) {
+        let mut bypass_changed = false;
         let (msg_text, targets) = {
             let mut g = self.inner.write().await;
             if let Some(plugin) = g.plugins.get_mut(&upd.instance_id) {
+                let bypass_before = bypass_state(&plugin.params);
                 for ch in &upd.changes {
                     if let Some(p) = plugin.params.iter_mut().find(|p| p.id == ch.id) {
                         p.value = ch.value;
@@ -1507,6 +1517,7 @@ impl HubState {
                         }
                     }
                 }
+                bypass_changed = bypass_state(&plugin.params) != bypass_before;
             }
             let txt = encode(&HubToClient::ParamUpdate(upd.clone()), None);
             let targets: Vec<_> = g
@@ -1519,6 +1530,9 @@ impl HubState {
         };
         for tx in targets {
             let _ = tx.try_send(OutboundMsg::Text(msg_text.clone()));
+        }
+        if bypass_changed {
+            self.instances_changed.send_replace(());
         }
     }
 
@@ -1685,6 +1699,19 @@ fn current_preset_name(plugin_type: &str, state: &Value) -> String {
         _ => return String::new(),
     };
     sanitize_preset_name(name.as_str().unwrap_or_default(), MAX_PRESET_NAME_CHARS)
+}
+
+/// The parameter a plugin reports its bypass as; the phones show a bypass button for every plugin
+/// that has it (docs/04-plugin-integration.md).
+const BYPASS_PARAM_ID: &str = "BYPASS";
+
+/// Whether the plugin is bypassed, for the instance list; `None` when it cannot be bypassed from
+/// the phone.
+fn bypass_state(params: &[ParamDescriptor]) -> Option<bool> {
+    params
+        .iter()
+        .find(|p| p.id == BYPASS_PARAM_ID)
+        .map(|p| p.value >= 0.5)
 }
 
 /// Whether a remembered device has a live connection.

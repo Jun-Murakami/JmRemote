@@ -3,7 +3,7 @@
 // match the real plugin (PluginProcessor::createParameterLayout, remote/RemoteBinding.cpp).
 // See src/core/demo/types.ts.
 
-import type { DemoInstance } from '../../core';
+import { type DemoInstance, demoBypassParam } from '../../core';
 import type {
   InstanceSnapshot,
   MixCompareState,
@@ -22,6 +22,7 @@ export const DEMO_INFO: PublicInstanceInfo = {
   pluginName: 'MixCompare',
   trackName: 'Master',
   trackColor: '#3e63dd',
+  bypassed: false,
   nickname: '',
   format: 'Demo',
   schemaHash: 'demo-mc-v2',
@@ -157,6 +158,7 @@ export function createDemoSnapshot(): InstanceSnapshot {
       unit('LOOP_START_NORM', 'Loop Start', 0.15, '0.15'),
       unit('LOOP_END_NORM', 'Loop End', 0.55, '0.55'),
       toggle('HOST_SYNC_ENABLED', 'Host Sync', false),
+      demoBypassParam(),
     ],
     state: { ...state },
   };

@@ -8,6 +8,7 @@ import type { ReactNode } from 'react';
 import { ProductHeader, TrackColorMark } from '../../design';
 import { useActiveInstance, useDemoMode } from '../hooks';
 import { instanceLabel } from '../instanceLabel';
+import { BypassButton } from './BypassButton';
 import { StatusChip } from './StatusChip';
 import { headerGap, headerHeight, screenPadding } from './screenPadding';
 
@@ -19,7 +20,8 @@ interface ControlScreenProps {
 
 /**
  * The frame of every instance control screen (docs/05 §2): full-height, non-scrolling column
- * inside the safe area; header with back, product name, Identify and, in Demo Mode, a DEMO chip.
+ * inside the safe area; header with back, product name, Identify, Bypass (effects) and, in Demo
+ * Mode, a DEMO chip.
  * No connection state otherwise: the screen is only there while connected, and a lost connection
  * takes the phone to "Reconnecting…" and a closed plugin back to the list. When
  * the plugin is closed the controls lock and the phone goes back to the list, which says so
@@ -88,14 +90,22 @@ export function ControlScreen({ title, children }: ControlScreenProps) {
               // useFlexGap: without it Stack resets its children's margins.
               <Stack direction="row" spacing={0.75} useFlexGap sx={{ alignItems: 'center' }}>
                 {/* Taller than the header's text line: the margin keeps the header's height. */}
-                <IconButton
-                  onClick={identify}
-                  aria-label="Identify"
-                  title="Identify"
-                  sx={{ color: 'text.secondary', my: -0.75, touchAction: 'manipulation' }}
-                >
-                  <FilterCenterFocusIcon />
-                </IconButton>
+                <Stack direction="row" sx={{ my: -0.75 }}>
+                  <IconButton
+                    onClick={identify}
+                    aria-label="Identify"
+                    title="Identify"
+                    sx={{ color: 'text.secondary', touchAction: 'manipulation' }}
+                  >
+                    <FilterCenterFocusIcon />
+                  </IconButton>
+                  {info && (
+                    <BypassButton
+                      inst={info}
+                      sx={{ color: 'text.secondary', width: 40, height: 40 }}
+                    />
+                  )}
+                </Stack>
                 {demo && <StatusChip label="DEMO" demo />}
               </Stack>
             }
