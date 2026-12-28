@@ -84,8 +84,8 @@ export function SearchField({ b }: { b: BrowserController }) {
 }
 
 /**
- * LOAD TO: PATCH / UPPER / LOWER. `compact` (the tablet's top row) uses smaller labels in narrow
- * buttons, so the row keeps room for the patch name.
+ * LOAD TO: PATCH / UPPER / LOWER. `compact` (the tablet's MODE row) uses smaller labels in narrow
+ * buttons, so the row keeps room for the chips.
  */
 export function LoadToSegment({ b, compact = false }: { b: BrowserController; compact?: boolean }) {
   return (

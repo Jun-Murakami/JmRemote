@@ -132,7 +132,14 @@ export function PairingView({ demoInstances }: PairingViewProps) {
                   ? 'Take a photo of the QR code in JmRemote Hub on your computer, or enter the code shown under it.'
                   : "Start JmRemote Hub on your computer and scan the QR code it shows with your phone's camera, or enter the code shown under it."}
               </Typography>
-              {standalone && <ScanQrButton />}
+              {standalone && (
+                <>
+                  <ScanQrButton />
+                  <Typography variant="body2" color="textSecondary">
+                    - OR -
+                  </Typography>
+                </>
+              )}
               <PairCodeForm />
               {demoButton}
               <AddToHomeScreenButton />

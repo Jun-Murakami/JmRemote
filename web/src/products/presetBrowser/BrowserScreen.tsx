@@ -22,7 +22,7 @@ import {
 import { cancelRecentTimer, usePresetBrowserStore } from './store';
 
 // The preset browser as a screen of its own (Synth-80, Synth81Z). On a tablet it gets the plugin's
-// layout (search and Synth-80's LOAD TO on top, TAG / MODE chips, the source column on the left,
+// layout (search on top, TAG / MODE chips with Synth-80's LOAD TO, the source column on the left,
 // the column list); a phone keeps the list and the search on screen and moves the filters into a
 // drawer. The product gives the list (useBrowserController), its colours and the caption of the
 // loaded preset, and may add a control to the top row (Synth81Z's SINGLE / PERFORMANCE).
@@ -372,7 +372,6 @@ function TabletBrowser({
         <Box sx={{ flex: '2 1 80px', maxWidth: 160, display: 'flex', minWidth: 0 }}>
           <SearchField b={b} />
         </Box>
-        {b.features.loadTo && <LoadToSegment b={b} compact />}
         <Box sx={{ flex: '0 1 auto', maxWidth: 260, display: 'flex', minWidth: 0, ml: 'auto' }}>
           {b.features.restore !== false && <RestoreButton b={b} />}
         </Box>
@@ -399,6 +398,11 @@ function TabletBrowser({
               <Caption>MODE:</Caption>
             </Box>
             <ModeChips b={b} />
+            {b.features.loadTo && (
+              <Box sx={{ ml: 'auto', pl: 1, flexShrink: 0 }}>
+                <LoadToSegment b={b} compact />
+              </Box>
+            )}
           </Box>
         )}
       </Box>

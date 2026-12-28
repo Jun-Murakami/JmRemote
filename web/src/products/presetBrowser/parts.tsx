@@ -175,7 +175,7 @@ export const Segment = styled('div')({
   },
   '& button + button': { borderLeft: `1px solid ${SEGMENT_LINE}` },
   '& button[aria-pressed="true"]': { background: SEGMENT_LINE, color: '#ffffff' },
-  // Compact (the tablet's top row): smaller labels in fixed-width buttons, the label centred.
+  // Compact (the tablet's MODE row): smaller labels in fixed-width buttons, the label centred.
   '&[data-compact] button': {
     width: COMPACT_SEGMENT_W,
     padding: 0,

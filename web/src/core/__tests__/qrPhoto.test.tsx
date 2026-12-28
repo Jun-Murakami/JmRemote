@@ -170,6 +170,7 @@ describe('Take a photo of the QR code', () => {
     expect(show(false)).toBeNull();
     expect(container.textContent).not.toContain('Take a photo');
     expect(container.textContent).not.toContain('shutter button');
+    expect(container.textContent).not.toContain('- OR -');
     expect(container.textContent).toContain("with your phone's camera");
     act(() => root.unmount());
     container.remove();
@@ -183,7 +184,8 @@ describe('Take a photo of the QR code', () => {
     const hint = button.nextElementSibling as Element;
     expect(hint.textContent).toContain('Press the shutter button to take a photo.');
     expect(getComputedStyle(hint).color).toBe('rgb(255, 171, 0)');
-    expect(container.textContent).toContain('Pairing code');
+    // Then the other way in: the code typed by hand.
+    expect(container.textContent).toMatch(/to take a photo\.- OR -Pairing code/);
   });
 
   it('pairs with the code in the photo', async () => {
