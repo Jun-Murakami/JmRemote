@@ -4,6 +4,7 @@
 
 export { ControlScreen } from './components/ControlScreen';
 export { LevelMeterCanvas, type MeterBar } from './components/LevelMeterCanvas';
+export { PageSlide } from './components/PageSlide';
 export { ParamFader } from './components/ParamFader';
 export { insetSurface, insetTrackBorder } from './components/surfaces';
 export { TouchFader } from './components/TouchFader';

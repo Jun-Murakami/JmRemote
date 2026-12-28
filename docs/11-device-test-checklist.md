@@ -198,6 +198,7 @@ Windows 向けテストビルドの README（12/19 その 11〜12/21 その 9。
 - [ ] 数値入力: Whole モードで打った値が上下の音色の両方に入る。BALANCE は表示どおりの値で打てる。
 
 ### ページ（MOD / VCO / VCF / VCA / GLOBAL / EFFECT）
+- [ ] タブを押すと、新しいページが下から滑って重なる（Synth81Z のページと SINGLE ⇔ PERFORMANCE も同じ）。引っかからず、滑っている途中で別のタブを押しても効き、最後に押したページで止まる。Safari の下のツールバーの色は変わらない。プラグインを開いたときとプリセットブラウザから戻ったときは滑らない。
 - [ ] どのページもスクロールせずに画面いっぱいまで拡大して収まり（スマホ縦で約 1〜1.35 倍、iPad で 1.4〜2 倍、スマホ横の GLOBAL は約 0.8 倍）、操作子が押しやすい。UPPER / LOWER の切り替えがどのページでも効く。
 - [ ] MOD: LFO-1・VCO MOD・PWM。スマホ縦とタブレット縦は 1 段目に LFO-1 と VCO MOD、2 段目に PWM。スマホ横とタブレット横は 1 段。
 - [ ] VCO: 縦向きは 3 段（KEY FOLLOW・SYNC・MIXER ／ VCO-1 ／ VCO-2）、スマホ横は 1 段、タブレット横は 2 段（上に KEY FOLLOW・SYNC・MIXER、下に VCO-1・VCO-2）。SYNC と RANGE の KNOB が使いやすい。

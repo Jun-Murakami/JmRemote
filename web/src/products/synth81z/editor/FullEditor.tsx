@@ -4,17 +4,14 @@
 // Synth-80, MASTER TUNE, POLYPHONY) with VOLUME. A phone scrolls over it, a tablet in landscape
 // shrinks it to its width.
 //
-// PERFORMANCE mode: the plugin shows its 8-part mixer in place of the voice editor, and the
-// panel's voice parameters belong to SINGLE. The phone says so there instead (the effect rack and
-// VOLUME stay: they are shared by both modes).
+// PERFORMANCE mode has pages of its own (mixer/): the panel's voice parameters belong to SINGLE.
 import Box from '@mui/material/Box';
-import { useInstanceState, useParamSelect } from '../../../core';
+import { useParamSelect } from '../../../core';
 import { EffectLcdRow } from '../../synth80/editor/EffectLcdRow';
 import { LcdSegments } from '../../synth80/editor/lcdParts';
 import { ScaledPanel, TABLET_FIT_MIN_W } from '../../synth80/editor/ScaledPanel';
 import type { MasterRange } from '../../synth80fx/rack';
 import { GLOBAL, PANEL_OPS, rawOf, VOICE, VOICE_RANGES } from '../params';
-import { readSynth81zState } from '../state';
 import { algorithmAt } from './algorithms';
 import { FlowLanes } from './FlowLanes';
 import { POLYPHONY_LABELS } from './labels';
@@ -124,13 +121,8 @@ function OperatorBlock() {
   );
 }
 
-/** PERFORMANCE: what the plugin shows in place of the voice editor, and the way back. */
-export function PerformanceNotice({
-  shared = 'the effects and VOLUME below work in both modes.',
-}: {
-  /** What still works in PERFORMANCE on this screen. */
-  shared?: string;
-} = {}) {
+/** PERFORMANCE without a mixer: what the plugin shows, and the way back. */
+export function PerformanceNotice({ reason }: { reason: string }) {
   return (
     <Box
       role="note"
@@ -149,37 +141,31 @@ export function PerformanceNotice({
       <Box component="span" sx={{ fontWeight: 700, letterSpacing: '0.1em', color: '#e0e0e0' }}>
         PERFORMANCE
       </Box>
-      {` — the parts are edited in the plugin's mixer. Switch to SINGLE to edit the voice here; ${shared}`}
+      {` — the parts are edited in the plugin's mixer. Switch to SINGLE to edit the voice here; ${reason}`}
     </Box>
   );
 }
 
 export function FullEditor() {
-  const performance = readSynth81zState(useInstanceState()).mode === 'performance';
   return (
-    <>
-      {performance && <PerformanceNotice />}
-      <ScaledPanel
-        designWidth={PANEL_W}
-        fitMinWidth={TABLET_FIT_MIN_W}
-        sx={{ p: 2, display: 'flex', flexDirection: 'column', gap: 1.5 }}
-      >
-        {!performance && (
-          <Box sx={{ display: 'flex', gap: `${LANE_GAP}px` }}>
-            <VoiceColumn />
-            <OperatorBlock />
-          </Box>
-        )}
-        <EffectLcdRow
-          masterRange={SYNTH81Z_MASTER}
-          settings={
-            <>
-              <MasterTune />
-              <LcdSegments id={GLOBAL.POLYPHONY} title="POLYPHONY" options={POLYPHONY_LABELS} />
-            </>
-          }
-        />
-      </ScaledPanel>
-    </>
+    <ScaledPanel
+      designWidth={PANEL_W}
+      fitMinWidth={TABLET_FIT_MIN_W}
+      sx={{ p: 2, display: 'flex', flexDirection: 'column', gap: 1.5 }}
+    >
+      <Box sx={{ display: 'flex', gap: `${LANE_GAP}px` }}>
+        <VoiceColumn />
+        <OperatorBlock />
+      </Box>
+      <EffectLcdRow
+        masterRange={SYNTH81Z_MASTER}
+        settings={
+          <>
+            <MasterTune />
+            <LcdSegments id={GLOBAL.POLYPHONY} title="POLYPHONY" options={POLYPHONY_LABELS} />
+          </>
+        }
+      />
+    </ScaledPanel>
   );
 }

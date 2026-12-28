@@ -2,6 +2,7 @@ import Box from '@mui/material/Box';
 import { useState } from 'react';
 import {
   ControlScreen,
+  PageSlide,
   useActiveInstance,
   useInstanceState,
   useInvokeCommand,
@@ -38,19 +39,22 @@ function Synth81zBrowser({ onBack }: { onBack: () => void }) {
   );
 }
 
-/** PERFORMANCE: the mixer, its options or the effects. */
-function PerformancePageView({
+/** PERFORMANCE: the mixer or its options. */
+function MixerPageView({
   page,
   onPickVoice,
 }: {
-  page: EditorPage;
+  page: 'mixer' | 'option';
   onPickVoice: (part: number) => void;
 }) {
-  const mixer = useMixerState();
-  if (page === 'effect') return <EffectPage />;
+  const current = useMixerState();
+  // SINGLE has no mixer: the page keeps the last one while it makes way for the voice's page.
+  const [last, setLast] = useState(current);
+  if (current && current !== last) setLast(current);
+  const mixer = current ?? last;
   if (!mixer) {
     return (
-      <PerformanceNotice shared="the plugin has not sent its mixer yet (an older plugin version?)." />
+      <PerformanceNotice reason="the plugin has not sent its mixer yet (an older plugin version?)." />
     );
   }
   return page === 'option' ? (
@@ -78,17 +82,14 @@ function Synth81zPartVoicePicker({ part, onBack }: { part: number; onBack: () =>
   );
 }
 
-/** The panel in Full mode or one of the pages. */
+/** The panel in Full mode or one of the pages (MIXER and OPTION: PERFORMANCE's). */
 function EditorPageView({
   page,
-  performance,
   onPickVoice,
 }: {
   page: EditorPage;
-  performance: boolean;
   onPickVoice: (part: number) => void;
 }) {
-  if (performance) return <PerformancePageView page={page} onPickVoice={onPickVoice} />;
   const op = opOfPage(page);
   if (op !== null) return <OpPage op={op} />;
   switch (page) {
@@ -100,6 +101,9 @@ function EditorPageView({
       return <GlobalPage />;
     case 'effect':
       return <EffectPage />;
+    case 'mixer':
+    case 'option':
+      return <MixerPageView page={page} onPickVoice={onPickVoice} />;
     default:
       return <FullEditor />;
   }
@@ -140,7 +144,9 @@ function EditorScreen({
         page={page}
         onPage={onPage}
       />
-      <EditorPageView page={page} performance={performance} onPickVoice={onPickVoice} />
+      <PageSlide page={page}>
+        {(shown) => <EditorPageView page={shown} onPickVoice={onPickVoice} />}
+      </PageSlide>
     </Box>
   );
 }

@@ -1,6 +1,6 @@
 import Box from '@mui/material/Box';
 import { useState } from 'react';
-import { ControlScreen, useInstanceState, useStartInPresets } from '../../core';
+import { ControlScreen, PageSlide, useInstanceState, useStartInPresets } from '../../core';
 import { BrowserScreen } from '../presetBrowser/BrowserScreen';
 import { SYNTH80_BROWSER_THEME } from '../presetBrowser/parts';
 import { useSynth80Browser } from './browser';
@@ -73,7 +73,7 @@ function EditorScreen({
         onMode={onMode}
       />
       <ValueEntryOptionsContext.Provider value={SYNTH80_ENTRY}>
-        <EditorPage mode={mode} slot={slot} />
+        <PageSlide page={mode}>{(shown) => <EditorPage mode={shown} slot={slot} />}</PageSlide>
       </ValueEntryOptionsContext.Provider>
     </Box>
   );

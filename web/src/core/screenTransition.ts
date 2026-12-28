@@ -21,6 +21,11 @@ const MAX_HOLD_MS = 250;
 
 let latest = 0;
 
+/** Whether the screen itself is sliding: nothing in it should slide on its own then. */
+export function isScreenSliding(): boolean {
+  return document.documentElement.dataset.screen !== undefined;
+}
+
 /**
  * Keeps the slide at its start, with the new screen still out of sight, until that screen has
  * drawn: many plugin screens measure their panels first and fill them on the next frames.
