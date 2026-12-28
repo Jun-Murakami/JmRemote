@@ -65,6 +65,7 @@ Windows 向けテストビルドの README（12/19 その 11〜12/21 その 9。
 - [ ] プラグイン本体: ‹ Link › と Waveform / Metering の切り替えが普通に動く。
 
 ## ZeroComp
+- [ ] スマホ縦: THRESHOLD の段とメーターの段が同じ高さで、下の操作の上の余りを埋める。Side-Chain を ON / OFF すると 2 段が縮んだり伸びたりし、Release まで画面に収まる（低い画面では縦にスクロールする）。
 - [ ] スマホの THRESHOLD・RATIO・OUTPUT のフェーダーと下のスライダー（Knee・Attack・Release など）のドラッグが軽く、プラグインと両方向で連動する。
 - [ ] カーブ（曲線・閾値・入力の点）が音に合わせて動き、THRESHOLD・RATIO・Knee を動かすと曲線が追従する。
 - [ ] Waveform の見た目（グリッド・右の dB の文字・閾値の点線・塗り）がプラグインと同じ。

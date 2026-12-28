@@ -40,42 +40,46 @@ import {
   THRESHOLD,
   THRESHOLD_MARKS,
 } from './params';
+import {
+  FADER_COLUMN,
+  GAP,
+  PORTRAIT_CAPTION,
+  PORTRAIT_VISUAL_EXTRA,
+  portraitRows,
+} from './portraitRows';
 
 // ZeroComp on the phone. Landscape (and anything 600 px or wider): the plugin window (App.tsx) as
 // is: THRESHOLD and RATIO faders, the curve and the meters (or the waveform with thin GR / OUT),
 // the OUTPUT fader, then the controls in two columns. Portrait rebuilds it for the narrow screen:
 // row 1 THRESHOLD, RATIO and the curve (or waveform); row 2 the meters and OUTPUT; then every
-// horizontal control in one column.
+// horizontal control in one column. The two rows take the height the screen leaves, half each
+// (portraitRows.ts).
 
-const FADER_COLUMN = 60;
-const GAP = 8;
 const WIDE_LAYOUT = 600;
 /** The title row over a fader: its rail then lines up with the meters' bars. */
 const TITLE_H = ZERO_METER_BARS_TOP - ZERO_FADER_RAIL_TOP;
-/** Portrait: the curve's caption row, lower than the faders' title and value box beside it; the
- *  curve is higher than the rails by the same idle height. */
-const PORTRAIT_CAPTION = 20;
-const PORTRAIT_VISUAL_EXTRA = 16;
 /** ZeroComp's waveform: -60..0 dB with -24 dB at half height, the Threshold fader's marks. */
 const WAVEFORM_SCALE = { minDb: -60, maxDb: 0, midDb: -24 };
 const WAVEFORM_GRID = [-6, -12, -24, -40] as const;
 const WAVEFORM_LABELS = [0, -6, -12, -24, -40, -60] as const;
 
-function useWidth<T extends HTMLElement>(): [React.RefObject<T | null>, number] {
+function useSize<T extends HTMLElement>(): [React.RefObject<T | null>, { w: number; h: number }] {
   const ref = useRef<T | null>(null);
-  const [width, setWidth] = useState(0);
-  // One justified effect: observes the element's width (external system).
+  const [size, setSize] = useState({ w: 0, h: 0 });
+  // One justified effect: observes the element's size (external system).
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
     const ro = new ResizeObserver((entries) => {
-      const w = Math.floor(entries[0]?.contentRect.width ?? 0);
-      setWidth((prev) => (prev !== w ? w : prev));
+      const r = entries[0]?.contentRect;
+      if (!r) return;
+      const next = { w: Math.floor(r.width), h: Math.floor(r.height) };
+      setSize((prev) => (prev.w !== next.w || prev.h !== next.h ? next : prev));
     });
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  return [ref, width];
+  return [ref, size];
 }
 
 function useViewportHeight(): number {
@@ -357,7 +361,7 @@ export function ZeroCompView() {
   const display = useParam('DISPLAY_MODE');
   const metering = useParam('METERING_MODE');
   const sidechain = useParam('SIDECHAIN');
-  const [ref, width] = useWidth<HTMLDivElement>();
+  const [ref, { w: width, h: areaHeight }] = useSize<HTMLDivElement>();
   const viewportHeight = useViewportHeight();
 
   const waveform = display.param ? enumIndex(display.param.value, 2) === 1 : false;
@@ -385,6 +389,7 @@ export function ZeroCompView() {
   );
 
   const wide = width >= WIDE_LAYOUT;
+  const portrait = portraitRows(width, areaHeight);
   let body: ReactNode = null;
   if (width > 0 && wide) {
     const centerWidth = width - FADER_COLUMN * 3 - GAP * 3;
@@ -428,30 +433,25 @@ export function ZeroCompView() {
       </Box>
     );
   } else if (width > 0) {
-    // Portrait keeps both rows short so the controls below stay on screen: about half the
-    //  height a square curve would take, and slim label rows.
-    const visualWidth = Math.max(120, width - FADER_COLUMN * 2 - GAP * 2);
-    const row1Height = Math.max(90, Math.min(130, Math.round(visualWidth * 0.45)));
-    const meterWidth = Math.max(140, width - FADER_COLUMN - GAP);
-    const row2Height = Math.max(80, Math.min(110, Math.round(meterWidth * 0.32)));
+    const { visualWidth, meterWidth, rail1, rail2 } = portrait;
     body = (
-      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+      <Box sx={{ display: 'flex', flexDirection: 'column', gap: `${GAP}px` }}>
         <Box sx={{ display: 'flex', gap: `${GAP}px`, alignItems: 'flex-start' }}>
-          <ThresholdFader height={row1Height} />
-          <RatioFader height={row1Height} />
+          <ThresholdFader height={rail1} />
+          <RatioFader height={rail1} />
           <Visual
             waveform={waveform}
             width={visualWidth}
-            height={row1Height + PORTRAIT_VISUAL_EXTRA}
+            height={rail1 + PORTRAIT_VISUAL_EXTRA}
             inputReader={inputReader}
             captionHeight={PORTRAIT_CAPTION}
           />
         </Box>
         <Box sx={{ display: 'flex', gap: `${GAP}px`, alignItems: 'flex-start' }}>
           <Box sx={{ flex: 1, minWidth: 0, display: 'flex', justifyContent: 'center' }}>
-            {meterBlock(meterWidth, row2Height)}
+            {meterBlock(meterWidth, rail2)}
           </Box>
-          <OutputFader height={row2Height} />
+          <OutputFader height={rail2} />
         </Box>
       </Box>
     );
@@ -467,11 +467,29 @@ export function ZeroCompView() {
           overscrollBehavior: 'contain',
           scrollbarWidth: 'none',
           '&::-webkit-scrollbar': { display: 'none' },
+          display: 'flex',
+          flexDirection: 'column',
         }}
       >
-        <Paper elevation={2} sx={{ p: 1.5, display: 'flex', flexDirection: 'column', gap: 1.5 }}>
+        <Paper
+          elevation={2}
+          sx={{
+            p: 1.5,
+            flex: wide ? '0 0 auto' : '1 0 auto',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 1.5,
+          }}
+        >
           <TopBar />
-          <Box ref={ref}>{body}</Box>
+          {/* Portrait: the height the screen leaves, whatever the rows in it take now. */}
+          <Box
+            ref={ref}
+            sx={{ flex: wide ? '0 0 auto' : '1 1 0' }}
+            style={{ minHeight: wide ? undefined : portrait.minHeight }}
+          >
+            {body}
+          </Box>
           <Box
             sx={{
               borderTop: 1,
