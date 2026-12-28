@@ -14,6 +14,25 @@ REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 HUB_DIR="$REPO_DIR/hub"
 IMAGE=jmremote-hub-builder:22.04
 
+# The packages keep the permissions of the files they are made from. A Windows drive in WSL
+# (/mnt/c, /mnt/d) cannot store them: every file there, and then every installed file, is
+# writable by everyone.
+PROBE="$(mktemp "$REPO_DIR/.permission-check.XXXXXX")"
+chmod 644 "$PROBE" || true
+MODE="$(stat -c %a "$PROBE")"
+rm -f "$PROBE"
+if [[ "$MODE" != 644 ]]; then
+    echo "ERROR: $REPO_DIR does not keep file permissions (a Windows drive in WSL?)." >&2
+    echo "Clone the repository to a Linux file system, for example below ~, and build there." >&2
+    exit 1
+fi
+# A copy made with its permissions (rsync -a, cp -a) brings them along from such a drive.
+if [[ -n "$(find "$HUB_DIR/apps" -type f -perm -o=w -print -quit)" ]]; then
+    echo "ERROR: files in $HUB_DIR/apps are writable by everyone, and would be in the packages." >&2
+    echo "Clone the repository instead of copying it, or run: chmod -R go-w \"$REPO_DIR\"" >&2
+    exit 1
+fi
+
 if [[ "${1:-}" != "--native" ]]; then
     if command -v docker >/dev/null; then
         ENGINE=(docker)

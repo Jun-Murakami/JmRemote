@@ -145,6 +145,7 @@ cp /tmp/hub-icons-macos/icon.icns icons/              # macOS 用は icns だけ
 | `JmRemoteHub_<version>_Linux_x64.tar.gz` | そのほか（Arch など）。`~/.local` か `/usr/local` に展開する。WebKitGTK 4.1 は自分で入れる（トレイには libayatana-appindicator も） |
 
 - 配布用は、必ずコンテナで作る。動かす場所は Linux の実機でも WSL でもよい（必要な glibc はコンテナで決まる）。Ubuntu 22.04 で作るので、必要な glibc は 2.34 以上。`--native` で作ったものは、その PC より古い環境で動かない。
+- WSL では、Windows のドライブ（`/mnt/d` など）の上で作らない。ファイルの権限を保存できず、入れたファイルが誰でも書き換えられるものになる。スクリプトが最初に確かめて、エラーで止める。リポジトリを Linux 側（`~` の下など）に `git clone` してから作り、できたファイルを `releases/<version>/` に戻す。
 - Linux だけの設定は `tauri.linux.conf.json` にある。`productName` を `jmremote-hub` にして、ランチャーを `jmremote-hub.desktop` という名前にする。KDE の Wayland は、窓の名前（実行ファイル名）と同じ名前の `.desktop` からタイトルバーのアイコンを取るため（違うと汎用のアイコンになる）。パッケージ名も `jmremote-hub` になる。メニューに出る名前「JmRemote Hub」は `linux/launcher.desktop` で決める。
 - WebKitGTK は同梱せず、OS のものを使う（deb / rpm は依存として自動で入る）。AppImage は作らない。同梱した WebKitGTK が新しい OS の部品と合わず、空のウィンドウになるため。
 - 使うポートは TCP 8765（LAN）。受信を止めるファイアウォールがある環境（openSUSE の既定、ufw を有効にした Ubuntu など）では、利用者が許可する必要がある。
