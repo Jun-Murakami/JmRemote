@@ -255,6 +255,9 @@ export const Row = styled('div')({
     fontSize: 13,
     color: TEXT,
     whiteSpace: 'nowrap',
+    // A long name or `.where` ends in "…" before the mark and the star.
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
   },
   '& .prefix': { color: '#7d888e' },
   '& .where': { marginLeft: 7, fontSize: 11, color: TEXT_FAINT },
@@ -306,8 +309,6 @@ export const Row = styled('div')({
     height: 44,
     '& .name': {
       fontSize: 15,
-      overflow: 'hidden',
-      textOverflow: 'ellipsis',
       padding: `0 6px 0 ${TOUCH_NAME_INSET}px`,
     },
     '& .where': { fontSize: 12 },
