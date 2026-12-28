@@ -10,7 +10,14 @@ import ButtonBase from '@mui/material/ButtonBase';
 import { alpha } from '@mui/material/styles';
 import type { ReactNode } from 'react';
 import type { ParamRef } from '../../synth80/editor/model';
-import { ControlLabel, Fader, Section, Selector, usePanelStyle } from '../../synth80/editor/panel';
+import {
+  ControlLabel,
+  Fader,
+  ReadoutRoom,
+  Section,
+  Selector,
+  usePanelStyle,
+} from '../../synth80/editor/panel';
 import { OP, type OpParam, opId, type PanelOp } from '../params';
 import { EgGraph } from './EgGraph';
 import {
@@ -27,9 +34,6 @@ import { useOperatorSolo } from './solo';
 
 const opp = (op: PanelOp, name: OpParam): ParamRef => ({ id: opId(op, name) });
 
-/** The faders' readout line under the rail: a column without one keeps the same bottom. */
-const READOUT_H = 16;
-
 /** A labelled column for a control that has no label of its own (as a fader's). */
 function Column({
   label,
@@ -43,6 +47,7 @@ function Column({
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', minWidth }}>
       <ControlLabel>{label}</ControlLabel>
+      <ReadoutRoom />
       <Box
         sx={{
           flex: 1,
@@ -56,7 +61,6 @@ function Column({
       >
         {children}
       </Box>
-      <Box sx={{ height: READOUT_H, flexShrink: 0 }} aria-hidden />
     </Box>
   );
 }

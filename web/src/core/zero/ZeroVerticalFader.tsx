@@ -17,7 +17,7 @@ interface ZeroVerticalFaderProps {
   /** Where a double tap puts it. */
   defaultPosition: number;
   marks: readonly FaderMark[];
-  /** Text of the value box under the fader. */
+  /** Text of the value box above the fader. */
   valueText: string;
   /** Typed text → position (null ignores the input). Without it the value box is read-only. */
   parseValue?: (text: string) => number | null;
@@ -35,6 +35,11 @@ const COLUMN_WIDTH = 60;
 const RAIL_WIDTH = 8;
 const THUMB_W = 20;
 const THUMB_H = 28;
+const VALUE_BOX_H = 18;
+const VALUE_BOX_GAP = 4;
+/** From the fader's top to its rail (value box, gap, room for the thumb): what stands beside the
+ *  fader (meters, scales) starts here to line up with the rail. */
+export const ZERO_FADER_RAIL_TOP = VALUE_BOX_H + VALUE_BOX_GAP + THUMB_H / 2;
 const DOUBLE_TAP_MS = 300;
 const TAP_SLOP_PX = 10;
 
@@ -141,7 +146,7 @@ const FaderScale = memo(function FaderScale({ marks }: { marks: readonly FaderMa
  * - relative drag (a touch never makes the value jump; the distance moved changes it),
  * - double tap resets to `defaultPosition`,
  * - strict pointer tracking: one finger at a time, the gesture always ends (up / cancel / lost capture),
- * - the value box under it can be tapped to type a value when `parseValue` is given.
+ * - the value box above it can be tapped to type a value when `parseValue` is given.
  */
 export function ZeroVerticalFader({
   position,
@@ -216,6 +221,46 @@ export function ZeroVerticalFader({
         opacity: disabled ? 0.45 : 1,
       }}
     >
+      {/* Value box (as the plugin's number field) */}
+      <Box
+        component="input"
+        type="text"
+        aria-label={`${ariaLabel} value`}
+        readOnly={!parseValue || disabled}
+        value={editing ?? valueText}
+        onFocus={(e: React.FocusEvent<HTMLInputElement>) => {
+          if (!parseValue || disabled) return;
+          setEditing(valueText === '-∞' ? '' : valueText);
+          e.currentTarget.select();
+        }}
+        onChange={(e: React.ChangeEvent<HTMLInputElement>) => setEditing(e.target.value)}
+        onBlur={commitTyped}
+        onKeyDown={(e: React.KeyboardEvent<HTMLInputElement>) => {
+          if (e.key === 'Enter') e.currentTarget.blur();
+          if (e.key === 'Escape') {
+            setEditing(null);
+            e.currentTarget.blur();
+          }
+        }}
+        sx={{
+          mb: `${VALUE_BOX_GAP}px`,
+          width: 45,
+          // A fixed height (an input's own differs per browser): meters line up with the rail.
+          boxSizing: 'border-box',
+          height: VALUE_BOX_H,
+          lineHeight: '12px',
+          p: '2px 4px',
+          fontFamily: monoFontFamily,
+          fontSize: '10px',
+          textAlign: 'center',
+          color: 'text.primary',
+          bgcolor: zeroControlColors.valueBox,
+          border: `1px solid ${zeroControlColors.faderRailBorder}`,
+          borderRadius: '2px',
+          outline: 'none',
+          '&:focus': { borderColor: zeroColors.primary },
+        }}
+      />
       <Box
         role="slider"
         aria-label={ariaLabel}
@@ -269,42 +314,6 @@ export function ZeroVerticalFader({
         {/* Thumb */}
         <Box sx={THUMB_SX} style={{ top: thumbCenter - THUMB_H / 2 }} />
       </Box>
-      {/* Value box (as the plugin's number field) */}
-      <Box
-        component="input"
-        type="text"
-        aria-label={`${ariaLabel} value`}
-        readOnly={!parseValue || disabled}
-        value={editing ?? valueText}
-        onFocus={(e: React.FocusEvent<HTMLInputElement>) => {
-          if (!parseValue || disabled) return;
-          setEditing(valueText === '-∞' ? '' : valueText);
-          e.currentTarget.select();
-        }}
-        onChange={(e: React.ChangeEvent<HTMLInputElement>) => setEditing(e.target.value)}
-        onBlur={commitTyped}
-        onKeyDown={(e: React.KeyboardEvent<HTMLInputElement>) => {
-          if (e.key === 'Enter') e.currentTarget.blur();
-          if (e.key === 'Escape') {
-            setEditing(null);
-            e.currentTarget.blur();
-          }
-        }}
-        sx={{
-          mt: 0.5,
-          width: 45,
-          p: '2px 4px',
-          fontFamily: monoFontFamily,
-          fontSize: '10px',
-          textAlign: 'center',
-          color: 'text.primary',
-          bgcolor: zeroControlColors.valueBox,
-          border: `1px solid ${zeroControlColors.faderRailBorder}`,
-          borderRadius: '2px',
-          outline: 'none',
-          '&:focus': { borderColor: zeroColors.primary },
-        }}
-      />
     </Box>
   );
 }

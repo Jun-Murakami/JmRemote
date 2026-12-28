@@ -29,7 +29,7 @@ import {
   typeIdFromNorm,
 } from './meta';
 import { controlsById, useSlots } from './useSlots';
-import { WhiteFader, type WhiteFaderMark } from './WhiteFader';
+import { WHITE_FADER_RAIL_TOP, WhiteFader, type WhiteFaderMark } from './WhiteFader';
 
 const MASTER_MIN_DB = -30;
 const METER_SCALE = { minDb: -30, maxDb: 0, midDb: -15 };
@@ -188,8 +188,6 @@ export function MasterVolume({
   const fields = useLevelFieldIndex();
   const readers = useMemo(() => zeroIoReaders(fields), [fields]);
   const hasMeter = fields.outPeakL !== undefined;
-  // The fader's travel starts under its "VOLUME" label and the cap's top room; the meter lines up.
-  const railTop = 18 + 15;
   return (
     <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1, justifyContent: 'center' }}>
       <WhiteFader
@@ -212,7 +210,7 @@ export function MasterVolume({
         onEnd={master.end}
       />
       {hasMeter && (
-        <Box sx={{ display: 'flex', gap: '3px', pt: `${railTop}px` }}>
+        <Box sx={{ display: 'flex', gap: '3px', pt: `${WHITE_FADER_RAIL_TOP}px` }}>
           <ZeroMeterBar
             read={readers.outPeakL}
             scale={METER_SCALE}

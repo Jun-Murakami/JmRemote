@@ -204,7 +204,7 @@ function FreqKnob({ op, size }: { op: PanelOp; size: number }) {
   );
 }
 
-/** The frequency under the knob: tapping it opens the value box. */
+/** The frequency above the knob (beside it in a wide box): tapping it opens the value box. */
 function FreqText({ op, fontSize }: { op: PanelOp; fontSize: number }) {
   const text = useOpFreqText(op);
   const openEntry = useFreqEntry(op);
@@ -299,8 +299,8 @@ function OperatorBox({ op, style, w, h }: { op: PanelOp; style: BoxStyle; w: num
               gap: 0.5,
             }}
           >
-            <FreqKnob op={op} size={knob} />
             <FreqText op={op} fontSize={fontSize} />
+            <FreqKnob op={op} size={knob} />
           </Box>
         </>
       ) : line ? (

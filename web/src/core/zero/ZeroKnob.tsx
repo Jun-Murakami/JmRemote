@@ -18,9 +18,12 @@ const clamp01 = (v: number) => Math.min(1, Math.max(0, Number.isFinite(v) ? v : 
  *  band columns show it only when there is room, like the plugin's non-compact layout). */
 export const ZERO_KNOB_SUFFIX_CLASS = 'zero-knob-suffix';
 
-/** Height of the value box under the knob (border included). */
+/** Height of the value box above the knob (border included). */
 export const ZERO_KNOB_VALUE_BOX_H = 16;
 const VALUE_BOX_H = ZERO_KNOB_VALUE_BOX_H;
+/** Between the value box and the knob: the box has room around its text, so it goes a little over
+ *  the knob's box and the value stays close to its own arc. */
+export const ZERO_KNOB_VALUE_GAP = -2;
 
 function polar(cx: number, cy: number, r: number, clockDeg: number) {
   const a = ((clockDeg - 90) * Math.PI) / 180;
@@ -45,15 +48,15 @@ export interface ZeroKnobProps {
   parseValue?: (text: string) => number | null;
   /** Diameter in px. */
   size?: number;
-  /** Width of the value box under the knob. */
+  /** Width of the value box above the knob. */
   valueWidth?: number;
   /** Unit drawn faintly just right of the value box ('dB', 'Hz'), outside it. */
   suffix?: string;
   /**
-   * How far (px) the value box moves up into the space under the knob, where the 240° arc is
-   * open. 0 puts it right below the knob's box.
+   * How far (px) what follows the knob moves up into the space at its bottom, where the 240° arc
+   * is open and nothing is drawn. 0 keeps the knob's whole box.
    */
-  readoutRise?: number;
+  bottomTrim?: number;
   /** Vertical drag in px that turns the knob from end to end. */
   dragRange?: number;
   disabled?: boolean;
@@ -74,7 +77,7 @@ export function ZeroKnob({
   size = 34,
   valueWidth = 46,
   suffix,
-  readoutRise = 0,
+  bottomTrim = 0,
   dragRange = 180,
   disabled = false,
   dimmed = false,
@@ -138,67 +141,7 @@ export function ZeroKnob({
         opacity: disabled ? 0.35 : dimmed ? 0.5 : 1,
       }}
     >
-      <Box
-        role="slider"
-        aria-label={ariaLabel}
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={Math.round(pos * 100)}
-        aria-valuetext={valueText}
-        onPointerDown={(e) => {
-          if (disabled) return;
-          // A pointer whose release never arrived (no capture held) must not lock the knob.
-          const held = pointerRef.current;
-          if (held !== null && e.currentTarget.hasPointerCapture(held)) return;
-          pointerRef.current = e.pointerId;
-          // Capture at once so a fast drag still reaches the knob; with pan-x a horizontal
-          // swipe still scrolls the row (the browser cancels the pointer).
-          e.currentTarget.setPointerCapture(e.pointerId);
-          dragRef.current = {
-            startY: e.clientY,
-            startX: e.clientX,
-            startPos: pos,
-            moved: false,
-            begun: false,
-          };
-        }}
-        onPointerMove={(e) => {
-          if (pointerRef.current !== e.pointerId) return;
-          const d = dragRef.current;
-          const dy = d.startY - e.clientY;
-          if (!d.moved && Math.abs(dy) < 4) return;
-          d.moved = true;
-          if (!d.begun) {
-            d.begun = true;
-            onBegin();
-          }
-          onChange(clamp01(d.startPos + dy / dragRange));
-        }}
-        onPointerUp={finish}
-        onPointerCancel={finish}
-        onLostPointerCapture={finish}
-        sx={{
-          width: size,
-          height: size,
-          touchAction: 'pan-x',
-          cursor: disabled ? 'default' : 'ns-resize',
-          userSelect: 'none',
-          WebkitUserSelect: 'none',
-        }}
-      >
-        <svg width={size} height={size} style={{ display: 'block' }} aria-hidden="true">
-          <path
-            d={trackD}
-            stroke="rgba(255,255,255,0.10)"
-            strokeWidth={thickness}
-            fill="none"
-            strokeLinecap="round"
-          />
-          {valueD && <path d={valueD} stroke={color} strokeWidth={thickness} fill="none" />}
-          <circle cx={tip.x} cy={tip.y} r={1.6} fill="rgba(255,255,255,0.85)" />
-        </svg>
-      </Box>
-      <Box sx={{ position: 'relative' }} style={{ marginTop: 1 - readoutRise }}>
+      <Box sx={{ position: 'relative', mb: `${ZERO_KNOB_VALUE_GAP}px` }}>
         <Box
           component="input"
           type="text"
@@ -266,6 +209,67 @@ export function ZeroKnob({
             {suffix}
           </Box>
         )}
+      </Box>
+      <Box
+        role="slider"
+        aria-label={ariaLabel}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={Math.round(pos * 100)}
+        aria-valuetext={valueText}
+        onPointerDown={(e) => {
+          if (disabled) return;
+          // A pointer whose release never arrived (no capture held) must not lock the knob.
+          const held = pointerRef.current;
+          if (held !== null && e.currentTarget.hasPointerCapture(held)) return;
+          pointerRef.current = e.pointerId;
+          // Capture at once so a fast drag still reaches the knob; with pan-x a horizontal
+          // swipe still scrolls the row (the browser cancels the pointer).
+          e.currentTarget.setPointerCapture(e.pointerId);
+          dragRef.current = {
+            startY: e.clientY,
+            startX: e.clientX,
+            startPos: pos,
+            moved: false,
+            begun: false,
+          };
+        }}
+        onPointerMove={(e) => {
+          if (pointerRef.current !== e.pointerId) return;
+          const d = dragRef.current;
+          const dy = d.startY - e.clientY;
+          if (!d.moved && Math.abs(dy) < 4) return;
+          d.moved = true;
+          if (!d.begun) {
+            d.begun = true;
+            onBegin();
+          }
+          onChange(clamp01(d.startPos + dy / dragRange));
+        }}
+        onPointerUp={finish}
+        onPointerCancel={finish}
+        onLostPointerCapture={finish}
+        sx={{
+          width: size,
+          height: size,
+          touchAction: 'pan-x',
+          cursor: disabled ? 'default' : 'ns-resize',
+          userSelect: 'none',
+          WebkitUserSelect: 'none',
+        }}
+        style={{ marginBottom: -bottomTrim }}
+      >
+        <svg width={size} height={size} style={{ display: 'block' }} aria-hidden="true">
+          <path
+            d={trackD}
+            stroke="rgba(255,255,255,0.10)"
+            strokeWidth={thickness}
+            fill="none"
+            strokeLinecap="round"
+          />
+          {valueD && <path d={valueD} stroke={color} strokeWidth={thickness} fill="none" />}
+          <circle cx={tip.x} cy={tip.y} r={1.6} fill="rgba(255,255,255,0.85)" />
+        </svg>
       </Box>
     </Box>
   );

@@ -7,8 +7,7 @@ import {
   useLevelFieldIndex,
   useParam,
   type WaveformFields,
-  ZERO_METER_FOOTER,
-  ZERO_METER_HEADER,
+  ZERO_METER_BARS_TOP,
   ZERO_METERING_MODES,
   ZERO_THIN_BAR,
   ZeroIoMeterBlock,
@@ -20,12 +19,10 @@ import {
 import { gainDbFromNorm } from './params';
 
 // The centre of ZeroLimit's plugin window (App.tsx + VUMeter.tsx): IN (L/R), GR and OUT (L/R)
-// meters with their hold read-outs and the Peak / RMS / Momentary button, or in Waveform mode the
-// waveform with thin GR and OUT bars beside it. The meters are the shared Zero series parts
-// (core/zero/ZeroIoMeters.tsx, also used by ZeroComp).
+// meters with their hold read-outs above the bars and the Peak / RMS / Momentary button, or in
+// Waveform mode the waveform with thin GR and OUT bars beside it. The meters are the shared Zero
+// series parts (core/zero/ZeroIoMeters.tsx, also used by ZeroComp).
 
-export const METER_HEADER = ZERO_METER_HEADER;
-export const METER_FOOTER = ZERO_METER_FOOTER;
 const GAP = 2;
 
 export interface MeterCenterProps {
@@ -79,10 +76,8 @@ export function MeterCenter({ width, height }: MeterCenterProps) {
           justifyContent: 'center',
         }}
       >
-        <Box sx={{ display: 'flex', flexDirection: 'column' }}>
-          <Box sx={{ height: METER_HEADER }} />
+        <Box sx={{ pt: `${ZERO_METER_BARS_TOP}px` }}>
           <ThresholdWaveform width={waveWidth} height={height} fields={wfFields} />
-          <Box sx={{ height: METER_FOOTER, mt: '2px' }} />
         </Box>
         <ZeroThinGrOut readers={readers} height={height} />
       </Box>

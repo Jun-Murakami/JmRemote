@@ -89,7 +89,9 @@ export function MixCompareView() {
         <Box sx={{ flexShrink: 0, mt: '-16px', position: 'relative', zIndex: 1 }}>
           <SourceSwitch />
         </Box>
-        <Box sx={{ flexShrink: 0 }}>
+        {/* Closer to its neighbours than the view's gap: the faders' value boxes stand above the
+            rails, and a small phone (375 x 667) must still show everything without scrolling. */}
+        <Box sx={{ flexShrink: 0, mt: '-8px', mb: '-6px' }}>
           <MeterSection />
         </Box>
         <Box sx={{ flexShrink: 0 }}>

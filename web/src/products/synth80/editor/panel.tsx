@@ -6,10 +6,11 @@
 //    the rail to jump there);
 //  - a knob turns with a vertical drag that starts on it;
 //  - a double tap on a cap or a knob returns it to the plugin's default;
-//  - tapping the value under it, or holding the cap / knob, opens the value box (the plugin's
+//  - tapping the value above it, or holding the cap / knob, opens the value box (the plugin's
 //    ValueInputPopper): the plugin reads the typed text as its readouts are written
 //    (param.parseText), Synth-80 also takes the MKS-80 panel's 0-100.
-// The value under a fader or knob is the plugin's own readout (displayText).
+// The value above a fader or knob is the plugin's own readout (displayText). The plugin draws it
+// below the control; here it stands above, where a finger on the control does not cover it.
 import Box from '@mui/material/Box';
 import ButtonBase from '@mui/material/ButtonBase';
 import { alpha, darken, lighten } from '@mui/material/styles';
@@ -149,7 +150,7 @@ export function useParamEntry(
       id: 'raw',
       label: unit || 'Value',
       initialText: shownValue,
-      hint: o.hint ?? (unit ? `In ${unit}` : 'As shown under the control'),
+      hint: o.hint ?? (unit ? `In ${unit}` : 'As shown above the control'),
       keyboard: o.signed || !isPlainNumber(shownValue) ? 'text' : 'decimal',
     };
     const modes: ValueEntryMode[] = panelValues
@@ -320,35 +321,44 @@ export const ControlLabel = memo(function ControlLabel({
 /** The readout's text box: wide enough for any value ("-49.9", "11648", "32'C#", "1/16."). */
 const READOUT_W = 56;
 
+/** Its height: a value line and a unit line. */
+const READOUT_H = 20;
+
 /**
- * The value under a fader or knob. A new value arrives many times a second while a control moves,
- * so its text sits in a box that is isolated from the rest of the page: a fixed size, absolutely
- * placed (it never sizes the control) and fully contained (`contain: strict`), so the browser lays
- * out and repaints that box only. It is centred on the control and may be wider than it.
+ * The value above a fader or knob, at the bottom of its box (a value without a unit stands right
+ * over its control). A new value arrives many times a second while a control moves, so its text
+ * sits in a box that is isolated from the rest of the page: a fixed size, absolutely placed (it
+ * never sizes the control) and fully contained (`contain: strict`), so the browser lays out and
+ * repaints that box only. It is centred on the control and may be wider than it.
  */
 function Readout({
   text,
-  minHeight = 23,
   onTap,
   label,
 }: {
   text: string | undefined;
-  minHeight?: number;
   /** Tapping the value opens the value box. */
   onTap?: (anchor: HTMLElement) => void;
   label?: string;
 }) {
   const { value, unit } = splitReadout(text);
-  const box: CSSProperties = { position: 'relative', width: '100%', height: minHeight };
+  const box: CSSProperties = {
+    position: 'relative',
+    width: '100%',
+    height: READOUT_H,
+    flexShrink: 0,
+  };
   const content = (
     <span
       style={{
-        display: 'block',
+        display: 'flex',
+        flexDirection: 'column',
+        justifyContent: 'flex-end',
         position: 'absolute',
         left: '50%',
         top: 0,
         width: READOUT_W,
-        height: minHeight,
+        height: READOUT_H,
         marginLeft: -READOUT_W / 2,
         contain: 'strict',
         fontSize: 9,
@@ -359,8 +369,8 @@ function Readout({
         whiteSpace: 'nowrap',
       }}
     >
-      <span style={{ display: 'block' }}>{value || '\u00a0'}</span>
-      {unit && <span style={{ display: 'block' }}>{unit}</span>}
+      <span>{value || '\u00a0'}</span>
+      {unit && <span>{unit}</span>}
     </span>
   );
   if (!onTap) return <div style={box}>{content}</div>;
@@ -385,6 +395,12 @@ function Readout({
       {content}
     </button>
   );
+}
+
+/** A column without a value (a selector, a switch) beside faders: it leaves the room of their values
+ *  empty, so its buttons stand at the height of the rails. */
+export function ReadoutRoom() {
+  return <Box sx={{ height: 16, flexShrink: 0 }} aria-hidden />;
 }
 
 /** The small SYNC / KNOB switch under a label (the plugin's ModeToggleButton). */
@@ -424,8 +440,8 @@ export function ModeToggle({
         border: `1px solid ${active ? accent : 'rgba(230,238,242,0.28)'}`,
         bgcolor: active ? alpha(accent, 0.18) : 'rgba(37,37,37,0.85)',
         boxShadow: active ? `0 0 4px ${alpha(accent, 0.45)}` : 'none',
-        // A finger-sized target around the small switch.
-        '&::after': { content: '""', position: 'absolute', inset: '-8px -6px' },
+        // A finger-sized target around the small switch (not below it: the value is there).
+        '&::after': { content: '""', position: 'absolute', inset: '-14px -6px 0' },
       }}
     >
       {label}
@@ -540,7 +556,16 @@ const FADER_ROOT: CSSProperties = {
   minHeight: 0,
   userSelect: 'none',
 };
-const RAIL: CSSProperties = { position: 'relative', flex: 1, minHeight: 0, width: '100%' };
+const RAIL: CSSProperties = {
+  position: 'relative',
+  flex: 1,
+  minHeight: 0,
+  width: '100%',
+  // The cap stands half its height beyond the rail at both ends: room for it under the readout,
+  // and below the rail (a little less there: the section's own padding follows).
+  marginTop: THUMB_H / 2,
+  marginBottom: THUMB_H / 2 - 2,
+};
 const RAIL_LINE: CSSProperties = {
   position: 'absolute',
   top: 0,
@@ -575,22 +600,26 @@ const MARKER: CSSProperties = {
   borderBottom: '4px solid transparent',
   pointerEvents: 'none',
 };
-/** A rail-high track moved with a transform (no layout); it lets touches through to the panel. */
+/**
+ * A rail-high track moved with a transform (no layout); it lets touches through to the panel. It
+ * rests right above the rail and comes down over it, with the cap at its bottom edge: a track that
+ * reached below the rail would count as content to scroll to (a box around the fader then scrolls).
+ */
 const CAP_TRACK: CSSProperties = {
   position: 'absolute',
-  top: 0,
-  bottom: 0,
+  top: '-100%',
+  bottom: '100%',
   left: '50%',
   width: 40,
   marginLeft: -20,
   pointerEvents: 'none',
   zIndex: 2,
 };
-/** The finger-sized grip around the cap, at the track's top edge. */
+/** The finger-sized grip around the cap, at the track's bottom edge. */
 const CAP_GRIP: CSSProperties = {
   position: 'absolute',
   left: 0,
-  top: -22,
+  bottom: -22,
   width: 40,
   height: 44,
   pointerEvents: 'auto',
@@ -617,9 +646,6 @@ const CAP_LINE: CSSProperties = {
   height: 2,
   marginTop: -1,
 };
-const READOUT_GAP: CSSProperties = { marginTop: 16 };
-/** The cap stands 13 px above the rail's top at full: room for it when there is no label. */
-const HIDDEN_LABEL_GAP: CSSProperties = { height: 14, flexShrink: 0 };
 
 export function Fader({
   control: controlProp,
@@ -729,7 +755,12 @@ export function Fader({
 
   return (
     <div style={{ ...FADER_ROOT, width, opacity: p === undefined ? 0.4 : 1 }}>
-      {hideLabel ? <div style={HIDDEN_LABEL_GAP} /> : <ControlLabel>{label}</ControlLabel>}
+      {!hideLabel && <ControlLabel>{label}</ControlLabel>}
+      <Readout
+        text={readout ?? p?.displayText}
+        label={label}
+        onTap={disabled ? undefined : openEntry}
+      />
       <div
         ref={railRef}
         onPointerDown={railDown}
@@ -777,13 +808,6 @@ export function Fader({
             </div>
           </div>
         </div>
-      </div>
-      <div style={READOUT_GAP}>
-        <Readout
-          text={readout ?? p?.displayText}
-          label={label}
-          onTap={disabled ? undefined : openEntry}
-        />
       </div>
     </div>
   );
@@ -878,6 +902,8 @@ const KNOB_ROOT: CSSProperties = {
   minHeight: 0,
   userSelect: 'none',
 };
+/** Between a knob and the value above it: room for a bipolar knob's ▼ (every knob: a row lines up). */
+const KNOB_VALUE_GAP = 6;
 const KNOB_BODY: CSSProperties = {
   flex: 1,
   minHeight: 0,
@@ -968,6 +994,7 @@ export function Knob({
     <div style={{ ...KNOB_ROOT, opacity: p === undefined ? 0.4 : 1 }}>
       <ControlLabel height={labelHeight}>{label}</ControlLabel>
       <div style={KNOB_BODY}>
+        <Readout text={text} label={label} onTap={disabled ? undefined : openEntry} />
         <div
           role="slider"
           tabIndex={-1}
@@ -984,24 +1011,11 @@ export function Knob({
             touchAction: 'none',
             cursor: disabled ? 'default' : 'ns-resize',
             padding: pad,
-            margin: -pad,
+            // The arc is open at the bottom: that part of its box is empty, so it takes no room.
+            margin: `${KNOB_VALUE_GAP - pad}px ${-pad}px ${-pad - Math.round(size * 0.225)}px`,
           }}
         >
           <KnobArc value={value} size={size} color={accent} bipolar={bipolar} />
-        </div>
-        <div
-          style={{
-            marginTop: -Math.max(0, Math.round(size * 0.225 - 5)),
-            position: 'relative',
-            zIndex: 1,
-          }}
-        >
-          <Readout
-            text={text}
-            minHeight={20}
-            label={label}
-            onTap={disabled ? undefined : openEntry}
-          />
         </div>
       </div>
     </div>
@@ -1081,6 +1095,7 @@ export function Selector({
   itemHeight,
   rowFloor = 14,
   centerVertically = false,
+  stacked = false,
   width = 40,
 }: {
   /** The parameter, resolved here (the usual way: only this control re-renders). */
@@ -1100,6 +1115,8 @@ export function Selector({
   itemHeight?: number;
   rowFloor?: number;
   centerVertically?: boolean;
+  /** One of several in a column: the buttons follow their label, the room is left below them. */
+  stacked?: boolean;
   /** The column's width (wider options, e.g. Synth81Z's "Full Time"). */
   width?: number;
 }) {
@@ -1132,6 +1149,7 @@ export function Selector({
       }}
     >
       {!hideLabel && <ControlLabel>{label ?? ''}</ControlLabel>}
+      {rowsMode && !stacked && <ReadoutRoom />}
       <Box
         sx={{
           flex: 1,
@@ -1190,7 +1208,7 @@ export function Selector({
           })}
         </Box>
       </Box>
-      {rowsMode && <Box sx={{ height: 16, flexShrink: 0 }} aria-hidden />}
+      {rowsMode && stacked && <ReadoutRoom />}
     </Box>
   );
 }

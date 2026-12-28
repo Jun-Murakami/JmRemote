@@ -17,6 +17,7 @@ import {
   Fader,
   Knob,
   PanelStyleContext,
+  ReadoutRoom,
   Section,
   Selector,
   WaveIcon,
@@ -136,6 +137,7 @@ function SelectorStack({
         render={it.render}
         rows={it.options.length + 0.5}
         width={width}
+        stacked
       />
     </Box>
   );
@@ -235,6 +237,7 @@ function AmpEnableColumn() {
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', minWidth: 44 }}>
       <ControlLabel>{'Amp\nEnable'}</ControlLabel>
+      <ReadoutRoom />
       <Box
         sx={{
           flex: 1,
@@ -249,7 +252,6 @@ function AmpEnableColumn() {
           <AmpEnableToggle key={op} op={op} />
         ))}
       </Box>
-      <Box sx={{ height: 16, flexShrink: 0 }} aria-hidden />
     </Box>
   );
 }
@@ -330,6 +332,7 @@ function HardwareParamsButton({ onOpen }: { onOpen: () => void }) {
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', minWidth: 52 }}>
       <ControlLabel>{'Hardware\nParams'}</ControlLabel>
+      <ReadoutRoom />
       <Box sx={{ flex: 1, minHeight: 0, display: 'flex', alignItems: 'center' }}>
         <ButtonBase
           onClick={onOpen}
@@ -357,7 +360,6 @@ function HardwareParamsButton({ onOpen }: { onOpen: () => void }) {
           </Box>
         </ButtonBase>
       </Box>
-      <Box sx={{ height: 16, flexShrink: 0 }} aria-hidden />
     </Box>
   );
 }

@@ -6,9 +6,10 @@ import { LCD_FILL, LCD_INK } from './lcd';
 
 // Synth-80's effect knob (webui/src/components/EffectKnob.tsx + Knob.tsx) for the phone: the same
 // drawing on the LCD (a 240° arc, a recessed track, the value in the active-tab blue, a ▼ marker on
-// bipolar knobs), the uppercase label above and the value in Red Hat Mono over its lower gap.
-// Drag up / down to turn it; double-tap for the default; tap the value, or hold the knob, to type
-// one (the value box, core/components/ValueEntryBox).
+// bipolar knobs), the uppercase label on top and the value in Red Hat Mono between it and the knob
+// (the plugin puts it over the knob's lower gap). Drag up / down to turn it; double-tap for the
+// default; tap the value, or hold the knob, to type one (the value box,
+// core/components/ValueEntryBox).
 
 const START_CLOCK = 240;
 const TOTAL_SWEEP = 240;
@@ -214,8 +215,7 @@ export function LcdKnob({
           flexDirection: 'column',
           justifyContent: 'flex-start',
           textShadow: '0 1px 1px rgba(0,0,0,0.28)',
-          // Room for a bipolar knob's ▼ above the arc, kept for every knob so a row lines up.
-          mb: `${Math.max(3, Math.round(size * 0.09)) + 5}px`,
+          mb: '2px',
         }}
       >
         {lines.map((l, i) => (
@@ -224,6 +224,37 @@ export function LcdKnob({
           // biome-ignore lint/suspicious/noArrayIndexKey: positional lines of one label
           <span key={i}>{l}</span>
         ))}
+      </Box>
+      <Box
+        component={canType ? 'button' : 'div'}
+        type={canType ? 'button' : undefined}
+        aria-label={canType ? `${lines.join(' ')} value` : undefined}
+        onClick={
+          canType ? (e: React.MouseEvent<HTMLElement>) => openEntry(e.currentTarget) : undefined
+        }
+        sx={{
+          // Room for a bipolar knob's ▼ above the arc, kept for every knob so a row lines up.
+          mb: `${Math.max(3, Math.round(size * 0.09)) + 2}px`,
+          width: compact ? '100%' : Math.max(64, size + 16),
+          height: 18,
+          boxSizing: 'border-box',
+          p: '0 2px',
+          fontFamily: monoFontFamily,
+          fontSize: compact ? '10px' : '11px',
+          fontWeight: 700,
+          lineHeight: '16px',
+          textAlign: 'center',
+          color: '#000',
+          bgcolor: 'transparent',
+          border: '1px solid transparent',
+          borderRadius: '2px',
+          whiteSpace: 'nowrap',
+          overflow: 'hidden',
+          cursor: canType ? 'pointer' : undefined,
+          touchAction: 'manipulation',
+        }}
+      >
+        {valueText}
       </Box>
       <Box
         role="slider"
@@ -266,42 +297,15 @@ export function LcdKnob({
         onPointerUp={finish}
         onPointerCancel={finish}
         onLostPointerCapture={finish}
-        sx={{ touchAction: 'none', cursor: disabled ? 'default' : 'ns-resize' }}
-      >
-        <KnobArc value={position} size={size} bipolar={bipolar} />
-      </Box>
-      <Box
-        component={canType ? 'button' : 'div'}
-        type={canType ? 'button' : undefined}
-        aria-label={canType ? `${lines.join(' ')} value` : undefined}
-        onClick={
-          canType ? (e: React.MouseEvent<HTMLElement>) => openEntry(e.currentTarget) : undefined
-        }
         sx={{
-          position: 'relative',
-          zIndex: 1,
-          // Over the knob's lower gap, as the plugin's readout.
-          mt: `-${Math.max(0, Math.round(size * 0.225 - 2))}px`,
-          width: compact ? '100%' : Math.max(64, size + 16),
-          height: 18,
-          boxSizing: 'border-box',
-          p: '0 2px',
-          fontFamily: monoFontFamily,
-          fontSize: compact ? '10px' : '11px',
-          fontWeight: 700,
-          lineHeight: '16px',
-          textAlign: 'center',
-          color: '#000',
-          bgcolor: 'transparent',
-          border: '1px solid transparent',
-          borderRadius: '2px',
-          whiteSpace: 'nowrap',
-          overflow: 'hidden',
-          cursor: canType ? 'pointer' : undefined,
-          touchAction: 'manipulation',
+          touchAction: 'none',
+          cursor: disabled ? 'default' : 'ns-resize',
+          // The arc is open at the bottom: that part of its box is empty, so it takes no room (all
+          // but 3 px: the box must not reach past the LCD's end, or the page scrolls).
+          mb: `${3 - Math.round(size * 0.225)}px`,
         }}
       >
-        {valueText}
+        <KnobArc value={position} size={size} bipolar={bipolar} />
       </Box>
     </Box>
   );

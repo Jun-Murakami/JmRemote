@@ -8,10 +8,12 @@ import {
   useActiveInstance,
   useParam,
   useParamAccess,
+  ZERO_FADER_RAIL_TOP,
+  ZERO_METER_BARS_TOP,
   ZeroVerticalFader,
 } from '../../core';
 import { ControlsPanel } from './ControlsPanel';
-import { METER_FOOTER, METER_HEADER, MeterCenter } from './MeterCenter';
+import { MeterCenter } from './MeterCenter';
 import {
   formatGainDb,
   GAIN_MARKS,
@@ -29,8 +31,10 @@ import {
 
 const FADER_COLUMN = 60; // ZeroVerticalFader's column
 const GRID_GAP = 8;
-/** Under the fader rail: its value box. Under the bars: hold read-outs and the mode button. */
-const BELOW_BARS = 40;
+/** The title row over a fader: its rail then lines up with the meters' bars. */
+const TITLE_H = ZERO_METER_BARS_TOP - ZERO_FADER_RAIL_TOP;
+/** Under the bars: the meters' mode button. Under a fader's rail: room for its thumb. */
+const BELOW_BARS = 36;
 
 function useSize<T extends HTMLElement>(): [React.RefObject<T | null>, { w: number; h: number }] {
   const ref = useRef<T | null>(null);
@@ -76,9 +80,9 @@ function GainFader({
     <Box
       sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', width: FADER_COLUMN }}
     >
-      <Box sx={{ height: METER_HEADER, display: 'flex', alignItems: 'flex-start' }}>
+      <Box sx={{ height: TITLE_H, display: 'flex', alignItems: 'flex-start' }}>
         <Typography
-          sx={{ fontSize: '0.75rem', fontWeight: 600, color: 'primary.main', lineHeight: 1.2 }}
+          sx={{ fontSize: '0.75rem', fontWeight: 600, color: 'primary.main', lineHeight: 1 }}
         >
           {title}
         </Typography>
@@ -171,7 +175,7 @@ function LinkButton() {
 export function ZeroLimitView() {
   const [areaRef, area] = useSize<HTMLDivElement>();
 
-  const barHeight = Math.max(120, area.h - METER_HEADER - BELOW_BARS - METER_FOOTER);
+  const barHeight = Math.max(120, area.h - ZERO_METER_BARS_TOP - BELOW_BARS);
   const centerWidth = Math.max(120, area.w - FADER_COLUMN * 2 - GRID_GAP * 2);
 
   return (

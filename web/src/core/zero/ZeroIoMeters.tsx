@@ -18,10 +18,13 @@ const LEVEL_MARKS = [-3, -6, -9, -12, -18, -24] as const;
 const LKFS_SCALE: MeterScale = { minDb: -60, maxDb: 0, midDb: -30 };
 const LKFS_MARKS = [0, -6, -12, -18, -24, -30, -40, -50, -60] as const;
 export const ZERO_METERING_MODES = ['Peak', 'RMS', 'Momentary'] as const;
-/** Header above the bars (labels), as the plugin's 36 px header. */
-export const ZERO_METER_HEADER = 36;
-/** Hold read-out row under the bars. */
-export const ZERO_METER_FOOTER = 16;
+/** Label rows at the top, as the plugin's 36 px header. */
+const HEADER_H = 36;
+/** Hold read-out row between the labels and the bars. */
+const HOLD_H = 14;
+/** From the top of a meter to its bars: what stands beside the meters (fader rails, the waveform)
+ *  starts here to line up with them. */
+export const ZERO_METER_BARS_TOP = HEADER_H + HOLD_H;
 const GAP = 2;
 const GR_WIDE = 40;
 export const ZERO_THIN_BAR = 18;
@@ -72,14 +75,16 @@ function HoldButton({
       onClick={onReset}
       sx={{
         all: 'unset',
-        height: ZERO_METER_FOOTER,
-        mt: '2px',
+        position: 'relative',
+        height: HOLD_H,
         display: 'flex',
         gap: `${GAP}px`,
         alignItems: 'center',
         justifyContent: 'center',
         cursor: 'pointer',
         touchAction: 'manipulation',
+        // The row is low for a finger: a tap on the labels right above it counts too.
+        '&::before': { content: '""', position: 'absolute', inset: '-12px 0 0' },
       }}
     >
       {children}
@@ -119,7 +124,6 @@ function LevelColumn({
   momentary,
   width,
   height,
-  header = ZERO_METER_HEADER,
 }: {
   title: string;
   left: MeterReader;
@@ -127,7 +131,6 @@ function LevelColumn({
   momentary: MeterReader | null;
   width: number;
   height: number;
-  header?: number;
 }) {
   const barWidth = Math.max(4, Math.floor((width - GAP) / 2));
   const holdL = useMeterHoldText(
@@ -140,12 +143,12 @@ function LevelColumn({
     <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', width }}>
       <Box
         sx={{
-          height: header,
+          height: HEADER_H,
           display: 'flex',
           flexDirection: 'column',
           justifyContent: 'space-between',
           alignItems: 'center',
-          pt: `${Math.max(0, header - 26)}px`,
+          pt: '10px',
           pb: '3px',
         }}
       >
@@ -163,6 +166,22 @@ function LevelColumn({
           </Box>
         )}
       </Box>
+      <HoldButton
+        label={`Reset ${title} hold`}
+        onReset={() => {
+          holdL.reset();
+          holdR.reset();
+        }}
+      >
+        {momentary ? (
+          <HoldText textRef={holdL.ref} width={width} />
+        ) : (
+          <>
+            <HoldText textRef={holdL.ref} width={barWidth} />
+            <HoldText textRef={holdR.ref} width={barWidth} />
+          </>
+        )}
+      </HoldButton>
       {momentary ? (
         <ZeroMeterBar
           read={momentary}
@@ -189,22 +208,6 @@ function LevelColumn({
           />
         </Box>
       )}
-      <HoldButton
-        label={`Reset ${title} hold`}
-        onReset={() => {
-          holdL.reset();
-          holdR.reset();
-        }}
-      >
-        {momentary ? (
-          <HoldText textRef={holdL.ref} width={width} />
-        ) : (
-          <>
-            <HoldText textRef={holdL.ref} width={barWidth} />
-            <HoldText textRef={holdR.ref} width={barWidth} />
-          </>
-        )}
-      </HoldButton>
     </Box>
   );
 }
@@ -214,24 +217,22 @@ function GrColumn({
   width,
   height,
   compact,
-  header = ZERO_METER_HEADER,
 }: {
   read: MeterReader;
   width: number;
   height: number;
   compact: boolean;
-  header?: number;
 }) {
   const hold = useMeterHoldText(read, 0, grText);
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', width }}>
-      <Box sx={{ height: header, display: 'flex', alignItems: 'flex-end', pb: '3px' }}>
+      <Box sx={{ height: HEADER_H, display: 'flex', alignItems: 'flex-end', pb: '3px' }}>
         <HeaderLabel width={width}>GR</HeaderLabel>
       </Box>
-      <ZeroGainReductionBar read={read} width={width} height={height} compact={compact} />
       <HoldButton label="Reset gain reduction hold" onReset={hold.reset}>
         <HoldText textRef={hold.ref} width={width} />
       </HoldButton>
+      <ZeroGainReductionBar read={read} width={width} height={height} compact={compact} />
     </Box>
   );
 }
@@ -242,9 +243,12 @@ function ThinOutColumn({ read, height }: { read: MeterReader; height: number }) 
     <Box
       sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', width: ZERO_THIN_BAR }}
     >
-      <Box sx={{ height: ZERO_METER_HEADER, display: 'flex', alignItems: 'flex-end', pb: '3px' }}>
+      <Box sx={{ height: HEADER_H, display: 'flex', alignItems: 'flex-end', pb: '3px' }}>
         <HeaderLabel width={ZERO_THIN_BAR}>OUT</HeaderLabel>
       </Box>
+      <HoldButton label="Reset OUT hold" onReset={hold.reset}>
+        <HoldText textRef={hold.ref} width={ZERO_THIN_BAR + 8} />
+      </HoldButton>
       <ZeroMeterBar
         read={read}
         scale={LEVEL_SCALE}
@@ -252,9 +256,6 @@ function ThinOutColumn({ read, height }: { read: MeterReader; height: number }) 
         width={ZERO_THIN_BAR}
         height={height}
       />
-      <HoldButton label="Reset OUT hold" onReset={hold.reset}>
-        <HoldText textRef={hold.ref} width={ZERO_THIN_BAR + 8} />
-      </HoldButton>
     </Box>
   );
 }
@@ -320,8 +321,6 @@ export interface ZeroIoMeterBlockProps {
   modeDisabled?: boolean;
   /** The Peak / RMS / Momentary button under the meters. */
   onCycleMode: () => void;
-  /** Height of the label rows above the bars (default ZERO_METER_HEADER; 26 is the least). */
-  headerHeight?: number;
 }
 
 /** IN (L/R), GR and OUT (L/R) with hold read-outs, and the Peak / RMS / Momentary button. */
@@ -332,7 +331,6 @@ export function ZeroIoMeterBlock({
   height,
   modeDisabled = false,
   onCycleMode,
-  headerHeight = ZERO_METER_HEADER,
 }: ZeroIoMeterBlockProps) {
   const grWidth = width < 260 ? 24 : GR_WIDE;
   const columnWidth = Math.max(16, Math.floor((width - grWidth - GAP * 2) / 2));
@@ -348,15 +346,8 @@ export function ZeroIoMeterBlock({
           momentary={modeIndex === 2 ? r.inMomentary : null}
           width={columnWidth}
           height={height}
-          header={headerHeight}
         />
-        <GrColumn
-          read={r.gr}
-          width={grWidth}
-          height={height}
-          compact={false}
-          header={headerHeight}
-        />
+        <GrColumn read={r.gr} width={grWidth} height={height} compact={false} />
         <LevelColumn
           key={`out-${modeIndex}`}
           title="OUT"
@@ -365,7 +356,6 @@ export function ZeroIoMeterBlock({
           momentary={modeIndex === 2 ? r.outMomentary : null}
           width={columnWidth}
           height={height}
-          header={headerHeight}
         />
       </Box>
       <Box

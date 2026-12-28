@@ -14,8 +14,8 @@ import {
   useActiveInstance,
   useLevelFieldIndex,
   useParam,
-  ZERO_METER_FOOTER,
-  ZERO_METER_HEADER,
+  ZERO_FADER_RAIL_TOP,
+  ZERO_METER_BARS_TOP,
   ZERO_METERING_MODES,
   ZERO_THIN_BAR,
   ZeroIoMeterBlock,
@@ -50,9 +50,12 @@ import {
 const FADER_COLUMN = 60;
 const GAP = 8;
 const WIDE_LAYOUT = 600;
-/** Portrait label rows: fader titles and the curve caption, and the meters' two label lines. */
-const PORTRAIT_HEADER = 20;
-const PORTRAIT_METER_HEADER = 26;
+/** The title row over a fader: its rail then lines up with the meters' bars. */
+const TITLE_H = ZERO_METER_BARS_TOP - ZERO_FADER_RAIL_TOP;
+/** Portrait: the curve's caption row, lower than the faders' title and value box beside it; the
+ *  curve is higher than the rails by the same idle height. */
+const PORTRAIT_CAPTION = 20;
+const PORTRAIT_VISUAL_EXTRA = 16;
 /** ZeroComp's waveform: -60..0 dB with -24 dB at half height, the Threshold fader's marks. */
 const WAVEFORM_SCALE = { minDb: -60, maxDb: 0, midDb: -24 };
 const WAVEFORM_GRID = [-6, -12, -24, -40] as const;
@@ -86,13 +89,7 @@ function useViewportHeight(): number {
   return h;
 }
 
-function Caption({
-  children,
-  height = ZERO_METER_HEADER,
-}: {
-  children: ReactNode;
-  height?: number;
-}) {
+function Caption({ children, height }: { children: ReactNode; height: number }) {
   return (
     <Box
       sx={{
@@ -120,7 +117,6 @@ function Fader({
   valueText,
   parseValue,
   height,
-  header = ZERO_METER_HEADER,
 }: {
   title: string;
   control: ParamControl;
@@ -131,8 +127,6 @@ function Fader({
   valueText: string;
   parseValue: (text: string) => number | null;
   height: number;
-  /** Height of the title row above the fader. */
-  header?: number;
 }) {
   const { missing } = useActiveInstance();
   const norm = control.param?.value ?? 0;
@@ -141,9 +135,9 @@ function Fader({
     <Box
       sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', width: FADER_COLUMN }}
     >
-      <Box sx={{ height: header, display: 'flex', alignItems: 'flex-start' }}>
+      <Box sx={{ height: TITLE_H, display: 'flex', alignItems: 'flex-start' }}>
         <Typography
-          sx={{ fontSize: '0.75rem', fontWeight: 600, color: 'primary.main', lineHeight: 1.2 }}
+          sx={{ fontSize: '0.75rem', fontWeight: 600, color: 'primary.main', lineHeight: 1 }}
         >
           {title}
         </Typography>
@@ -181,7 +175,7 @@ function useCurveParams() {
   return { makeup, thresholdDb, ratioValue, kneeDb, makeupOn };
 }
 
-function ThresholdFader({ height, header }: { height: number; header?: number }) {
+function ThresholdFader({ height }: { height: number }) {
   const threshold = useParam('THRESHOLD');
   const thresholdDb = THRESHOLD.fromNorm(threshold.param?.value ?? 1);
   return (
@@ -196,12 +190,11 @@ function ThresholdFader({ height, header }: { height: number; header?: number })
         return v === null ? null : THRESHOLD.toNorm(v);
       }}
       height={height}
-      header={header}
     />
   );
 }
 
-function RatioFader({ height, header }: { height: number; header?: number }) {
+function RatioFader({ height }: { height: number }) {
   const ratio = useParam('RATIO');
   const ratioValue = RATIO.fromNorm(ratio.param?.value ?? 0);
   return (
@@ -217,12 +210,11 @@ function RatioFader({ height, header }: { height: number; header?: number }) {
         return v === null ? null : 1 - RATIO.toNorm(v);
       }}
       height={height}
-      header={header}
     />
   );
 }
 
-function OutputFader({ height, header }: { height: number; header?: number }) {
+function OutputFader({ height }: { height: number }) {
   const output = useParam('OUTPUT_GAIN');
   const outputDb = OUTPUT.fromNorm(output.param?.value ?? 0.5);
   return (
@@ -237,7 +229,6 @@ function OutputFader({ height, header }: { height: number; header?: number }) {
         return v === null ? null : OUTPUT.toNorm(v);
       }}
       height={height}
-      header={header}
     />
   );
 }
@@ -248,13 +239,14 @@ function Visual({
   width,
   height,
   inputReader,
-  header = ZERO_METER_HEADER,
+  captionHeight = ZERO_METER_BARS_TOP,
 }: {
   waveform: boolean;
   width: number;
   height: number;
   inputReader: MeterReader;
-  header?: number;
+  /** The caption's row (default: the drawing lines up with the meters' bars). */
+  captionHeight?: number;
 }) {
   const { missing } = useActiveInstance();
   const { makeup, makeupOn, thresholdDb, ratioValue, kneeDb } = useCurveParams();
@@ -263,7 +255,7 @@ function Visual({
   const makeupDb = makeupOn ? autoMakeupDb(thresholdDb, ratioValue) : 0;
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-      <Caption height={header}>{waveform ? 'WAVEFORM' : 'CURVE'}</Caption>
+      <Caption height={captionHeight}>{waveform ? 'WAVEFORM' : 'CURVE'}</Caption>
       {waveform ? (
         <ZeroWaveformView
           width={width}
@@ -293,7 +285,7 @@ function Visual({
         disabled={missing || !makeup.param}
         onClick={() => makeup.commit(makeupOn ? 0 : 1)}
         sx={{
-          mt: `${ZERO_METER_FOOTER / 2}px`,
+          mt: 1,
           px: 1.5,
           height: 26,
           minWidth: 120,
@@ -381,13 +373,12 @@ export function ZeroCompView() {
     return (levels: LevelFrame) => Math.max(l(levels), r(levels));
   }, [readers, modeIndex]);
   const cycleMode = () => metering.commit(enumNorm((modeIndex + 1) % modeCount, modeCount));
-  const meterBlock = (w: number, h: number, header?: number) => (
+  const meterBlock = (w: number, h: number) => (
     <ZeroIoMeterBlock
       readers={readers}
       modeIndex={modeIndex}
       width={w}
       height={h}
-      headerHeight={header}
       modeDisabled={missing || !metering.param}
       onCycleMode={cycleMode}
     />
@@ -446,21 +437,21 @@ export function ZeroCompView() {
     body = (
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
         <Box sx={{ display: 'flex', gap: `${GAP}px`, alignItems: 'flex-start' }}>
-          <ThresholdFader height={row1Height} header={PORTRAIT_HEADER} />
-          <RatioFader height={row1Height} header={PORTRAIT_HEADER} />
+          <ThresholdFader height={row1Height} />
+          <RatioFader height={row1Height} />
           <Visual
             waveform={waveform}
             width={visualWidth}
-            height={row1Height}
+            height={row1Height + PORTRAIT_VISUAL_EXTRA}
             inputReader={inputReader}
-            header={PORTRAIT_HEADER}
+            captionHeight={PORTRAIT_CAPTION}
           />
         </Box>
         <Box sx={{ display: 'flex', gap: `${GAP}px`, alignItems: 'flex-start' }}>
           <Box sx={{ flex: 1, minWidth: 0, display: 'flex', justifyContent: 'center' }}>
-            {meterBlock(meterWidth, row2Height, PORTRAIT_METER_HEADER)}
+            {meterBlock(meterWidth, row2Height)}
           </Box>
-          <OutputFader height={row2Height} header={PORTRAIT_METER_HEADER} />
+          <OutputFader height={row2Height} />
         </Box>
       </Box>
     );

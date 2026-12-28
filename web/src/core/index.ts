@@ -57,8 +57,7 @@ export { appendFrameSlices, type WaveformFields, WaveformRing } from './zero/wav
 export { GR_METER_MAX_DB, grUnit, ZeroGainReductionBar } from './zero/ZeroGainReductionBar';
 export { type SliderMark, ZeroHorizontalSlider } from './zero/ZeroHorizontalSlider';
 export {
-  ZERO_METER_FOOTER,
-  ZERO_METER_HEADER,
+  ZERO_METER_BARS_TOP,
   ZERO_METERING_MODES,
   ZERO_THIN_BAR,
   ZeroIoMeterBlock,
@@ -70,10 +69,11 @@ export {
 export {
   ZERO_KNOB_SUFFIX_CLASS,
   ZERO_KNOB_VALUE_BOX_H,
+  ZERO_KNOB_VALUE_GAP,
   ZeroKnob,
   type ZeroKnobProps,
 } from './zero/ZeroKnob';
 export { type MeterBarColors, ZeroMeterBar } from './zero/ZeroMeterBar';
 export { ZeroMeterScale } from './zero/ZeroMeterScale';
-export { type FaderMark, ZeroVerticalFader } from './zero/ZeroVerticalFader';
+export { type FaderMark, ZERO_FADER_RAIL_TOP, ZeroVerticalFader } from './zero/ZeroVerticalFader';
 export { WAVEFORM_SCALE, ZeroWaveformView } from './zero/ZeroWaveformView';

@@ -9,8 +9,10 @@ import {
   useActiveInstance,
   useLevelFieldIndex,
   useParam,
+  ZERO_FADER_RAIL_TOP,
   ZERO_KNOB_SUFFIX_CLASS,
   ZERO_KNOB_VALUE_BOX_H,
+  ZERO_KNOB_VALUE_GAP,
   ZeroKnob,
   ZeroMeterBar,
   ZeroVerticalFader,
@@ -47,11 +49,16 @@ const UNIT_MIN_COLUMN_W = 58;
 const KNOB = 34;
 const TOGGLE_H = 24;
 const ROW_GAP = 4;
-/** How far each value box sits up in the open bottom of its knob's arc (the arc ends ~8 px above
- *  the knob box's bottom, so the number reads as part of the knob, not a row of its own). */
-const READOUT_RISE = 8;
-/** A knob row: the knob and its value box, risen into the knob's open bottom. */
-const KNOB_ROW_H = KNOB + 1 - READOUT_RISE + ZERO_KNOB_VALUE_BOX_H;
+/** How far the next row moves up into the empty bottom of a knob's box (the arc is open there and
+ *  ends ~8 px above it). Not all of it: a value must read with the knob under it, not with the one
+ *  above. */
+const KNOB_BOTTOM_TRIM = 5;
+/** What the knob's box takes of its row. */
+const KNOB_BOX_H = KNOB - KNOB_BOTTOM_TRIM;
+/** Where the knob starts in its row: under its value box. */
+const KNOB_TOP = ZERO_KNOB_VALUE_BOX_H + ZERO_KNOB_VALUE_GAP;
+/** A knob row: the value box and the knob. */
+const KNOB_ROW_H = KNOB_TOP + KNOB_BOX_H;
 export const STRIP_HEIGHT = TOGGLE_H + ROW_GAP * 3 + KNOB_ROW_H * 3;
 const HEADER_W = 34;
 const METER_SCALE = { minDb: -30, maxDb: 0, midDb: -15 };
@@ -135,7 +142,7 @@ const GainKnob = memo(function GainKnob({ def, disabled, dimmed }: BandPartProps
       defaultPosition={GAIN.toNorm(0)}
       color={def.color}
       size={KNOB}
-      readoutRise={READOUT_RISE}
+      bottomTrim={KNOB_BOTTOM_TRIM}
       valueText={formatGain(gainDb)}
       suffix="dB"
       parseValue={(t) => {
@@ -159,7 +166,7 @@ const FreqKnob = memo(function FreqKnob({ def, disabled, dimmed }: BandPartProps
       defaultPosition={FREQ.toNorm(def.defaultHz)}
       color={def.color}
       size={KNOB}
-      readoutRise={READOUT_RISE}
+      bottomTrim={KNOB_BOTTOM_TRIM}
       valueText={formatHz(freqHz)}
       suffix="Hz"
       parseValue={(t) => {
@@ -183,7 +190,7 @@ const QKnob = memo(function QKnob({ def, disabled, dimmed }: BandPartProps) {
       defaultPosition={Q.toNorm(def.defaultQ)}
       color={def.color}
       size={KNOB}
-      readoutRise={READOUT_RISE}
+      bottomTrim={KNOB_BOTTOM_TRIM}
       valueText={formatQ(q)}
       parseValue={(t) => {
         const v = parseNumber(t);
@@ -207,8 +214,9 @@ const SlopeSelect = memo(function SlopeSelect({ def, disabled, dimmed }: BandPar
       sx={{
         height: KNOB_ROW_H,
         display: 'flex',
-        alignItems: 'flex-start',
-        pt: `${(KNOB - 26) / 2}px`,
+        alignItems: 'center',
+        // Beside the knobs of the row, not their values.
+        pt: `${KNOB_TOP}px`,
         opacity: dimmed ? 0.5 : 1,
       }}
     >
@@ -300,8 +308,9 @@ const HeaderColumn = memo(function HeaderColumn() {
       sx={{
         height: KNOB_ROW_H,
         display: 'flex',
-        alignItems: 'flex-start',
-        pt: `${KNOB / 2 - 7}px`,
+        alignItems: 'center',
+        // Beside the knobs of the row, not their values.
+        pt: `${KNOB_TOP}px`,
       }}
     >
       <Typography sx={{ fontSize: '11px', color: 'text.secondary', lineHeight: 1 }}>
@@ -375,6 +384,9 @@ export function BandColumns({
   );
 }
 
+/** Above and below the bars: room for the scale's labels at the ends. */
+export const METER_PAD = 6;
+
 /** The output peak meters (L / R) with the plugin's side scale (OutputMeterWidget). */
 export const OutputMeters = memo(function OutputMeters({ height }: { height: number }) {
   const fields = useLevelFieldIndex();
@@ -384,7 +396,7 @@ export const OutputMeters = memo(function OutputMeters({ height }: { height: num
     ((Math.max(METER_SCALE.minDb, Math.min(0, db)) - METER_SCALE.minDb) / -METER_SCALE.minDb) *
       height;
   return (
-    <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: '2px', py: '6px' }}>
+    <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: '2px', py: `${METER_PAD}px` }}>
       <ZeroMeterBar
         read={readers.outPeakL}
         scale={METER_SCALE}
@@ -424,6 +436,11 @@ export const OutputMeters = memo(function OutputMeters({ height }: { height: num
   );
 });
 
+/** The title and a small gap to the value box under it. */
+const OUTPUT_TITLE_H = 14;
+/** From the top of OutputFader to its rail: a meter beside it lines up with the rail. */
+export const OUTPUT_RAIL_TOP = OUTPUT_TITLE_H + ZERO_FADER_RAIL_TOP;
+
 /** The OUTPUT fader (follows its own parameter: moving it re-renders nothing else). */
 export function OutputFader({ height }: { height: number }) {
   const { missing } = useActiveInstance();
@@ -432,7 +449,13 @@ export function OutputFader({ height }: { height: number }) {
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
       <Typography
-        sx={{ fontSize: '0.75rem', fontWeight: 600, color: 'primary.main', lineHeight: 1.2 }}
+        sx={{
+          fontSize: '0.75rem',
+          fontWeight: 600,
+          color: 'primary.main',
+          lineHeight: 1,
+          height: OUTPUT_TITLE_H,
+        }}
       >
         OUTPUT
       </Typography>

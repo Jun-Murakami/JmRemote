@@ -16,6 +16,7 @@ import {
   useMeterHold,
   useMeterValue,
   useParam,
+  ZERO_FADER_RAIL_TOP,
   ZeroMeterBar,
   ZeroMeterScale,
   ZeroVerticalFader,
@@ -36,6 +37,12 @@ const SCALE: MeterScale = { minDb: -60, maxDb: 0, midDb: -24 };
 const MARKS = [0, -6, -12, -18, -24, -30, -40, -50, -60] as const;
 const METER_HEIGHT = 140;
 const SCALE_WIDTH = 56;
+/** Hold read-out row right above the bars. */
+const HOLD_H = 14;
+/** The row is low for a finger: a tap in the empty space right above it counts too. */
+const HOLD_TAP_ROOM = { content: '""', position: 'absolute', inset: '-12px 0 0' } as const;
+/** The centre scale's room above and below for its labels (ZeroMeterScale). */
+const SCALE_PAD = 12;
 const GAP = 2;
 const MODES = ['Peak', 'RMS', 'Momentary'] as const;
 
@@ -90,7 +97,7 @@ function GainFader({ paramId, label }: { paramId: string; label: string }) {
   );
 }
 
-/** Two bars (L / R) with peak-hold read-outs under them; tap the read-outs to reset the hold. */
+/** Two bars (L / R) with peak-hold read-outs above them; tap the read-outs to reset the hold. */
 function StereoMeter({
   left,
   right,
@@ -104,6 +111,36 @@ function StereoMeter({
   const holdR = useMeterHold(right, SCALE.minDb);
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+      <Box
+        component="button"
+        type="button"
+        aria-label="Reset hold"
+        onClick={() => {
+          holdL.reset();
+          holdR.reset();
+        }}
+        sx={{
+          all: 'unset',
+          position: 'relative',
+          height: HOLD_H,
+          display: 'flex',
+          alignItems: 'center',
+          gap: `${GAP}px`,
+          cursor: 'pointer',
+          touchAction: 'manipulation',
+          '&::before': HOLD_TAP_ROOM,
+        }}
+      >
+        {[holdL.hold, holdR.hold].map((h, i) => (
+          <Typography
+            key={i === 0 ? 'L' : 'R'}
+            variant="caption"
+            sx={{ fontSize: '10px', lineHeight: 1, width: barWidth, textAlign: 'center' }}
+          >
+            {formatMeterDb(h, SCALE.minDb)}
+          </Typography>
+        ))}
+      </Box>
       <Box sx={{ display: 'flex', gap: `${GAP}px` }}>
         <ZeroMeterBar
           read={left}
@@ -122,38 +159,11 @@ function StereoMeter({
           label="R"
         />
       </Box>
-      <Box
-        component="button"
-        type="button"
-        aria-label="Reset hold"
-        onClick={() => {
-          holdL.reset();
-          holdR.reset();
-        }}
-        sx={{
-          all: 'unset',
-          mt: 0.25,
-          display: 'flex',
-          gap: `${GAP}px`,
-          cursor: 'pointer',
-          touchAction: 'manipulation',
-        }}
-      >
-        {[holdL.hold, holdR.hold].map((h, i) => (
-          <Typography
-            key={i === 0 ? 'L' : 'R'}
-            variant="caption"
-            sx={{ fontSize: '10px', width: barWidth, textAlign: 'center' }}
-          >
-            {formatMeterDb(h, SCALE.minDb)}
-          </Typography>
-        ))}
-      </Box>
     </Box>
   );
 }
 
-/** One LKFS bar (Momentary mode) with the plugin's momentary hold under it. */
+/** One LKFS bar (Momentary mode) with the plugin's momentary hold above it. */
 function LoudnessMeter({
   momentary,
   hold,
@@ -168,6 +178,26 @@ function LoudnessMeter({
   const holdValue = useMeterValue(hold, SCALE.minDb);
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+      <Box
+        component="button"
+        type="button"
+        aria-label="Reset momentary hold"
+        onClick={onReset}
+        sx={{
+          all: 'unset',
+          position: 'relative',
+          height: HOLD_H,
+          display: 'flex',
+          alignItems: 'center',
+          cursor: 'pointer',
+          touchAction: 'manipulation',
+          '&::before': HOLD_TAP_ROOM,
+        }}
+      >
+        <Typography variant="caption" sx={{ fontSize: '10px', lineHeight: 1 }}>
+          {formatMeterDb(holdValue, SCALE.minDb)}
+        </Typography>
+      </Box>
       <ZeroMeterBar
         read={momentary}
         scale={SCALE}
@@ -176,17 +206,6 @@ function LoudnessMeter({
         height={METER_HEIGHT}
         label="LKFS"
       />
-      <Box
-        component="button"
-        type="button"
-        aria-label="Reset momentary hold"
-        onClick={onReset}
-        sx={{ all: 'unset', mt: 0.25, cursor: 'pointer', touchAction: 'manipulation' }}
-      >
-        <Typography variant="caption" sx={{ fontSize: '10px' }}>
-          {formatMeterDb(holdValue, SCALE.minDb)}
-        </Typography>
-      </Box>
     </Box>
   );
 }
@@ -250,7 +269,8 @@ export function MeterSection() {
           alignItems: 'flex-start',
           gap: `${GAP}px`,
           minWidth: 0,
-          pt: '14px',
+          // The bars line up with the fader rails.
+          pt: `${ZERO_FADER_RAIL_TOP - HOLD_H}px`,
         }}
       >
         {modeIndex === 2 ? (
@@ -268,15 +288,29 @@ export function MeterSection() {
             barWidth={barWidth}
           />
         )}
-        <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', mt: '-12px' }}>
-          <ZeroMeterScale scale={SCALE} marks={MARKS} width={SCALE_WIDTH} height={METER_HEIGHT} />
+        <Box
+          sx={{
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            mt: `${HOLD_H - SCALE_PAD}px`,
+          }}
+        >
+          <ZeroMeterScale
+            scale={SCALE}
+            marks={MARKS}
+            width={SCALE_WIDTH}
+            height={METER_HEIGHT}
+            pad={SCALE_PAD}
+          />
           <Button
             size="small"
             disabled={missing || mode.param === undefined}
             onClick={() => mode.commit(enumNorm((modeIndex + 1) % MODES.length, MODES.length))}
             aria-label="Meter display mode"
             sx={{
-              mt: 0.25,
+              // Up into the scale's room for its last label (SCALE_PAD), right under it.
+              mt: '-6px',
               mx: modeIndex === 2 ? -2 : 0,
               minWidth: 'auto',
               px: 1,

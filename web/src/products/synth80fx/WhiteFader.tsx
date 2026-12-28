@@ -5,9 +5,10 @@ import { monoFontFamily } from '../../design';
 
 // Synth-80's white master fader (webui/src/components/ParamFader.tsx, color="white"): a grey rail
 // with a white track, the dark fader cap with a white centre line, ticks on both sides of the rail
-// with the dB labels on the left, "VOLUME" above and the value with its unit below. Sized up a
-// little for a finger. Relative drag (a touch never makes the value jump), double tap for the
-// default, tap the value or hold the fader to type one (the value box).
+// with the dB labels on the left, "VOLUME" above and the value with its unit between it and the
+// rail (the plugin puts the value below). Sized up a little for a finger. Relative drag (a touch
+// never makes the value jump), double tap for the default, tap the value or hold the fader to type
+// one (the value box).
 
 export interface WhiteFaderMark {
   /** Place on the travel, 0 = bottom, 1 = top. */
@@ -38,6 +39,12 @@ const LABEL_W = 18;
 const THUMB_W = 18;
 const THUMB_H = 30;
 const COLUMN_W = 64;
+const LABEL_H = 12;
+const VALUE_H = 18;
+const ROW_GAP = 4;
+/** From the fader's top to its rail (label, value, room for the cap): a meter beside it starts here
+ *  to line up with the rail. */
+export const WHITE_FADER_RAIL_TOP = LABEL_H + ROW_GAP + VALUE_H + ROW_GAP + THUMB_H / 2;
 const DOUBLE_TAP_MS = 300;
 const TAP_SLOP_PX = 10;
 const SILK = 'rgba(230,238,242,0.92)';
@@ -161,11 +168,41 @@ export function WhiteFader({
           color: 'text.primary',
           textTransform: 'uppercase',
           letterSpacing: '0.06em',
-          lineHeight: 1.1,
-          mb: 0.5,
+          height: LABEL_H,
+          lineHeight: `${LABEL_H}px`,
+          mb: `${ROW_GAP}px`,
         }}
       >
         {label}
+      </Box>
+      <Box
+        component={canType ? 'button' : 'div'}
+        type={canType ? 'button' : undefined}
+        aria-label={canType ? `${label} value` : undefined}
+        onClick={
+          canType ? (e: React.MouseEvent<HTMLElement>) => openEntry(e.currentTarget) : undefined
+        }
+        sx={{
+          display: 'block',
+          mb: `${ROW_GAP}px`,
+          width: COLUMN_W,
+          height: VALUE_H,
+          boxSizing: 'border-box',
+          p: '0 2px',
+          fontFamily: monoFontFamily,
+          fontSize: '11px',
+          lineHeight: '16px',
+          textAlign: 'center',
+          color: 'text.primary',
+          bgcolor: 'transparent',
+          border: '1px solid transparent',
+          borderRadius: '2px',
+          whiteSpace: 'nowrap',
+          cursor: canType ? 'pointer' : undefined,
+          touchAction: 'manipulation',
+        }}
+      >
+        {unit ? `${value} ${unit}` : value}
       </Box>
       <Box
         role="slider"
@@ -315,35 +352,6 @@ export function WhiteFader({
             },
           }}
         />
-      </Box>
-      <Box
-        component={canType ? 'button' : 'div'}
-        type={canType ? 'button' : undefined}
-        aria-label={canType ? `${label} value` : undefined}
-        onClick={
-          canType ? (e: React.MouseEvent<HTMLElement>) => openEntry(e.currentTarget) : undefined
-        }
-        sx={{
-          display: 'block',
-          mt: 0.5,
-          width: COLUMN_W,
-          height: 18,
-          boxSizing: 'border-box',
-          p: '0 2px',
-          fontFamily: monoFontFamily,
-          fontSize: '11px',
-          lineHeight: '16px',
-          textAlign: 'center',
-          color: 'text.primary',
-          bgcolor: 'transparent',
-          border: '1px solid transparent',
-          borderRadius: '2px',
-          whiteSpace: 'nowrap',
-          cursor: canType ? 'pointer' : undefined,
-          touchAction: 'manipulation',
-        }}
-      >
-        {unit ? `${value} ${unit}` : value}
       </Box>
     </Box>
   );

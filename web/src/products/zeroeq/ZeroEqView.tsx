@@ -2,7 +2,14 @@ import Box from '@mui/material/Box';
 import Paper from '@mui/material/Paper';
 import { useEffect, useState } from 'react';
 import { ControlScreen, useActiveInstance, useInvokeCommand, useParam } from '../../core';
-import { BandColumns, OutputFader, OutputMeters, STRIP_HEIGHT } from './BandStrip';
+import {
+  BandColumns,
+  METER_PAD,
+  OUTPUT_RAIL_TOP,
+  OutputFader,
+  OutputMeters,
+  STRIP_HEIGHT,
+} from './BandStrip';
 import {
   ANALYZER_MODES,
   choiceIndex,
@@ -22,8 +29,12 @@ import { SpectrumGraph } from './SpectrumGraph';
 const WIDE_LAYOUT = 600;
 const GAP = 8;
 const METER_W = 44;
-/** Fader title, thumb room and value box around the fader's travel. */
+/** Fader title, value box and thumb room around the fader's travel. */
 const FADER_CHROME = 66;
+const FADER_H = STRIP_HEIGHT - FADER_CHROME;
+/** Portrait: how far the meter beside the fader reaches past the rail at both ends (the value box
+ *  above the rail and the strip's end allow no more). */
+const METER_OVERHANG = 8;
 /** The fader column (60) plus room for its scale labels ("+24"), which run past it. */
 const FADER_W = 66;
 /** Portrait: how far the OUTPUT fader moves left towards the meter beside it. */
@@ -132,7 +143,7 @@ export function ZeroEqView() {
       disabled={disabled}
     />
   );
-  const fader = <OutputFader height={STRIP_HEIGHT - FADER_CHROME} />;
+  const fader = <OutputFader height={FADER_H} />;
 
   return (
     <ControlScreen title="ZeroEQ">
@@ -187,8 +198,8 @@ export function ZeroEqView() {
                   >
                     <BandColumns selected={selected} disabled={disabled} />
                     <Box sx={{ display: 'flex', alignItems: 'flex-start', flexShrink: 0 }}>
-                      <Box sx={{ pt: '10px' }}>
-                        <OutputMeters height={STRIP_HEIGHT - 40} />
+                      <Box sx={{ pt: `${OUTPUT_RAIL_TOP - METER_OVERHANG - METER_PAD}px` }}>
+                        <OutputMeters height={FADER_H + METER_OVERHANG * 2} />
                       </Box>
                       {/* The fader column keeps room left of its rail: pull it in towards the meter. */}
                       <Box sx={{ width: FADER_W, ml: `${-FADER_PULL}px` }}>{fader}</Box>

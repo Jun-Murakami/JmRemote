@@ -84,7 +84,7 @@ function useSize(): [(el: HTMLElement | null) => void, { w: number; h: number }]
 // right, where the VOLUME fader and the meter sit on the metal (the plugin keeps them off the LCD).
 const NOTCH_W = 128;
 const NOTCH_FADER_H = 120;
-/** Fader label, cap room, value box (WhiteFader) and the gap to the LCD above. */
+/** Fader label, value box, cap room (WhiteFader) and the gap to the LCD above. */
 const NOTCH_H = NOTCH_FADER_H + 68 + 12;
 const LCD_RADIUS = 4;
 
