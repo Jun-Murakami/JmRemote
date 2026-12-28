@@ -45,15 +45,46 @@ const TEXT_SOFT = '#a0a0a0';
 
 /** Between columns: less when four share a row (algorithm 8). */
 const gapX = (cols: number) => (cols >= 4 ? 10 : 18);
-/** Room between rows for the modulation paths: less when four rows share the height. */
-const gapY = (rows: number) => (rows >= 4 ? 16 : 26);
 /** OP4's feedback arm, right of its box. */
 const FB_ARM = 16;
-/** The feedback loop above OP4's box. */
-const TOP_PAD = 14;
-/** The carriers' outputs under the bottom row. */
-const OUT_H = 14;
 const SIDE_PAD = 4;
+
+/** The room around the rows of boxes. */
+interface Spacing {
+  /** The feedback loop above OP4's box. */
+  top: number;
+  /** Between rows, for the modulation paths. */
+  gap: number;
+  /** The carriers' outputs under the bottom row. */
+  out: number;
+}
+/** With enough height; less between rows when four share it. */
+const roomySpacing = (rows: number): Spacing => ({ top: 14, gap: rows >= 4 ? 16 : 26, out: 14 });
+/** The least the paths can still be drawn in (a small phone in landscape). */
+const TIGHT_SPACING: Spacing = { top: 11, gap: 8, out: 8 };
+/** One-line boxes keep this height as long as closing up the rows makes room for it. */
+const LINE_BOX_H = 32;
+/** The same for wide boxes, their content set closer (OperatorBox): three boxes side by side
+ *  (algorithms 6 and 7) are too narrow for one line. */
+const LOW_WIDE_BOX_H = 40;
+
+/**
+ * The room around `rows` rows on a board `height` px high. The board never scrolls: when boxes of
+ * `boxH` do not fit with the usual room, the rows close up first, and only then do the boxes get
+ * lower.
+ */
+function spacingFor(rows: number, height: number, boxH: number): Spacing {
+  const roomy = roomySpacing(rows);
+  const tight = TIGHT_SPACING;
+  const needed = (s: Spacing) => s.top + s.out + (rows - 1) * s.gap + rows * boxH;
+  const t = Math.min(1, Math.max(0, (needed(roomy) - height) / (needed(roomy) - needed(tight))));
+  const mix = (a: number, b: number) => a + (b - a) * t;
+  return {
+    top: mix(roomy.top, tight.top),
+    gap: mix(roomy.gap, tight.gap),
+    out: mix(roomy.out, tight.out),
+  };
+}
 
 /**
  * tall: the knob under the name; wide: beside it; line: everything on one line (a short screen in
@@ -71,8 +102,11 @@ const ASPECT: Record<BoxStyle, { min: number; max: number }> = {
 const MIN_BOX: Record<BoxStyle, { w: number; h: number }> = {
   tall: { w: 48, h: 100 },
   wide: { w: 132, h: 52 },
-  line: { w: 160, h: 32 },
+  line: { w: 160, h: 16 },
 };
+/** A low box stays this wide where it can: its content gets lower, not narrower (the longest
+ *  value is "32.64 kHz"). */
+const LOW_BOX_W: Record<BoxStyle, number> = { tall: 0, wide: 140, line: 192 };
 const MAX_H: Record<BoxStyle, number> = { tall: 250, wide: 120, line: 48 };
 /** Prefer the roomier styles when they fit about as large. */
 const STYLE_WEIGHT: Record<BoxStyle, number> = { tall: 1, wide: 1, line: 0.6 };
@@ -81,17 +115,10 @@ export interface BoardGeometry {
   style: BoxStyle;
   w: number;
   h: number;
+  /** The length of the carriers' outputs, with a little room under them. */
+  out: number;
   /** Each operator's box, top-left, in the board's px. */
   boxes: Record<PanelOp, { x: number; y: number }>;
-}
-
-/**
- * The least height the board needs for `algorithm` (its rows of one-line boxes): a shorter screen
- * (a small phone in landscape) scrolls the board rather than shrinking the boxes further.
- */
-export function boardMinHeight(algorithm: Algorithm): number {
-  const rows = layoutAlgorithm(algorithm).rows;
-  return TOP_PAD + OUT_H + rows * MIN_BOX.line.h + (rows - 1) * gapY(rows);
 }
 
 /** Lays `algorithm` out on a w × h board: the box style and size that give the largest boxes. */
@@ -101,12 +128,13 @@ export function boardGeometry(algorithm: Algorithm, width: number, height: numbe
   const rows = layout.rows;
   const gx = gapX(cols);
   const maxW = (width - 2 * SIDE_PAD - FB_ARM - (cols - 1) * gx) / cols;
-  const gy = gapY(rows);
-  const maxH = (height - TOP_PAD - OUT_H - (rows - 1) * gy) / rows;
+  const lowestH = maxW >= MIN_BOX.line.w ? LINE_BOX_H : LOW_WIDE_BOX_H;
+  const { top, gap: gy, out } = spacingFor(rows, height, lowestH);
+  const maxH = (height - top - out - (rows - 1) * gy) / rows;
   const sizeFor = (style: BoxStyle) => {
     const { min, max } = ASPECT[style];
     let h = Math.max(0, Math.min(maxH, MAX_H[style]));
-    const w = Math.max(0, Math.min(maxW, h * max));
+    const w = Math.max(0, Math.min(maxW, Math.max(h * max, LOW_BOX_W[style])));
     // Not narrower than the style allows: lower instead.
     if (w < h * min) h = w / min;
     const fits = w >= MIN_BOX[style].w && h >= MIN_BOX[style].h;
@@ -115,14 +143,14 @@ export function boardGeometry(algorithm: Algorithm, width: number, height: numbe
   const best = STYLES.map(sizeFor).reduce((a, b) => (b.score > a.score ? b : a));
   const { w, h } = best;
   const layoutW = cols * w + (cols - 1) * gx + FB_ARM;
-  const layoutH = TOP_PAD + rows * h + (rows - 1) * gy + OUT_H;
+  const layoutH = top + rows * h + (rows - 1) * gy + out;
   const x0 = (width - layoutW) / 2;
-  const y0 = (height - layoutH) / 2 + TOP_PAD;
+  const y0 = (height - layoutH) / 2 + top;
   const boxes = {} as Record<PanelOp, { x: number; y: number }>;
   for (const b of layout.boxes) {
     boxes[b.op] = { x: x0 + b.col * (w + gx), y: y0 + (rows - 1 - b.row) * (h + gy) };
   }
-  return { style: best.style, w, h, boxes };
+  return { style: best.style, w, h, out, boxes };
 }
 
 // ---- an operator's box ----------------------------------------------------------------------------
@@ -167,7 +195,7 @@ function EnableToggle({ op, height }: { op: PanelOp; height: number }) {
         border: `1px solid ${on ? color : alpha(color, 0.45)}`,
         bgcolor: on ? color : 'transparent',
         color: on ? '#141414' : alpha(color, 0.85),
-        fontSize: 11,
+        fontSize: Math.min(11, height - 2),
         fontWeight: 700,
         letterSpacing: '0.08em',
         lineHeight: 1,
@@ -246,16 +274,27 @@ function OperatorBox({ op, style, w, h }: { op: PanelOp; style: BoxStyle; w: num
   /** A narrow tall box (four in a row on a phone): the name over the switch. */
   const narrow = tall && w < 76;
   const line = style === 'line';
+  /** A wide box lower than its usual content: the same content, set closer. */
+  const low = style === 'wide' && h < MIN_BOX.wide.h;
   const knob = Math.round(
     tall
       ? Math.min(w * 0.62, h * (narrow ? 0.32 : 0.42))
       : line
-        ? h - 8
-        : Math.min(h * 0.72, w * 0.32),
+        ? Math.max(h - 8, Math.min(LINE_BOX_H - 8, h - 4))
+        : // In a low box, what the switch and the longest value ("32.64 kHz") leave of the width.
+          Math.min(h * 0.72, w * 0.32, low ? w - 114 : w),
   );
   const fontSize = Math.round(line ? 12 : Math.max(10, Math.min(16, (tall ? w : h) * 0.16)));
   const name = (
-    <Box sx={{ color, fontWeight: 700, fontSize: fontSize - 1, letterSpacing: '0.06em' }}>
+    <Box
+      sx={{
+        color,
+        fontWeight: 700,
+        fontSize: fontSize - 1,
+        letterSpacing: '0.06em',
+        ...(low && { lineHeight: 1 }),
+      }}
+    >
       {`OP${op}`}
     </Box>
   );
@@ -272,8 +311,16 @@ function OperatorBox({ op, style, w, h }: { op: PanelOp; style: BoxStyle; w: num
         flexDirection: tall ? 'column' : 'row',
         alignItems: 'center',
         justifyContent: 'space-between',
-        p: narrow ? '6px 3px 8px' : tall ? '6px 6px 8px' : line ? '2px 8px' : '6px 10px',
-        gap: tall ? 0.5 : 1,
+        p: narrow
+          ? '6px 3px 8px'
+          : tall
+            ? '6px 6px 8px'
+            : line
+              ? '0 8px'
+              : low
+                ? '2px 6px'
+                : '6px 10px',
+        gap: tall ? 0.5 : low ? 0.75 : 1,
       }}
       style={{ width: w, height: h }}
     >
@@ -307,7 +354,7 @@ function OperatorBox({ op, style, w, h }: { op: PanelOp; style: BoxStyle; w: num
         <>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
             {name}
-            <EnableToggle op={op} height={Math.min(22, h - 10)} />
+            <EnableToggle op={op} height={Math.min(22, h - 6)} />
           </Box>
           <Box sx={{ opacity: on ? 1 : 0.4, display: 'flex', alignItems: 'center', gap: 1 }}>
             <FreqKnob op={op} size={knob} />
@@ -318,13 +365,27 @@ function OperatorBox({ op, style, w, h }: { op: PanelOp; style: BoxStyle; w: num
         </>
       ) : (
         <>
-          <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 0.75 }}>
+          <Box
+            sx={{
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              gap: low ? 0.25 : 0.75,
+            }}
+          >
             {name}
-            <EnableToggle op={op} height={22} />
+            <EnableToggle op={op} height={low ? Math.min(22, h - 22) : 22} />
           </Box>
-          <Box sx={{ opacity: on ? 1 : 0.4, display: 'flex', alignItems: 'center', gap: 1.25 }}>
+          <Box
+            sx={{
+              opacity: on ? 1 : 0.4,
+              display: 'flex',
+              alignItems: 'center',
+              gap: low ? 0.75 : 1.25,
+            }}
+          >
             <FreqKnob op={op} size={knob} />
-            <Box sx={{ minWidth: fontSize * 4 }}>
+            <Box sx={{ minWidth: fontSize * (low ? 3.6 : 4) }}>
               <FreqText op={op} fontSize={fontSize} />
             </Box>
           </Box>
@@ -345,11 +406,7 @@ function Board({ algorithm, feedbackOn }: { algorithm: Algorithm; feedbackOn: bo
   const bottom = (op: PanelOp) => g.boxes[op].y + g.h;
   const fb = g.boxes[FEEDBACK_OP];
   return (
-    <Box
-      ref={measure}
-      sx={{ position: 'relative', flex: 1, minWidth: 0 }}
-      style={{ minHeight: boardMinHeight(algorithm) }}
-    >
+    <Box ref={measure} sx={{ position: 'relative', flex: 1, minWidth: 0 }}>
       {ready && (
         <>
           <svg
@@ -389,7 +446,7 @@ function Board({ algorithm, feedbackOn }: { algorithm: Algorithm; feedbackOn: bo
             {algorithm.carriers.map((op) => (
               <path
                 key={`out-${op}`}
-                d={`M ${cx(op)} ${bottom(op)} v ${OUT_H - 4}`}
+                d={`M ${cx(op)} ${bottom(op)} v ${g.out - 4}`}
                 stroke={TEXT_SOFT}
                 strokeWidth={3}
               />
@@ -443,7 +500,16 @@ function StepButton({
   );
 }
 
-function AlgorithmChooser({ vertical }: { vertical: boolean }) {
+/** The page's height (its strip included) that ◀, the picker and ▶ need one above the other. */
+const CHOOSER_COLUMN_MIN_H = 212;
+
+/**
+ * row: ◀ picker ▶; column: one above the other; compact: the picker over ◀ ▶ (a small phone in
+ * landscape, too low for the column).
+ */
+type ChooserLayout = 'row' | 'column' | 'compact';
+
+function AlgorithmChooser({ layout }: { layout: ChooserLayout }) {
   const control = useParam(VOICE.ALGORITHM);
   const { missing } = useActiveInstance();
   const [open, setOpen] = useState(false);
@@ -456,11 +522,12 @@ function AlgorithmChooser({ vertical }: { vertical: boolean }) {
     <Box
       sx={{
         display: 'flex',
-        flexDirection: vertical ? 'column' : 'row',
+        flexDirection: layout === 'column' ? 'column' : 'row',
         alignItems: 'center',
         justifyContent: 'center',
         gap: 1,
         flexShrink: 0,
+        ...(layout === 'compact' && { flexWrap: 'wrap', alignContent: 'center', width: 88 }),
       }}
     >
       <StepButton dir={-1} disabled={disabled || index === 0} onClick={() => select(index - 1)} />
@@ -472,9 +539,10 @@ function AlgorithmChooser({ vertical }: { vertical: boolean }) {
         sx={{
           gap: 1,
           px: 1,
-          height: vertical ? 'auto' : 48,
-          py: vertical ? 0.75 : 0,
-          flexDirection: vertical ? 'column' : 'row',
+          height: layout === 'column' ? 'auto' : 48,
+          py: layout === 'column' ? 0.75 : 0,
+          flexDirection: layout === 'column' ? 'column' : 'row',
+          ...(layout === 'compact' && { order: -1, width: '100%' }),
           borderRadius: '6px',
           border: `1px solid ${alpha(TEXT_SOFT, 0.3)}`,
         }}
@@ -545,7 +613,9 @@ export function AlgPage() {
             }}
           >
             <Box sx={{ display: 'flex', justifyContent: 'center' }} style={{ zoom: sideZoom }}>
-              <AlgorithmChooser vertical={!portrait} />
+              <AlgorithmChooser
+                layout={portrait ? 'row' : size.h < CHOOSER_COLUMN_MIN_H ? 'compact' : 'column'}
+              />
             </Box>
             <Box
               sx={{
@@ -554,13 +624,11 @@ export function AlgPage() {
                 minWidth: 0,
                 display: 'flex',
                 gap: 1,
-                // Only on a very short screen (see boardMinHeight); never sideways.
-                overflowY: 'auto',
-                overflowX: 'hidden',
               }}
             >
               <LiveBoard />
-              <Box sx={{ display: 'flex', flexShrink: 0 }} style={{ zoom: sideZoom }}>
+              {/* Room on the right: the label is wider than the fader. */}
+              <Box sx={{ display: 'flex', flexShrink: 0, pr: '4px' }} style={{ zoom: sideZoom }}>
                 <Fader p={{ id: VOICE.FEEDBACK }} label="Feedback" scale="none" />
               </Box>
             </Box>

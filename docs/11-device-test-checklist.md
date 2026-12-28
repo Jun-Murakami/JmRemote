@@ -237,7 +237,7 @@ Windows 向けテストビルドの README（12/19 その 11〜12/21 その 9。
 - [ ] 液晶の行: エフェクトチェーン、スロットのノブ、EFFECT LOCK、PATCH VOLUME、MASTER TUNE（ダブルタップで 0）、POLYPHONY、VOLUME（-30〜+12 dB）とメーター。
 - [ ] Feedback（FULL・ALG）のドラッグが軽い。FULL で Feedback を 0 にすると左の信号線の帰還（OP4 の矢印）が薄くなり、上げると戻る。
 - [ ] ALG: 大きなアルゴリズム図の各 OP の箱で ON / OFF と周波数のノブが効く（PC と同じ値）。◀ ▶ と小さな図のタップでアルゴリズムが変わり、箱の並びと線が切り替わる。Feedback の 0 / 1 以上で帰還の線が薄く / 明るくなる。
-- [ ] ALG: スマホ縦横・iPad でスクロールせずに収まる（iPhone SE の横などとても低い画面では、アルゴリズム 1〜4 だけ縦にスクロールする）。
+- [ ] ALG: スマホ縦横・iPad でスクロールせずに収まる（iPhone SE の横などとても低い画面では、行の間が詰まり、アルゴリズム 1 は箱も低くなる。そのときも ON / OFF と周波数のノブを指で操作できる。Safari のアドレスバーが出た高さでも、箱の中の名前・スイッチ・値が重ならない）。
 - [ ] OP1〜OP4: OSCILLATOR（ON / OFF と SOLO）・LEVEL・ENVELOPE に分けて大きく出る。縦向きは 3 段、スマホ横は 1 段、タブレット横は 2 段。各操作子と EG のグラフが効く。
 - [ ] SOLO: その OP だけ ON になって鳴り、もう一度押すと全部 ON に戻る。別の OP の SOLO を押すとソロが移る。PC のプラグインでも同じ ON / OFF になる。
 - [ ] LFO（縦向きは 2 段、横向きは 1 段）と GLOBAL（MOD WHEEL・PORTAMENT・FUNCTION と MASTER TUNE・POLYPHONY）の各操作子が効く。

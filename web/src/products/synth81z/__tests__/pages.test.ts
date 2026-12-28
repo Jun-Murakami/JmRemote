@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { arrangementFor, type PageArrangements, pageScale } from '../../synth80/editor/PageLayout';
-import { boardGeometry, boardMinHeight } from '../editor/AlgPage';
+import { boardGeometry } from '../editor/AlgPage';
 import { ALGORITHMS } from '../editor/algorithms';
 import { EDITOR_PAGES, isVoicePage, opOfPage } from '../editor/modes';
 import {
@@ -77,9 +77,7 @@ describe('Synth81Z ALG board', () => {
 
   it('keeps every box on the board, apart, and usable', () => {
     for (const a of ALGORITHMS) {
-      for (const [w, h0] of boards) {
-        // A screen shorter than the algorithm needs scrolls the board (boardMinHeight).
-        const h = Math.max(h0, boardMinHeight(a));
+      for (const [w, h] of boards) {
         const g = boardGeometry(a, w, h);
         const rects = PANEL_OPS.map((op) => ({ ...g.boxes[op], w: g.w, h: g.h }));
         for (const r of rects) {
@@ -102,6 +100,44 @@ describe('Synth81Z ALG board', () => {
         expect(g.h).toBeGreaterThanOrEqual(g.style === 'line' ? 31 : 50);
       }
     }
+  });
+
+  it('fits every algorithm on a small phone in landscape without scrolling', () => {
+    // 667 x 375, and the same phone with the browser's address bar.
+    for (const [w, h, minH] of [
+      [470, 152, 27],
+      [470, 108, 16],
+    ]) {
+      for (const a of ALGORITHMS) {
+        const g = boardGeometry(a, w, h);
+        const ys = PANEL_OPS.map((op) => g.boxes[op].y);
+        // Room for OP4's feedback loop above the boxes and the carriers' outputs below them.
+        expect(Math.min(...ys)).toBeGreaterThanOrEqual(10);
+        expect(Math.max(...ys) + g.h + g.out).toBeLessThanOrEqual(h + 0.01);
+        expect(g.h).toBeGreaterThanOrEqual(minH);
+        // The rows never touch: the modulation paths show between them.
+        const rows = [...new Set(ys)].sort((p, q) => p - q);
+        for (let i = 1; i < rows.length; i++) {
+          expect(rows[i] - rows[i - 1] - g.h).toBeGreaterThanOrEqual(7.99);
+        }
+      }
+    }
+  });
+
+  it('keeps three boxes in a row wide and high enough for their content on a low screen', () => {
+    // Algorithms 6 and 7 with the browser's address bar.
+    for (const a of [ALGORITHMS[5], ALGORITHMS[6]]) {
+      const g = boardGeometry(a, 470, 108);
+      expect(g.style).toBe('wide');
+      expect(g.w).toBeGreaterThanOrEqual(132);
+      expect(g.h).toBeGreaterThanOrEqual(39.99);
+    }
+  });
+
+  it('closes up the rows before it makes the boxes lower', () => {
+    // Three rows fit at the full 32 px; four need lower boxes too.
+    expect(boardGeometry(ALGORITHMS[1], 470, 152).h).toBeCloseTo(32);
+    expect(boardGeometry(ALGORITHMS[0], 470, 152).h).toBeLessThan(32);
   });
 
   it('draws tall boxes in portrait and wide ones in landscape', () => {
