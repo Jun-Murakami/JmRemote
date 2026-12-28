@@ -63,7 +63,7 @@ cargo build -p jmremote-hub-tauri
 | :--- | :--- | :--- |
 | Windows | `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` の値「JmRemote Hub」（パスは引用符付き、260 文字まで） | 設定 › アプリ › スタートアップ（タスクマネージャーと共通）のスイッチは `Explorer\StartupApproved\Run` に残る。チェックは付いたまま「Turned off in Windows Settings」と「Open Settings」（`ms-settings:startupapps`）を出す |
 | macOS 13 以降 | `SMAppService.mainApp`（アプリ自身をログイン項目にする） | 状態が `requiresApproval` になる。「Not allowed in System Settings yet」と「Open Settings」（ログイン項目の設定を開く）を出す。macOS 12 以前ではチェックを無効にする |
-| Linux | `$XDG_CONFIG_HOME/autostart/JmRemote Hub.desktop`（既定は `~/.config`） | 利用者自身のファイルなので、`Hidden=true` などの印があればチェックなしと表示し、付け直せば書き直す |
+| Linux | `$XDG_CONFIG_HOME/autostart/jmremote-hub.desktop`（既定は `~/.config`） | 利用者自身のファイルなので、`Hidden=true` などの印があればチェックなしと表示し、付け直せば書き直す |
 
 - **OS 側で切った利用者の選択は上書きしない**。Windows の `StartupApproved` は形式が公開されていないので、読むだけにする（先頭バイトが奇数ならオフ）。パッケージ版アプリの API も、利用者が切った項目をアプリから有効に戻せない。
 - **`tauri-plugin-autostart` を使わない理由**（2.7.0 / auto-launch 0.6.0 で確認）：Windows で有効にすると `StartupApproved` を「オン」に書き換える、パスを引用符で囲まない、macOS の「承認待ち」を単なるオフとして返す、Linux で `XDG_CONFIG_HOME` を見ない。
@@ -145,6 +145,7 @@ cp /tmp/hub-icons-macos/icon.icns icons/              # macOS 用は icns だけ
 | `JmRemoteHub_<version>_Linux_x64.tar.gz` | そのほか（Arch など）。`~/.local` か `/usr/local` に展開する。WebKitGTK 4.1 は自分で入れる（トレイには libayatana-appindicator も） |
 
 - 配布用は、必ずコンテナで作る。動かす場所は Linux の実機でも WSL でもよい（必要な glibc はコンテナで決まる）。Ubuntu 22.04 で作るので、必要な glibc は 2.34 以上。`--native` で作ったものは、その PC より古い環境で動かない。
+- Linux だけの設定は `tauri.linux.conf.json` にある。`productName` を `jmremote-hub` にして、ランチャーを `jmremote-hub.desktop` という名前にする。KDE の Wayland は、窓の名前（実行ファイル名）と同じ名前の `.desktop` からタイトルバーのアイコンを取るため（違うと汎用のアイコンになる）。パッケージ名も `jmremote-hub` になる。メニューに出る名前「JmRemote Hub」は `linux/launcher.desktop` で決める。
 - WebKitGTK は同梱せず、OS のものを使う（deb / rpm は依存として自動で入る）。AppImage は作らない。同梱した WebKitGTK が新しい OS の部品と合わず、空のウィンドウになるため。
 - 使うポートは TCP 8765（LAN）。受信を止めるファイアウォールがある環境（openSUSE の既定、ufw を有効にした Ubuntu など）では、利用者が許可する必要がある。
 

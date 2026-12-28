@@ -1,0 +1,10 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "jmremote-hub",
+  "bundle": {
+    "linux": {
+      "deb": { "desktopTemplate": "linux/launcher.desktop" },
+      "rpm": { "desktopTemplate": "linux/launcher.desktop" }
+    }
+  }
+}

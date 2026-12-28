@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=JmRemote Hub
+Comment={{comment}}
+Categories={{categories}}
+Exec={{exec}}
+Icon={{icon}}
+StartupWMClass={{exec}}
+Terminal=false

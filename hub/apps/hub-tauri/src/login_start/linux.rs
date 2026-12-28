@@ -2,9 +2,9 @@
 //! Autostart Specification), which GNOME, KDE, Xfce and the others all read, directly or through
 //! systemd-xdg-autostart-generator.
 //!
-//! The file has the name of the package's own launcher (`JmRemote Hub.desktop`): a desktop's
-//! startup page that copies the launcher there makes the same entry as the checkbox, not a
-//! second one. `TryExec` makes the desktop skip the entry once the hub is
+//! The file has the name of the package's own launcher (`jmremote-hub.desktop`, from
+//! `tauri.linux.conf.json`): a desktop's startup page that copies the launcher there makes the
+//! same entry as the checkbox, not a second one. `TryExec` makes the desktop skip the entry once the hub is
 //! uninstalled, since a package cannot clean up in home directories.
 //!
 //! Plain files, so it is compiled for the tests on every OS.
@@ -13,6 +13,8 @@
 use super::{this_program, LoginStart, AT_LOGIN_ARG, ENTRY_NAME};
 use std::io;
 use std::path::{Path, PathBuf};
+
+const FILE_NAME: &str = "jmremote-hub.desktop";
 
 pub fn state() -> LoginStart {
     entry_path().map_or(LoginStart::Off, |path| state_of(&path))
@@ -49,11 +51,7 @@ fn entry_path() -> Option<PathBuf> {
         std::env::var_os("XDG_CONFIG_HOME"),
         std::env::var_os("HOME"),
     )?;
-    Some(
-        config
-            .join("autostart")
-            .join(format!("{ENTRY_NAME}.desktop")),
-    )
+    Some(config.join("autostart").join(FILE_NAME))
 }
 
 /// `$XDG_CONFIG_HOME` when it is an absolute path (the specification ignores others), else
@@ -203,7 +201,7 @@ mod tests {
         }
 
         fn entry(&self) -> PathBuf {
-            self.0.join("autostart").join("JmRemote Hub.desktop")
+            self.0.join("autostart").join(FILE_NAME)
         }
     }
 
