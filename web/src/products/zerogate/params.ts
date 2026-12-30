@@ -109,3 +109,15 @@ export function gateReductionDb(levelDb: number, p: GateCurve): number {
       : slope * (distance - p.kneeDb / 2);
   return Math.min(reduction, Math.max(0, -p.rangeDb));
 }
+
+/**
+ * Output (dB) of the dot on the graph: always on one of its lines, the 1:1 line while the gate is
+ * open and the curve while it turns down. The level minus the real reduction would leave them: the
+ * reduction lags behind the level (attack, hold, release), and it is the most of an audio block, so
+ * the moment a gate opens a loud level comes with the reduction of a closed gate. The real reduction
+ * only chooses the nearer line.
+ */
+export function gateDotDb(levelDb: number, grDb: number, p: GateCurve): number {
+  const reduction = gateReductionDb(levelDb, p);
+  return grDb < reduction / 2 ? levelDb : levelDb - reduction;
+}
