@@ -2,7 +2,7 @@
 
 ## 1. 技術スタック & 非 Secure Context ガード
 
-既存 6 製品の `webui` と完全に揃え、デザイントークン・コンポーネント資産を再利用する。
+既存の製品の `webui` と完全に揃え、デザイントークン・コンポーネント資産を再利用する。
 
 - **ビルド / 言語**: Vite + TypeScript（`strict`、`any` 禁止）
 - **UI**: React 19 + MUI。**デザインシステムは MixCompare を含む Zero シリーズを踏襲する**（ADR-11）。共通モジュール `web/src/design/`（`zeroTheme`・色トークン・`ProductHeader` / `Panel` / `SectionLabel`・`zero.css`）は各製品の `webui/src/theme/index.ts` と `App.css` を写したもの（ウィンドウ背景 `#606F77` / パネル `#252525` / primary `#4fc3f7` / accent `#ffab00` / Jost・Red Hat Mono / 角丸 8）。製品側のテーマが変わったらここも直す。ハブ管理画面とスマホ UI の両方が使う
@@ -39,7 +39,7 @@
 2. **インスタンス一覧画面 (`/instances`)**
    - 起動中の対応プラグイン一覧＋各カードに **Identify ボタン**（`ui.identify` で PC 側プラグイン枠を点滅）。ボタンは文字なしのアイコン（MUI の `FilterCenterFocus`）で、操作画面のヘッダーも同じ。
    - エフェクト（`bypassed` が付く製品。[02](02-protocol.md) §4.2）には **バイパスボタン**。Cubase と同じ、四角の上に横棒のアイコン（`design/components.tsx` の `BypassIcon`、ボタンは `core/components/BypassButton.tsx`）。切ってあるときはアイコンだけ、バイパス中は黄色い四角（`zeroColors.bypass`）の上で色を反転する。一覧では左からバイパス・Identify・Open の順、操作画面のヘッダーでは Identify の右。シンセと Synth-80 FX にはないが、一覧ではバイパスが左端なので Identify と Open の位置は全製品で縦に揃い、空いた幅はプリセット名に回る。幅 374px 以下ではカード内の間隔を詰め、359px 以下では製品アイコンを省いて、製品名が切れないようにする。Demo Mode でも効き、一覧と操作画面で状態が続く。
-   - カードの左に製品のアイコン（`design/ProductIcon.tsx`。ハブの画面の Plugins も同じ画像）。元の画像は `assets/Icons/`、書き出しは `swift assets/make-product-icons.swift`（JUCE 6 製品の `cmake/icon.*` と `webui/public/favicon.ico` も同時に作る）。製品を足すときは `ProductIcon.tsx` にも足す（なければ同じ大きさの空白）。
+   - カードの左に製品のアイコン（`design/ProductIcon.tsx`。ハブの画面の Plugins も同じ画像）。元の画像は `assets/Icons/`、書き出しは `swift assets/make-product-icons.swift`（JUCE 7 製品の `cmake/icon.*` と `webui/public/favicon.ico` も同時に作る）。製品を足すときは `ProductIcon.tsx` にも足す（なければ同じ大きさの空白）。
    - カードは大きくプラグイン名、その下に小さく「トラック名 · フォーマット」、左端にトラック色の帯（`core/instanceLabel.ts`）。プラグイン内のニックネームがあればトラック名より優先する。トラック名が来ない（空の）ときは「(No Track Name #短縮 ID) · VST3」のように斜体で示す。短縮 ID はハブが振る番号で、ハブが動いている間は一意。長いインスタンス ID は出さない。同じプラグインを複数挿しても Identify なしで見分けられる。シンセはプラグイン名の右に、今のプリセット名を小さめの文字（プライマリテキストの色）で出す（ハブの画面の Plugins も同じ。長い名前は末尾を省略し、プラグイン名は縮めない）。スマホではプリセット名を角の少し丸い枠で囲み、タップすると、エディタを経ずにそのシンセのプリセットブラウザが開く（`selectInstance(id, { presets: true })`。ブラウザの ‹ はエディタへ、上の ← Back は一覧へ）。文字が小さいので、タップの範囲は上下左右に広げてある。
    - **並べ替え**: カードはボタン以外の全体がドラッグハンドル（右端に ≡ の印）。タッチは 200ms 押してから動かす（すぐ動かせば一覧のスクロール）、マウスは 5px 動かすと掴む、キーボードは ≡ にフォーカスして Space。離すと一覧はすぐその順になり、`instances.reorder` をハブへ送る。ハブが順番を保存して全スマホとハブの画面に同じ順で出す（ハブの画面の Plugins でも同じ操作で並べ替えられ、スマホが追従する。[09](09-hub-distribution.md) §3）。カードをタップしても開かない（開くのは Open ボタン）。部品は MixCompare のプレイリストと同じ dnd-kit（`@dnd-kit/core` 6 / `sortable` 10）。
    - 画面の外側の余白（12px とセーフエリアの大きい方）、ヘッダーの高さ、ヘッダーと本体の間は、一覧と操作画面で同じ（`core/components/screenPadding.ts`）。行き来しても位置がずれない。一覧のスクロール位置は、プラグインを開いて戻っても、接続が切れてつながり直しても残る（`core/listScroll.ts`）。Demo Mode の出入りでは先頭に戻る。
@@ -75,6 +75,11 @@
      - 上に Side-Chain（Off / On）と Metering / Waveform。カーブはプラグインと同じ静的カーブ（ソフトニー、Auto Makeup のぶん上にシフト）、点は今の入力レベル（メーター表示モードに合わせて Peak / RMS の大きい方、Momentary）。波形は ZeroComp の目盛り（-60..0 dB、-24 dB が中央）。
      - SC HPF / LPF は端で OFF（値の欄も OFF、slope の選択は無効）、互いを越えない（HPF ≤ LPF。片方が OFF なら制約なし）。slope はスマホの標準の選択（`<select>`）で選ぶ。
      - 描画の負荷: THRESHOLD・RATIO・OUTPUT のフェーダーはそれぞれ自分のパラメータだけを購読する（前はどれも 5 つを購読していて、1 本動かすと 3 本とも描き直していた）。カーブ・波形は描く元の 4 つ（THRESHOLD・RATIO・KNEE・AUTO MAKEUP）だけ。カーブ（`CurveGraph`）はキャンバス 2 枚で、グリッド・1:1・曲線・閾値はパラメータか大きさが変わったときだけ、入力の点は自分の層だけを毎フレーム描く。デモで測った 1 回の変化あたりの React の時間（開発ビルド、PC）: THRESHOLD 7.2 → 3.4 ms（波形表示のとき 7.8 → 2.9 ms）、Attack 3.9 → 2.2 ms。
+   - **ZeroGate ビュー**: 並びは ZeroComp ビューと同じ（縦向きの組み直しも同じ `portraitRows.ts`）。違うところ:
+     - Makeup の代わりに、カーブの下に Gate / Duck と、サイドチェーン ON のときだけ Listen（ON の間はオレンジ）。下の操作は、横向きが左に SC HPF・Range・Hysteresis・Knee、右に SC LPF・Attack・Hold・Release、縦向きがその順の 1 列。390×844 では、サイドチェーン OFF なら Release まで収まり、ON では縦にスクロールする。
+     - THRESHOLD・メーター・カーブ・波形はどれも -80..0 dB の直線の目盛り（GR は 0〜80 dB）。THRESHOLD の一番下は OFF（「off」と打っても入る）、RATIO の一番下は ∞。Range は 0 が何もしない値なので、右端からつまみまでを塗る。
+     - カーブは静的カーブ（Knee は効く側だけ）と、しきい値の点線、薄い点線の「閉じるレベル」（しきい値 − Hysteresis）。点は検波のレベル（`detectorDb`）と実際の GR なので、閉じている間は曲線の上、開いている間は 1:1 の線の上に来る。
+     - 波形は `ZeroWaveformView` の `gate`: 処理後を水色のグラデーション、処理が掛かった所だけ処理前をその背景に灰色、GR をオレンジの線（Threshold の線から下へ、塗らない）で描く。
    - **ZeroEQ ビュー**: 横向き（幅 600px 以上）はプラグイン版のウィンドウのまま。上にスペクトラムのグラフとその右に出力メーター、下にバンドの列と OUTPUT。スマホの横向きは低いので、グラフを先に縮めて（最小 90px）バンドの列は削らない。
      - 縦向きは組み直す: 上段はグラフだけ（画面の残りの高さを使う。最小 150px）。下段は左に見出しの列（Gain / Freq / Q）を固定、11 バンドの列は横にスクロール、右に出力メーター（L / R、-30..0 dB）と OUTPUT を固定。
      - バンドの列は空いた幅を均等に分けて伸び、幅が足りないときは最小幅（48px）のまま横にスクロールする（横向きの 844px では 11 列がスクロールなしで並ぶ）。
@@ -207,12 +212,12 @@
 
 - **製品の追加**: `src/products/<pluginType>/` にビューと Demo 用の `DemoInstance`（必須。デモの一覧に全製品を出すため）を作り、`registry.ts` の `PRODUCTS` に加える。製品側は WebSocket と store に直接触れない（Biome の `noRestrictedGlobals` / `noRestrictedImports` で禁止）。
 - **汎用ビュー**: `instance.snapshot` のパラメータ記述から、宣言順に操作子を並べる。`float` → フェーダー（`displayText` を表示）、`bool` → トグル（0.5 以上で ON）、ラベルが 2 個以上の `enum` → ラベルごとのボタン（正規化値 = index / (個数 − 1)）、ラベルのない `enum` と未知の `kind` → フェーダー。操作は製品ビューと同じ core の begin / set / end を通る。
-- **Zero シリーズの操作子（`core/zero/`）**: ZeroLimit で `ZeroGainReductionBar`（上から伸びる GR メーター、0〜30 dB）と `ZeroWaveformView`（波形、slice のリング `waveformRing.ts`。目盛りと範囲は引数）を追加し、ZeroComp で IN / GR / OUT のメーター一式を `ZeroIoMeterBlock` / `ZeroThinGrOut`（`ZeroIoMeters.tsx`）として共通化した（ZeroLimit と ZeroComp は同じ名前のメーター項目を送る）。ZeroEQ で回転ノブ `ZeroKnob`（プラグインと同じ 240° の円弧）と、スペクトラムを読む `latestSpectrum()`（`meterTicker.ts`）を足した。波形のように毎フレームのデータを漏らさず使う部品は `subscribeLevelFrames`（届いたフレームごと）で受け、描画は共通の rAF ループ（`subscribeMeterFrames`）で変化があったときだけ行う。 ZeroEQ / ZeroComp / ZeroLimit / MixCompare の WebUI は同じ部品の系統（縦フェーダーの見た目、横スライダー、キャンバスのメーター）なので、製品ビューはここから組む。範囲・カーブ・目盛りは引数で渡す（MixCompare のメーターは -60..0dB で -24dB を中央、ZeroComp / Limit は -30..0dB で -15dB）。色は `zeroControlColors`（`design/tokens.ts`）。スマホ向けに操作だけ変えている:
+- **Zero シリーズの操作子（`core/zero/`）**: ZeroLimit で `ZeroGainReductionBar`（上から伸びる GR メーター、0〜30 dB）と `ZeroWaveformView`（波形、slice のリング `waveformRing.ts`。目盛りと範囲は引数）を追加し、ZeroComp で IN / GR / OUT のメーター一式を `ZeroIoMeterBlock` / `ZeroThinGrOut`（`ZeroIoMeters.tsx`）として共通化した（ZeroLimit・ZeroComp・ZeroGate は同じ名前のメーター項目を送る。範囲・目盛り・色の境目は `ZeroMeterRange` で渡す。省略時は -30 dB まで）。ZeroEQ で回転ノブ `ZeroKnob`（プラグインと同じ 240° の円弧）と、スペクトラムを読む `latestSpectrum()`（`meterTicker.ts`）を足した。波形のように毎フレームのデータを漏らさず使う部品は `subscribeLevelFrames`（届いたフレームごと）で受け、描画は共通の rAF ループ（`subscribeMeterFrames`）で変化があったときだけ行う。 ZeroEQ / ZeroComp / ZeroLimit / ZeroGate / MixCompare の WebUI は同じ部品の系統（縦フェーダーの見た目、横スライダー、キャンバスのメーター）なので、製品ビューはここから組む。範囲・カーブ・目盛りは引数で渡す（MixCompare のメーターは -60..0dB で -24dB を中央、ZeroComp / Limit は -30..0dB で -15dB）。色は `zeroControlColors`（`design/tokens.ts`）。スマホ向けに操作だけ変えている:
   - 縦フェーダーは**相対ドラッグ**（触れただけでは値が飛ばない）、**ダブルタップで既定値**（プラグインの Ctrl+クリックの代わり）、値の欄をタップして入力（Synth-80 系の白いフェーダーと LCD のノブは、値のタップか長押しで数値入力ボックス。§3）。指が動くまで DAW のジェスチャーを始めないので、触れただけで空のオートメーションが残らない。
   - 横スライダーはタップした位置へ移る。つまみは常に表示（スマホにはホバーがない）。
   - ノブは上下のドラッグで回す（触れただけでは値が飛ばない）。`touch-action: pan-x` なので、ノブの上で横に指を動かすと列のスクロールになる。ダブルタップで既定値、値の欄をタップして入力。
   - メーターは 1 本の rAF ループ（`meterTicker`）で全部描き、ページが隠れている間は止める。数値表示は 100ms 以下に間引いて再描画する。
-- **Zero シリーズの操作子の描画の負荷**（ZeroComp・ZeroLimit で見直し。同じ部品を使う製品すべてに効く）:
+- **Zero シリーズの操作子の描画の負荷**（ZeroComp・ZeroLimit で見直し。ZeroGate も同じ部品。同じ部品を使う製品すべてに効く）:
   - `ZeroVerticalFader` / `ZeroHorizontalSlider`: 動く部分（つまみ・塗り）は位置をインラインの style で指定する（MUI の `sx` に値を入れると、値ごとに新しい CSS のルールが作られ、ドラッグのたびにスタイルの再計算が起きていた）。目盛り・レール・ラベルは `memo` で、値が変わっても描き直さない。ドラッグの値は 1 フレームに 1 回だけ反映する（`useFrameCoalescer`。120 Hz のタッチでも 1 フレームに 1 回の再レンダと送信）。指を離すときは残りを反映してからジェスチャーを終える。
   - `ZeroWaveformView`: キャンバス 3 枚。下は背景とグリッド（大きさが変わったときだけ）、中は波形（新しい slice が来たフレームだけ。グラデーションは大きさごと、赤は閾値ごとに一度だけ作り、包絡線のパスは 1 フレーム 1 回作って青と灰の両方で塗る）、上は dB の文字（ぼかしの影付きで重い）と閾値の点線（大きさと閾値が変わったときだけ）。箱は `contain: strict`。波形 1 フレームの描画（JS、デモ）: 0.17〜0.26 → 0.09〜0.12 ms。
   - `ZeroGainReductionBar`: 目盛りと文字（毎フレーム文字幅を測っていた）は大きさごとに一度だけ画像に描き、毎フレームはバーの上に重ねるだけ。グラデーションも一度だけ。

@@ -1,6 +1,6 @@
 // Makes every product icon file from the 1024 px sources in assets/Icons:
 //
-//   - the six JUCE products (repositories next to JmRemote): cmake/icon.png (a copy), icon.ico,
+//   - the seven JUCE products (repositories next to JmRemote): cmake/icon.png (a copy), icon.ico,
 //     icon.icns and webui/public/favicon.ico (the same file as icon.ico);
 //   - the plug-in lists of the phone and of the hub window: web/src/design/productIcons/*.png,
 //     120 px (sharp up to 40 pt at 3x), without the transparent margin of the sources.
@@ -14,7 +14,7 @@ let fm = FileManager.default
 let repo = URL(fileURLWithPath: fm.currentDirectoryPath)
 let sources = repo.appendingPathComponent("assets/Icons")
 let listIcons = repo.appendingPathComponent("web/src/design/productIcons")
-let juceProducts = ["ZeroEQ", "ZeroComp", "ZeroLimit", "TinyVU", "TestTone", "MixCompare"]
+let juceProducts = ["ZeroEQ", "ZeroComp", "ZeroLimit", "ZeroGate", "TinyVU", "TestTone", "MixCompare"]
 let synths = ["synth80", "synth80fx", "synth81z"]
 /// The tile inside the 1024 px canvas; the rest is transparent margin.
 let tile = CGRect(x: 56, y: 56, width: 913, height: 913)

@@ -5,14 +5,15 @@ import { subscribeMeterFrames } from './meterTicker';
 import type { MeterReader } from './useMeterHold';
 import { crispY, setupMeterCanvas } from './ZeroMeterBar';
 
-/** Gain reduction shown by the Zero series GR meters: 0 dB at the top, this much at the bottom. */
+/** Gain reduction shown by the GR meters of ZeroLimit and ZeroComp: 0 dB at the top, this much at
+ *  the bottom. ZeroGate passes its own range. */
 export const GR_METER_MAX_DB = 30;
-const GR_TICKS = [3, 6, 9, 12, 18, 24] as const;
+export const GR_METER_MARKS: readonly number[] = [3, 6, 9, 12, 18, 24];
 
 /** Gain reduction (dB, 0 or more) → 0..1 of the bar height, linear as in the plugins. */
-export function grUnit(grDb: number): number {
+export function grUnit(grDb: number, maxDb: number = GR_METER_MAX_DB): number {
   if (!Number.isFinite(grDb)) return 0;
-  return Math.max(0, Math.min(1, grDb / GR_METER_MAX_DB));
+  return Math.max(0, Math.min(1, grDb / maxDb));
 }
 
 interface ZeroGainReductionBarProps {
@@ -22,6 +23,10 @@ interface ZeroGainReductionBarProps {
   height: number;
   /** Thin bar beside a waveform: short unlabeled ticks instead of "-3", "-6", ... */
   compact?: boolean;
+  /** Reduction at the bottom of the bar, in dB. */
+  maxDb?: number;
+  /** Reductions that get a tick. Keep it stable (module level). */
+  marks?: readonly number[];
 }
 
 /**
@@ -34,6 +39,8 @@ export function ZeroGainReductionBar({
   width,
   height,
   compact = false,
+  maxDb = GR_METER_MAX_DB,
+  marks: ticks = GR_METER_MARKS,
 }: ZeroGainReductionBarProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const readRef = useRef(read);
@@ -51,8 +58,8 @@ export function ZeroGainReductionBar({
         ctx.strokeStyle = 'rgba(255,255,255,0.22)';
         ctx.lineWidth = 0.5;
         ctx.beginPath();
-        for (const db of GR_TICKS) {
-          const y = crispY(grUnit(db) * height);
+        for (const db of ticks) {
+          const y = crispY(grUnit(db, maxDb) * height);
           ctx.moveTo(0, y);
           ctx.lineTo(width * 0.35, y);
         }
@@ -67,8 +74,8 @@ export function ZeroGainReductionBar({
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       const centre = width / 2;
-      for (const db of GR_TICKS) {
-        const y = grUnit(db) * height;
+      for (const db of ticks) {
+        const y = grUnit(db, maxDb) * height;
         const text = `-${db}`;
         const halfGap = Math.ceil(ctx.measureText(text).width) / 2 + 3;
         const yc = crispY(y);
@@ -106,18 +113,18 @@ export function ZeroGainReductionBar({
         gradient.addColorStop(1, '#ff5252');
       }
       ctx.fillStyle = gradient;
-      ctx.fillRect(0, 0, width, grUnit(grDb) * height);
+      ctx.fillRect(0, 0, width, grUnit(grDb, maxDb) * height);
       ctx.drawImage(marks, 0, 0, width, height);
     };
     draw(0);
     lastDrawn = 0;
     return subscribeMeterFrames((levels) => {
-      const gr = Math.max(0, Math.min(GR_METER_MAX_DB, readRef.current(levels)));
+      const gr = Math.max(0, Math.min(maxDb, readRef.current(levels)));
       if (Math.abs(gr - lastDrawn) < 0.05) return;
       lastDrawn = gr;
       draw(gr);
     });
-  }, [width, height, compact]);
+  }, [width, height, compact, maxDb, ticks]);
 
   return (
     <Box

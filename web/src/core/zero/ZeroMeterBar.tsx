@@ -48,6 +48,10 @@ const ZERO_METER_COLORS: MeterBarColors = {
   border: zeroControlColors.meterBackground,
 };
 
+/** Where a bar's colour turns: cyan up to the first height, yellow at the second, red at the top. */
+export type MeterBarStops = readonly [lowEnd: number, warn: number];
+const DEFAULT_STOPS: MeterBarStops = [0.6, 0.8];
+
 interface ZeroMeterBarProps {
   /** Reads this bar's value in dB from the latest level frame. Keep it stable (module level or useCallback). */
   read: MeterReader;
@@ -58,6 +62,8 @@ interface ZeroMeterBarProps {
   height: number;
   /** Small caption under the bar ("L", "R", "LKFS"). */
   label?: string;
+  /** Keep it stable (module level). */
+  stops?: MeterBarStops;
   /** Another product's meter colours (Synth-80). Keep it stable (module level). */
   colors?: MeterBarColors;
 }
@@ -74,6 +80,7 @@ export function ZeroMeterBar({
   width,
   height,
   label,
+  stops = DEFAULT_STOPS,
   colors = ZERO_METER_COLORS,
 }: ZeroMeterBarProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -99,8 +106,8 @@ export function ZeroMeterBar({
       if (!gradient) {
         gradient = ctx.createLinearGradient(0, height, 0, 0);
         gradient.addColorStop(0, colors.low);
-        gradient.addColorStop(0.6, colors.low);
-        gradient.addColorStop(0.8, colors.warn);
+        gradient.addColorStop(stops[0], colors.low);
+        gradient.addColorStop(stops[1], colors.warn);
         gradient.addColorStop(1, colors.clip);
       }
       const top = height - meterUnit(scale, db) * height;
@@ -126,7 +133,7 @@ export function ZeroMeterBar({
       lastDrawn = db;
       draw(db);
     });
-  }, [scale, marks, width, height, colors]);
+  }, [scale, marks, width, height, stops, colors]);
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 0.5 }}>

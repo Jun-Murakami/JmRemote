@@ -14,6 +14,7 @@ The plugins connect to **JmRemote Hub**, a small app on the computer that runs y
 | --- | --- |
 | [ZeroEQ](https://github.com/Jun-Murakami/ZeroEQ), [ZeroComp](https://github.com/Jun-Murakami/ZeroComp), [ZeroLimit](https://github.com/Jun-Murakami/ZeroLimit), [TinyVU](https://github.com/Jun-Murakami/TinyVU), [TestTone](https://github.com/Jun-Murakami/TestTone) | 1.5.0 or later |
 | [MixCompare](https://github.com/Jun-Murakami/MixCompare) | 3.5.0 or later |
+| [ZeroGate](https://github.com/Jun-Murakami/ZeroGate) | 1.0.0 or later |
 | Synth-80, Synth-80 FX, Synth81Z | 1.5.0 or later |
 
 ## What you need
@@ -129,7 +130,7 @@ Each plugin has a **Remote** button at the top of its window. Click it to turn t
 - Some DAWs do not process audio while stopped. Start playback.
 
 **GarageBand asks to lower its security settings**
-- This is not caused by JmRemote. See "Using the plugin in GarageBand" in the README of [ZeroEQ](https://github.com/Jun-Murakami/ZeroEQ#using-the-plugin-in-garageband), [ZeroComp](https://github.com/Jun-Murakami/ZeroComp#using-the-plugin-in-garageband), [ZeroLimit](https://github.com/Jun-Murakami/ZeroLimit#using-the-plugin-in-garageband), [TinyVU](https://github.com/Jun-Murakami/TinyVU#using-the-plugin-in-garageband), [TestTone](https://github.com/Jun-Murakami/TestTone#using-the-plugin-in-garageband) or [MixCompare](https://github.com/Jun-Murakami/MixCompare#using-the-plugin-in-garageband).
+- This is not caused by JmRemote. See "Using the plugin in GarageBand" in the README of [ZeroEQ](https://github.com/Jun-Murakami/ZeroEQ#using-the-plugin-in-garageband), [ZeroComp](https://github.com/Jun-Murakami/ZeroComp#using-the-plugin-in-garageband), [ZeroLimit](https://github.com/Jun-Murakami/ZeroLimit#using-the-plugin-in-garageband), [ZeroGate](https://github.com/Jun-Murakami/ZeroGate#using-the-plugin-in-garageband), [TinyVU](https://github.com/Jun-Murakami/TinyVU#using-the-plugin-in-garageband), [TestTone](https://github.com/Jun-Murakami/TestTone#using-the-plugin-in-garageband) or [MixCompare](https://github.com/Jun-Murakami/MixCompare#using-the-plugin-in-garageband).
 
 ## For developers
 

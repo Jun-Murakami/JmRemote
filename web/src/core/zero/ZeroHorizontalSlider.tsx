@@ -18,6 +18,9 @@ interface ZeroHorizontalSliderProps {
   disabled?: boolean;
   /** Track and thumb color (MixCompare's seek bar turns amber while synced to the host). */
   color?: string;
+  /** Which end the filled part starts from: 'right' for an amount counted down from 0 (ZeroGate's
+   *  Range). */
+  fillFrom?: 'left' | 'right';
   ariaLabel: string;
   ariaValueText?: string;
   onBegin: () => void;
@@ -38,7 +41,6 @@ const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 // each class once); a value in sx would make a new CSS rule for every position of a drag.
 const FILL_SX = {
   position: 'absolute',
-  left: 0,
   top: -TRACK_H / 2,
   height: TRACK_H,
   borderRadius: TRACK_H / 2,
@@ -137,6 +139,7 @@ export function ZeroHorizontalSlider({
   marks,
   disabled = false,
   color = zeroColors.primary,
+  fillFrom = 'left',
   ariaLabel,
   ariaValueText,
   onBegin,
@@ -201,7 +204,14 @@ export function ZeroHorizontalSlider({
           {overlay}
           <SliderRail color={color} marks={marks} />
           {/* Filled part */}
-          <Box sx={FILL_SX} style={{ width: `${pos * 100}%`, backgroundColor: color }} />
+          <Box
+            sx={FILL_SX}
+            style={{
+              left: fillFrom === 'left' ? 0 : `${pos * 100}%`,
+              right: fillFrom === 'left' ? `${(1 - pos) * 100}%` : 0,
+              backgroundColor: color,
+            }}
+          />
           {/* Thumb */}
           <Box sx={THUMB_SX} style={{ left: `${pos * 100}%`, backgroundColor: color }} />
         </Box>

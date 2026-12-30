@@ -10,6 +10,7 @@ import testtone from './productIcons/testtone.png';
 import tinyvu from './productIcons/tinyvu.png';
 import zerocomp from './productIcons/zerocomp.png';
 import zeroeq from './productIcons/zeroeq.png';
+import zerogate from './productIcons/zerogate.png';
 import zerolimit from './productIcons/zerolimit.png';
 
 export const productIcons: ReadonlyMap<string, string> = new Map([
@@ -21,6 +22,7 @@ export const productIcons: ReadonlyMap<string, string> = new Map([
   ['tinyvu', tinyvu],
   ['zerocomp', zerocomp],
   ['zeroeq', zeroeq],
+  ['zerogate', zerogate],
   ['zerolimit', zerolimit],
 ]);
 

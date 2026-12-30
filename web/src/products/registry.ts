@@ -13,6 +13,7 @@ import { tinyVuProduct } from './tinyvu';
 import type { ProductDefinition } from './types';
 import { zeroCompProduct } from './zerocomp';
 import { zeroEqProduct } from './zeroeq';
+import { zeroGateProduct } from './zerogate';
 import { zeroLimitProduct } from './zerolimit';
 
 export const PRODUCTS: readonly ProductDefinition[] = [
@@ -20,6 +21,7 @@ export const PRODUCTS: readonly ProductDefinition[] = [
   tinyVuProduct,
   zeroLimitProduct,
   zeroCompProduct,
+  zeroGateProduct,
   zeroEqProduct,
   testToneProduct,
   synth80FxProduct,

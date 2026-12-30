@@ -8,10 +8,10 @@ Windows 11 で作ってきたハブと 8 製品のリモート対応を「一旦
 
 ## 1. 守ること（利用者との約束）
 
-- 報告は日本語。コード内のコメントも日本語。コミットメッセージは、各リポジトリの既存の書き方に合わせる（JmRemote と JUCE の 6 製品は英語、Synth80 / Synth81Z は日本語）。
+- 報告は日本語。コード内のコメントも日本語。コミットメッセージは、各リポジトリの既存の書き方に合わせる（JmRemote と JUCE の 7 製品は英語、Synth80 / Synth81Z は日本語）。
 - **コミットと push は、利用者が指示したときだけ**。push は利用者が自分で行う。
 - GitHub Actions などの CI は使わない。ビルドとテストは常にローカル。
-- **利用者の作業コピー**（同期フォルダにある各リポジトリの本体：`MixCompare`・`ZeroEQ`・`ZeroComp`・`ZeroLimit`・`TinyVU`・`TestTone`・`Synth80`・`Synth81Z`）は変更しない。ブランチの切り替えもしない。
+- **利用者の作業コピー**（同期フォルダにある各リポジトリの本体：`MixCompare`・`ZeroEQ`・`ZeroComp`・`ZeroLimit`・`ZeroGate`・`TinyVU`・`TestTone`・`Synth80`・`Synth81Z`）は変更しない。ブランチの切り替えもしない。
 - **AAX は作らない・入れない**。未署名の AAX が、利用者の署名済み AAX を上書きしないため。
 - 次の生成ファイルはコミットしない。
   - `licenses.json`、`web_demos.json`、`core-licenses.json`、`routeTree.gen.ts`
@@ -46,6 +46,7 @@ Windows 11 で作ってきたハブと 8 製品のリモート対応を「一旦
 | :--- | :--- | :--- |
 | JmRemote | `main` | 1.0.0 |
 | ZeroEQ・ZeroComp・ZeroLimit・TestTone | `main` | 1.5.0 |
+| ZeroGate | `main` | 1.0.0 |
 | TinyVU | `master` | 1.5.0 |
 | MixCompare | `main` | 3.5.0 |
 | Synth80・Synth81Z | `main` | 1.5.0 |
@@ -68,7 +69,7 @@ cat VERSION                                # 表の版と同じか確かめる�
 - **Synth80 / Synth81Z の SDK**：iPlug2 の `Dependencies/IPlug/` の中身（VST3_SDK・CLAP_SDK・CLAP_HELPERS など）は git に入っていない。
   - 利用者の作業コピーから **`AAX_SDK` を除いて**コピーするか、各リポジトリの `docs/iplug2-websynth-setup.md` の手順で取得する。
   - コピーの例：`rsync -a --exclude AAX_SDK "$SYNC/Synth80/iPlug2/Dependencies/IPlug/" "$WORK/Synth80/iPlug2/Dependencies/IPlug/"`
-- **JUCE の 6 製品の AAX SDK**：`aax-sdk/` はクローンに入らない。そのままにしておけば AAX は作られない。
+- **JUCE の 7 製品の AAX SDK**：`aax-sdk/` はクローンに入らない。そのままにしておけば AAX は作られない。
 
 ### 2.4 修正を作るブランチ
 
@@ -114,7 +115,7 @@ cargo tauri build --bundles app    # → hub/target/release/bundle/macos/JmRemot
 
 JmRemote は、製品の隣のクローン（`$WORK/JmRemote`）が自動で使われる。隣にないと GitHub のタグ `v1.0.0` を取りに行くが、まだ打っていないので configure が止まる。
 
-**JUCE の 6 製品（例：ZeroEQ）**
+**JUCE の 7 製品（例：ZeroEQ）**
 
 ```zsh
 cd "$WORK/ZeroEQ/webui" && npm ci && npm run build && cd ..   # plugin/ui/public に出力
@@ -124,7 +125,7 @@ cmake --build build-remote --config Release \
   --target ZeroEQ_VST3 ZeroEQ_AU ZeroEQ_CLAP ZeroEQ_Standalone
 ```
 
-- 他の製品は、名前を変えて同じ手順で作る：`ZeroComp_*`・`ZeroLimit_*`・`MixCompare_*`・`TinyVU_*`・`TestTone_*`（各製品の `build_macos.zsh` と同じターゲット）。
+- 他の製品は、名前を変えて同じ手順で作る：`ZeroComp_*`・`ZeroLimit_*`・`ZeroGate_*`・`MixCompare_*`・`TinyVU_*`・`TestTone_*`（各製品の `build_macos.zsh` と同じターゲット）。
 - `COPY_PLUGIN_AFTER_BUILD` が有効なので、VST3 と AU はビルド後に `~/Library/Audio/Plug-Ins/` へコピーされる。CLAP はコピーされない。手でコピーし、`codesign --force --sign - <CLAP のパス>` で署名し直す（開発ビルドの CLAP は署名が不整合。配布ビルドは `build_macos.zsh` が署名し直す）。
 - 正式版が `/Library/Audio/Plug-Ins/` に入っていると、同じプラグインが 2 つある状態になる。どちらが読まれたかを、DAW のプラグイン情報やバージョンで確かめる。正式版をどけるなら利用者に確認する。
 
@@ -190,7 +191,7 @@ cmake --build build-remote --config Release \
   - その場合は「Remote: Auto」（`hub.json` が読めない）か「Remote: Waiting」（ハブは見つかったが接続できない）のまま変わらないはず。どちらだったかを記録する。
   - **GarageBand ではシンセ（Synth-80）を先に試す**。セキュリティ設定を下げるかどうかは GarageBand 全体の設定らしく、JUCE の製品で先に下げると、シンセの宣言だけで足りるかどうかが分からなくなる。ハブを起動しておき、次を記録する。
     1. Synth-80 を挿したとき、「セキュリティ設定を下げる」確認が出るか。
-    2. Remote が ON になるか、Auto のままか。Auto のままなら、AU の宣言を JUCE の 6 製品と同じにする（[08](08-roadmap.md) の「既知の課題」）。
+    2. Remote が ON になるか、Auto のままか。Auto のままなら、AU の宣言を JUCE の製品と同じにする（[08](08-roadmap.md) の「既知の課題」）。
     3. プリセットの一覧に、ほかの DAW で保存したものが出るか。
     4. 続けて ZeroEQ を挿し、1 と 2 を同じように見る。
 - Remote ボタン：
@@ -237,7 +238,7 @@ cmake --build build-remote --config Release \
 | Mac 専用のクローンと、開発ビルドのハブ | `~/JmRemoteMac/` |
 
 - **DAW で確かめる前に、`~/Library/Audio/Plug-Ins/` にある同じ名前のプラグインを片付ける**。残っていると、`/Library` に入れた正式版ではなく、そちらが読まれることがある。
-- JUCE の 6 製品は、`build_macos.zsh` で配布ビルドを作ったときも、VST3 と AU が `~/Library/Audio/Plug-Ins/` にコピーされる（`COPY_PLUGIN_AFTER_BUILD`）。CLAP はコピーされないので、古いものが残り続ける。
+- JUCE の 7 製品は、`build_macos.zsh` で配布ビルドを作ったときも、VST3 と AU が `~/Library/Audio/Plug-Ins/` にコピーされる（`COPY_PLUGIN_AFTER_BUILD`）。CLAP はコピーされないので、古いものが残り続ける。
 
 まず中身を見る。
 
@@ -249,7 +250,7 @@ ls -l /Library/Audio/Plug-Ins-backup-jmremote
 開発ビルドを消す。
 
 ```zsh
-for p in MixCompare TestTone TinyVU ZeroComp ZeroEQ ZeroLimit Synth80 Synth80FX Synth81Z; do
+for p in MixCompare TestTone TinyVU ZeroComp ZeroEQ ZeroLimit ZeroGate Synth80 Synth80FX Synth81Z; do
   rm -rf ~/Library/Audio/Plug-Ins/VST3/$p.vst3 ~/Library/Audio/Plug-Ins/Components/$p.component ~/Library/Audio/Plug-Ins/CLAP/$p.clap
 done
 ```

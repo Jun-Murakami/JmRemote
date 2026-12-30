@@ -74,6 +74,14 @@ Windows 向けテストビルドの README（12/19 その 11〜12/21 その 9。
 - [ ] プラグイン本体: THRESHOLD・RATIO・KNEE・Auto Makeup を動かすとカーブと波形の閾値の線が追従し、Side-Chain のフィルターが普通に動く。
 - [ ] プラグイン本体: メーター・GR メーター・カーブ（ニーと入力の点）・波形の見た目が以前と同じ。
 
+## ZeroGate
+- [ ] スマホ縦: サイドチェーン OFF で Release まで 1 画面に収まる。ON では SC HPF / SC LPF が増え、下の操作が縦にスクロールする。スマホ横はプラグインと同じ並び。
+- [ ] THRESHOLD・RATIO・OUTPUT と下のスライダー（Range・Hysteresis・Knee・Attack・Hold・Release）、Gate / Duck がプラグインと両方向で連動する。THRESHOLD の一番下は OFF、RATIO の一番下は ∞ と出る。
+- [ ] カーブの点が、閉じている間は曲線の上、開いている間は 1:1 の線の上に来る。Hysteresis を動かすと、薄い点線（閉じるレベル）が動く。
+- [ ] Waveform（既定の表示）: 処理後が水色、下げられた所だけ処理前が背景に灰色、GR がスレッショルドの線から下へのオレンジの線（塗らない）で、プラグインと同じに見える。
+- [ ] Listen はサイドチェーン ON のときだけ出る。ON にするとサイドチェーンの音が聞こえ、プラグインのボタンも点く。
+- [ ] メーター（-80 dB まで）と GR メーター（80 dB まで）の値がプラグインと同じ。
+
 ## ZeroEQ
 ### 画面の並び
 - [ ] スマホ縦: 上段がスペクトラムとグラフだけ。下段の左に Gain / Freq / Q の見出し、右に出力メーターと OUTPUT が固定され、その間のバンドの列が横にスクロールする。
@@ -283,18 +291,18 @@ Windows 向けテストビルドの README（12/19 その 11〜12/21 その 9。
 - [ ] スマホの Identify で、開いているプラグイン画面の枠が点滅する（開いているときは点滅だけ）。
 - [ ] エディタを閉じた状態で Identify を押すと、DAW がエディタを開き、開いた画面の枠が点滅する（形式ごとに結果を記録。VST3・CLAP は DAW 次第、AU・Standalone には開いてもらう手段が無い）。
 
-### バイパス（JUCE の 6 製品: MixCompare・ZeroEQ・ZeroComp・ZeroLimit・TinyVU・TestTone）
+### バイパス（JUCE の 7 製品: MixCompare・ZeroEQ・ZeroComp・ZeroLimit・ZeroGate・TinyVU・TestTone）
 - [ ] 一覧の Identify の左と、操作画面の Identify の右に、四角の上に横棒のボタンが出る。シンセと Synth-80 FX には出ない。
 - [ ] 押すと黄色い四角で反転し、音が素通しになる（切り替えでプチッと鳴らない）。もう一度押すと元の音に戻る。プラグインを開かずに一覧からでも効く。
 - [ ] DAW のバイパスボタンを押すと、スマホのボタンも変わる。スマホで押すと、DAW のバイパスの表示も変わる（形式ごとに結果を記録）。
-- [ ] バイパス中、ZeroComp / ZeroLimit の GR は 0、TinyVU の針は落ちたまま。
+- [ ] バイパス中、ZeroComp / ZeroLimit / ZeroGate の GR は 0、TinyVU の針は落ちたまま。
 
 ### トラック名と色
 - [ ] スマホの一覧で、各プラグインの行に DAW のトラック名と色が出る（形式ごとに結果を記録。Synth-80 FX での想定は VST3: 名前と色、AU: 名前だけ、CLAP: 名前と色、Standalone:「No Track Name」）。
 - [ ] DAW でトラック名や色を変えると、約 1 秒以内にスマホの一覧が変わる（形式ごとに結果を記録）。
 - [ ] 同じトラックに複数挿したとき、どれも同じトラック名になる。
 
-### 値の往復（JUCE の 6 製品: ZeroEQ・ZeroComp・ZeroLimit・MixCompare・TinyVU・TestTone）
+### 値の往復（JUCE の 7 製品: ZeroEQ・ZeroComp・ZeroLimit・ZeroGate・MixCompare・TinyVU・TestTone）
 - [ ] スマホでフェーダーを同じ位置でタップしたり同じ値を入力したりしたあとに、プラグイン側でその値を変えても、スマホに反映される。
 - [ ] プラグイン側の操作と DAW のオートメーションがスマホに反映され続け、スマホからの操作もプラグインに届き続ける。
 

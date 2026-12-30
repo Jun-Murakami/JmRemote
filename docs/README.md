@@ -9,7 +9,7 @@
 > - `v1.1` (2026-12-18): 4 ロールのマルチエージェントレビュー指摘（全 Blocker / Major）および OQ-01〜OQ-07 の意思決定を反映
 > - `v1.2` (2026-12-18): MixCompare での PoV 結果（[07](07-pov-report.md)）を受けて本開発へ移行。ADR-06〜09（プロトコル単一ソース・フレームワーク確定・統合 3 層構造・製品専用 UI 優先）と ADR-04 改訂（Tauri 早期導入）、ロードマップ（[08](08-roadmap.md)）を追加
 
-## 対象プラグイン（6 製品）
+## 対象プラグイン（当初の 6 製品と、あとから足した ZeroGate。ほかに TinyVU・TestTone・Synth-80 FX も対応）
 
 | 製品 | フレームワーク | 主なリモート用途 |
 | :--- | :--- | :--- |
@@ -17,6 +17,7 @@
 | **ZeroEQ** | JUCE 8 + WebView | 8 バンド EQ の微調整、バイパス、Pre/Post スペクトラム・Momentary LKFS 表示 |
 | **ZeroComp** | JUCE 8 + WebView | コンプレッサー主要パラメータ調整、GR メーター表示 |
 | **ZeroLimit** | JUCE 8 + WebView | リミッター主要パラメータ調整、出力・GR メーター表示 |
+| **ZeroGate** | JUCE 9 + WebView | ゲート / ダッカーの主要パラメータ調整、カーブ・GR メーター表示（2026-12-30 に追加） |
 | **Synth-80** | iPlug2 + WebView | パフォーマンス用マクロ/主要ノブ（Cutoff, Reso, Env, LFO）、プリセット切替、FX バイパス、簡易鍵盤/XY パッド |
 | **Synth81Z** | iPlug2 + WebView | パフォーマンス用主要ノブ、プリセット切替、FX バイパス、簡易鍵盤/XY パッド |
 
@@ -24,7 +25,7 @@
 
 - **ハブ実装**: 独立した **Rust (`axum` + `tokio`)** アプリ。コアロジックは UI 非依存の `hub-core` crate に置き、**本開発の初期段階で Tauri アプリ化**する（トレイ常駐・承認ウィンドウ・QR 表示）。CLI は開発専用として残し、配布しない（QR と承認はターミナルで行う）。管理機能は HTTP で公開しない（ADR-12）。プラグインからの子プロセス自動起動は行わない。
 - **プロトコル**: [`protocol/`](../protocol/) の JSON Schema とフィクスチャを唯一の正とし、Rust / TypeScript / C++ の各実装は同じフィクスチャでテストする（ADR-06）。
-- **フレームワーク**: MixCompare / ZeroEQ / ZeroComp / ZeroLimit は **JUCE を継続**（OSS のため）、Synth-80 / Synth81Z は iPlug2（ADR-07）。
+- **フレームワーク**: MixCompare / ZeroEQ / ZeroComp / ZeroLimit / ZeroGate は **JUCE を継続**（OSS のため）、Synth-80 / Synth81Z は iPlug2（ADR-07）。
 - **プラグイン側クライアント**: ゼロ外部依存の自前最小 RFC 6455 クライアント（C++17・平文 `ws://127.0.0.1` 専用・PIMPL 隠蔽）。各プラグインからは CMake `FetchContent`（タグ固定）で取り込み、手元の開発時だけ `FETCHCONTENT_SOURCE_DIR_JMREMOTE` でローカルの JmRemote に差し替える。製品固有の結線は各プラグインのリポジトリに置く（ADR-08）。
 - **スマホ UI**: 製品ごとの専用 UI を主役とする（PoV で最も評価が高かった点。ADR-09）。
 - **セキュリティ**: 単一プライベート IPv4 明示バインド（`0.0.0.0` 禁止）、ユーザー専用領域への原子的ロックファイル配置、256-bit `pairToken`＋PC 側承認、`sessionToken` は JS メモリ限定＋同時 1 接続・再接続時ローテーション。

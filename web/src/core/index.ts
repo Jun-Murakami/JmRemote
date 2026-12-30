@@ -63,6 +63,7 @@ export {
   ZERO_THIN_BAR,
   ZeroIoMeterBlock,
   type ZeroIoReaders,
+  type ZeroMeterRange,
   ZeroThinGrOut,
   zeroIoReaders,
   zeroWaveformFields,

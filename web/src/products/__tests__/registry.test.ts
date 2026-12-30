@@ -19,6 +19,7 @@ import { TestToneView } from '../testtone/TestToneView';
 import { TinyVuView } from '../tinyvu/TinyVuView';
 import { ZeroCompView } from '../zerocomp/ZeroCompView';
 import { ZeroEqView } from '../zeroeq/ZeroEqView';
+import { ZeroGateView } from '../zerogate/ZeroGateView';
 import { ZeroLimitView } from '../zerolimit/ZeroLimitView';
 
 describe('resolveProductView', () => {
@@ -27,6 +28,7 @@ describe('resolveProductView', () => {
     expect(resolveProductView('tinyvu')).toBe(TinyVuView);
     expect(resolveProductView('zerolimit')).toBe(ZeroLimitView);
     expect(resolveProductView('zerocomp')).toBe(ZeroCompView);
+    expect(resolveProductView('zerogate')).toBe(ZeroGateView);
     expect(resolveProductView('zeroeq')).toBe(ZeroEqView);
     expect(resolveProductView('testtone')).toBe(TestToneView);
     expect(resolveProductView('synth80fx')).toBe(Synth80FxView);
@@ -84,6 +86,7 @@ describe('demoInstances', () => {
       'tinyvu',
       'zerocomp',
       'zeroeq',
+      'zerogate',
       'zerolimit',
     ]);
     for (const demo of demoInstances) {

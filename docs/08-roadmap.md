@@ -9,12 +9,13 @@ PoV（[07](07-pov-report.md)）を受けて本開発へ移行する。メンテ�
 3. **製品の内部に触れるコードは製品のリポジトリに置く**（ADR-08）。JmRemote は製品を知らない。
 4. **PoV で評価された体験（[07](07-pov-report.md) §3）を各フェーズの完了条件に含める。**
 
-## 現在地（2026-12-25）
+## 現在地（2026-12-25、ZeroGate は 2026-12-30）
 
 - 8 製品のリモート対応（`jmremote` / `phase2/jmremote`）と軽量化（`perf/*`）を、各製品の `main`（TinyVU は `master`）にマージした。**以下の本文に出てくる作業用ツリー（`*-remote`・`*-perf`・`MixCompare-phase2`）とそのブランチは、マージ前のもの**。
 - リモートは既定で有効。JmRemote の取り込み方は [04](04-plugin-integration.md) §1。
 - 製品の版は 1.5.0（MixCompare は 3.5.0）。JmRemote（ハブと C++ クライアント）は 1.0.0。
 - Windows の配布ビルド（8 製品とハブ）は署名まで完了。Linux は、6 製品とハブのコンテナビルドが通ることを WSL で確かめた（配布用は実機の Linux でビルドする）。
+- 9 製品目の **ZeroGate**（1.0.0、JUCE）を足した。最初からリモートつきで、結線は ZeroComp と同じ（[04](04-plugin-integration.md) §3）。スマホに ZeroGate ビューと Demo Mode（[05](05-frontend-pov.md) §2）。プロトコルとハブの変更はない。
 - 残り：各 OS の DAW でのスモークテスト。公開は、JmRemote の `main` とタグ `v1.0.0` を先に push し、そのあとで製品を push する。
 
 ## フェーズ一覧
@@ -203,9 +204,10 @@ PoV（[07](07-pov-report.md)）を受けて本開発へ移行する。メンテ�
 | MixCompare | スマホの MixCompare 画面（プラグイン版の再現）に必要な送信（RMS・ソースごとの Momentary とホールド、再生位置、Sync to Host・メーター表示モード）は DAW 上で未確認。Demo Mode とコンパイルのみ確認 | 2-E の実機確認 |
 | MixCompare | VST3 をビルドすると `COPY_PLUGIN_AFTER_BUILD` でシステムの VST3 フォルダへ必ずコピーされる。DAW が読み込み中だと失敗し、インストール済みの版を開発ビルドで上書きしうる | 必要なら CMake オプション化 |
 | ~~MixCompare~~ | ~~結線層が `JuceRemoteSession` を使わず、同じ処理を Processor に個別に持っている~~ | 解消：`RemoteBinding` は `JuceRemoteSession` に `Product` を渡すだけになった（セッションに `onMeterSubscription` と `pollStatePatch` を追加）。DAW 上では未確認 |
-| JUCE の 6 製品 | バイパス（`BYPASS` を DAW のバイパスとして見せる。[04](04-plugin-integration.md) §3）は、Linux の REAPER と Bitwig で確認済み。ほかの DAW と、以前のプロジェクトのバイパスの状態とオートメーションは未確認 | 実機確認 |
+| JUCE の 7 製品 | バイパス（`BYPASS` を DAW のバイパスとして見せる。[04](04-plugin-integration.md) §3）は、Linux の REAPER と Bitwig で確認済み。ほかの DAW と、以前のプロジェクトのバイパスの状態とオートメーションは未確認 | 実機確認 |
 | MixCompare / TinyVU / ZeroLimit | Identify でエディタを開く依頼（VST3 `requestOpenEditor`・CLAP `request_show`）に、どの DAW が応えるかは未確認。CLAP のホストのポインタは clap-juce-extensions の非公開メンバーから読んでいる（更新で名前が変わればコンパイルエラーになる） | 実機確認 |
 | ZeroComp | DAW・実機では未確認（メーター、カーブの点、波形、サイドチェーンのフィルター、Remote ボタン、Identify、プラグイン本体のメーターの見た目）。リモートあり（Standalone のリンクまで）・なしのコンパイルと Demo Mode のみ確認 | 実機確認 |
+| ZeroGate | スマホの実機では未確認（ZeroGate ビューの表示と操作、Listen）。代役のハブとのやり取り（値の両方向、バイパス）は、Windows の REAPER と、Linux の REAPER・Bitwig・Carla で確認済み（2026-12-30）。macOS は未ビルド。Windows の Cubase・Live・FL Studio・Bitwig・Sonar と、AAX（PACE の設定待ち）も未確認 | 実機確認 |
 | ZeroEQ | DAW・実機では未確認（スペクトラム、ノードとノブの操作、Reset All、Remote ボタン、Identify、共有スナップショットに変えたあとのプラグイン本体のメーターとスペクトラムの見た目）。リモートあり（Standalone のリンクまで）・なしのコンパイルと Demo Mode のみ確認。ノブの上下ドラッグと列の横スクロールの両立（`touch-action: pan-x`）は実機のタッチでしか確かめられない | 実機確認 |
 | ZeroEQ | スマホ横向きではグラフが 100px 前後まで小さくなる（バンドの列を優先） | 実機で見て判断 |
 | TestTone | DAW・実機では未確認（パラメータの操作、モノラル / ステレオの切り替え、Remote ボタン、Identify）。リモートあり（Standalone のリンクまで）・なしのコンパイルと Demo Mode のみ確認。モノラル表示（M だけ）は状態の読み取りのテストのみ | 実機確認 |

@@ -26,7 +26,8 @@ export interface CurveGraphProps {
   readInput: MeterReader;
 }
 
-function prepare(canvas: HTMLCanvasElement | null, width: number, height: number) {
+/** Sizes a canvas for the screen's resolution and returns a context in CSS pixels. */
+export function prepareCanvas(canvas: HTMLCanvasElement | null, width: number, height: number) {
   if (!canvas) return null;
   const dpr = Math.min(MAX_DPR, Math.max(1, window.devicePixelRatio || 1));
   const w = Math.round(width * dpr);
@@ -61,7 +62,7 @@ export function CurveGraph({
   // The graph: when the size or a parameter changes.
   // biome-ignore lint/correctness/useExhaustiveDependencies: x / y follow width and height.
   useLayoutEffect(() => {
-    const ctx = prepare(graphRef.current, width, height);
+    const ctx = prepareCanvas(graphRef.current, width, height);
     if (!ctx) return;
     ctx.fillStyle = '#1a1a1a';
     ctx.fillRect(0, 0, width, height);
@@ -112,7 +113,7 @@ export function CurveGraph({
   // biome-ignore lint/correctness/useExhaustiveDependencies: x / y follow width and height.
   useEffect(() => {
     const draw = (inputDb: number) => {
-      const ctx = prepare(dotRef.current, width, height);
+      const ctx = prepareCanvas(dotRef.current, width, height);
       if (!ctx) return;
       ctx.clearRect(0, 0, width, height);
       if (inputDb <= MIN_DB) return;

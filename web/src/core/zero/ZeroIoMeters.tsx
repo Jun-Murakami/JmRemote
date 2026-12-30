@@ -4,16 +4,35 @@ import { formatMeterDb, type MeterScale } from './meterScale';
 import type { LevelFrame } from './meterTicker';
 import { type MeterReader, useMeterHoldText } from './useMeterHold';
 import type { WaveformFields } from './waveformRing';
-import { ZeroGainReductionBar } from './ZeroGainReductionBar';
-import { ZeroMeterBar } from './ZeroMeterBar';
+import { GR_METER_MARKS, GR_METER_MAX_DB, ZeroGainReductionBar } from './ZeroGainReductionBar';
+import { type MeterBarStops, ZeroMeterBar } from './ZeroMeterBar';
 
-// The input / gain reduction / output meters of ZeroLimit and ZeroComp (VUMeter.tsx in both
-// plugins: same bars, scales and read-outs). Readers come from the level fields both plugins send
-// under the same names (inPeakL .. grDb); the views decide the layout around them.
+// The input / gain reduction / output meters of ZeroLimit, ZeroComp and ZeroGate (VUMeter.tsx in
+// the plugins: the same bars and read-outs; ZeroGate has a wider range). Readers come from the
+// level fields the plugins send under the same names (inPeakL .. grDb); the views decide the
+// layout around them.
 
 /** Level bars: -30..0 dB, linear (the plugin's MIN_DB and -15 dB at half height). */
 const LEVEL_SCALE: MeterScale = { minDb: -30, maxDb: 0, midDb: -15 };
 const LEVEL_MARKS = [-3, -6, -9, -12, -18, -24] as const;
+
+/** What the Peak / RMS bars and the GR bar cover. Keep one per product (module level). */
+export interface ZeroMeterRange {
+  level: MeterScale;
+  levelMarks: readonly number[];
+  levelStops?: MeterBarStops;
+  /** Gain reduction at the bottom of the GR bar, and its marks. */
+  grMaxDb: number;
+  grMarks: readonly number[];
+}
+
+/** ZeroLimit and ZeroComp: 30 dB. */
+const ZERO_METER_RANGE: ZeroMeterRange = {
+  level: LEVEL_SCALE,
+  levelMarks: LEVEL_MARKS,
+  grMaxDb: GR_METER_MAX_DB,
+  grMarks: GR_METER_MARKS,
+};
 /** Momentary bars: -60..0 LKFS on the same curve. */
 const LKFS_SCALE: MeterScale = { minDb: -60, maxDb: 0, midDb: -30 };
 const LKFS_MARKS = [0, -6, -12, -18, -24, -30, -40, -50, -60] as const;
@@ -109,7 +128,6 @@ function HoldText({
   );
 }
 
-const levelText = (db: number) => formatMeterDb(db, LEVEL_SCALE.minDb);
 const lkfsText = (db: number) => formatMeterDb(db, LKFS_SCALE.minDb);
 const grText = (db: number) => `-${Math.max(0, db).toFixed(1)}`;
 
@@ -122,6 +140,7 @@ function LevelColumn({
   left,
   right,
   momentary,
+  range,
   width,
   height,
 }: {
@@ -129,16 +148,19 @@ function LevelColumn({
   left: MeterReader;
   right: MeterReader;
   momentary: MeterReader | null;
+  range: ZeroMeterRange;
   width: number;
   height: number;
 }) {
   const barWidth = Math.max(4, Math.floor((width - GAP) / 2));
+  const floorDb = range.level.minDb;
+  const levelText = (db: number) => formatMeterDb(db, floorDb);
   const holdL = useMeterHoldText(
     momentary ?? left,
-    momentary ? LKFS_SCALE.minDb : LEVEL_SCALE.minDb,
+    momentary ? LKFS_SCALE.minDb : floorDb,
     momentary ? lkfsText : levelText,
   );
-  const holdR = useMeterHoldText(right, LEVEL_SCALE.minDb, levelText);
+  const holdR = useMeterHoldText(right, floorDb, levelText);
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', width }}>
       <Box
@@ -194,15 +216,17 @@ function LevelColumn({
         <Box sx={{ display: 'flex', gap: `${GAP}px` }}>
           <ZeroMeterBar
             read={left}
-            scale={LEVEL_SCALE}
-            marks={LEVEL_MARKS}
+            scale={range.level}
+            marks={range.levelMarks}
+            stops={range.levelStops}
             width={barWidth}
             height={height}
           />
           <ZeroMeterBar
             read={right}
-            scale={LEVEL_SCALE}
-            marks={LEVEL_MARKS}
+            scale={range.level}
+            marks={range.levelMarks}
+            stops={range.levelStops}
             width={barWidth}
             height={height}
           />
@@ -214,11 +238,13 @@ function LevelColumn({
 
 function GrColumn({
   read,
+  range,
   width,
   height,
   compact,
 }: {
   read: MeterReader;
+  range: ZeroMeterRange;
   width: number;
   height: number;
   compact: boolean;
@@ -232,13 +258,29 @@ function GrColumn({
       <HoldButton label="Reset gain reduction hold" onReset={hold.reset}>
         <HoldText textRef={hold.ref} width={width} />
       </HoldButton>
-      <ZeroGainReductionBar read={read} width={width} height={height} compact={compact} />
+      <ZeroGainReductionBar
+        read={read}
+        width={width}
+        height={height}
+        compact={compact}
+        maxDb={range.grMaxDb}
+        marks={range.grMarks}
+      />
     </Box>
   );
 }
 
-function ThinOutColumn({ read, height }: { read: MeterReader; height: number }) {
-  const hold = useMeterHoldText(read, LEVEL_SCALE.minDb, levelText);
+function ThinOutColumn({
+  read,
+  range,
+  height,
+}: {
+  read: MeterReader;
+  range: ZeroMeterRange;
+  height: number;
+}) {
+  const floorDb = range.level.minDb;
+  const hold = useMeterHoldText(read, floorDb, (db) => formatMeterDb(db, floorDb));
   return (
     <Box
       sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', width: ZERO_THIN_BAR }}
@@ -251,8 +293,9 @@ function ThinOutColumn({ read, height }: { read: MeterReader; height: number }) 
       </HoldButton>
       <ZeroMeterBar
         read={read}
-        scale={LEVEL_SCALE}
-        marks={LEVEL_MARKS}
+        scale={range.level}
+        marks={range.levelMarks}
+        stops={range.levelStops}
         width={ZERO_THIN_BAR}
         height={height}
       />
@@ -292,18 +335,22 @@ export interface ZeroIoReaders {
 }
 
 /** Readers for the level fields inPeakL .. grDb (missing fields read as the floor). */
-export function zeroIoReaders(fields: Readonly<Record<string, number>>): ZeroIoReaders {
-  const outPeakL = reader(fields.outPeakL, LEVEL_SCALE.minDb);
-  const outPeakR = reader(fields.outPeakR, LEVEL_SCALE.minDb);
+export function zeroIoReaders(
+  fields: Readonly<Record<string, number>>,
+  range: ZeroMeterRange = ZERO_METER_RANGE,
+): ZeroIoReaders {
+  const floorDb = range.level.minDb;
+  const outPeakL = reader(fields.outPeakL, floorDb);
+  const outPeakR = reader(fields.outPeakR, floorDb);
   return {
-    inPeakL: reader(fields.inPeakL, LEVEL_SCALE.minDb),
-    inPeakR: reader(fields.inPeakR, LEVEL_SCALE.minDb),
+    inPeakL: reader(fields.inPeakL, floorDb),
+    inPeakR: reader(fields.inPeakR, floorDb),
     outPeakL,
     outPeakR,
-    inRmsL: reader(fields.inRmsL, LEVEL_SCALE.minDb),
-    inRmsR: reader(fields.inRmsR, LEVEL_SCALE.minDb),
-    outRmsL: reader(fields.outRmsL, LEVEL_SCALE.minDb),
-    outRmsR: reader(fields.outRmsR, LEVEL_SCALE.minDb),
+    inRmsL: reader(fields.inRmsL, floorDb),
+    inRmsR: reader(fields.inRmsR, floorDb),
+    outRmsL: reader(fields.outRmsL, floorDb),
+    outRmsR: reader(fields.outRmsR, floorDb),
     inMomentary: reader(fields.inMomentary, LKFS_SCALE.minDb),
     outMomentary: reader(fields.outMomentary, LKFS_SCALE.minDb),
     gr: reader(fields.grDb, 0),
@@ -319,6 +366,8 @@ export interface ZeroIoMeterBlockProps {
   /** Height of the bars. */
   height: number;
   modeDisabled?: boolean;
+  /** The bars' range (default: ZeroLimit's and ZeroComp's). */
+  range?: ZeroMeterRange;
   /** The Peak / RMS / Momentary button under the meters. */
   onCycleMode: () => void;
 }
@@ -330,6 +379,7 @@ export function ZeroIoMeterBlock({
   width,
   height,
   modeDisabled = false,
+  range = ZERO_METER_RANGE,
   onCycleMode,
 }: ZeroIoMeterBlockProps) {
   const grWidth = width < 260 ? 24 : GR_WIDE;
@@ -344,16 +394,18 @@ export function ZeroIoMeterBlock({
           left={rms ? r.inRmsL : r.inPeakL}
           right={rms ? r.inRmsR : r.inPeakR}
           momentary={modeIndex === 2 ? r.inMomentary : null}
+          range={range}
           width={columnWidth}
           height={height}
         />
-        <GrColumn read={r.gr} width={grWidth} height={height} compact={false} />
+        <GrColumn read={r.gr} range={range} width={grWidth} height={height} compact={false} />
         <LevelColumn
           key={`out-${modeIndex}`}
           title="OUT"
           left={rms ? r.outRmsL : r.outPeakL}
           right={rms ? r.outRmsR : r.outPeakR}
           momentary={modeIndex === 2 ? r.outMomentary : null}
+          range={range}
           width={columnWidth}
           height={height}
         />
@@ -388,11 +440,22 @@ export function ZeroIoMeterBlock({
 }
 
 /** Thin GR and OUT bars beside a waveform (2 × ZERO_THIN_BAR wide plus a gap). */
-export function ZeroThinGrOut({ readers, height }: { readers: ZeroIoReaders; height: number }) {
+export function ZeroThinGrOut({
+  readers,
+  height,
+  range = ZERO_METER_RANGE,
+  gap = GAP,
+}: {
+  readers: ZeroIoReaders;
+  height: number;
+  range?: ZeroMeterRange;
+  /** Between the bars; wider where both read-outs have two digits most of the time. */
+  gap?: number;
+}) {
   return (
-    <Box sx={{ display: 'flex', gap: `${GAP}px`, alignItems: 'flex-start' }}>
-      <GrColumn read={readers.gr} width={ZERO_THIN_BAR} height={height} compact />
-      <ThinOutColumn read={readers.outMax} height={height} />
+    <Box sx={{ display: 'flex', gap: `${gap}px`, alignItems: 'flex-start' }}>
+      <GrColumn read={readers.gr} range={range} width={ZERO_THIN_BAR} height={height} compact />
+      <ThinOutColumn read={readers.outMax} range={range} height={height} />
     </Box>
   );
 }

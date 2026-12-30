@@ -30,7 +30,7 @@ JmRemote/cpp/
       ClientImpl.cpp          # 接続・再接続・送信キュー・ハブ発見（hub.json）
     tests/                    # CTest。protocol/fixtures を直接読む
   adapters/
-    juce/                     # MixCompare / ZeroEQ / ZeroComp / ZeroLimit 用
+    juce/                     # MixCompare / ZeroEQ / ZeroComp / ZeroLimit / ZeroGate / TinyVU / TestTone 用
       JuceRemoteBridge.h/.cpp
     iplug2/                   # Synth-80 / Synth81Z 用
       IPlug2RemoteBridge.h/.cpp
@@ -88,15 +88,15 @@ JmRemote/cpp/
   - `param.end` → `param->endChangeGesture()`
 - 操作元の `clientId` をパラメータごとに記録し、次の変更通知（30Hz）で、そのパラメータの変更にだけ `originClientId` を付与する。記録は値が変わらなくても通知のたびに消す（iPlug2 アダプタの `pendingOrigin` と同じ）。スマホは自分の ID が付いた通知を自分の操作のこだまとして捨てるので、記録が残るとプラグイン側の次の変更がスマホに届かなくなる（以前は全パラメータで 1 つの記録を持ち、同じ値の `param.set` では消えず、ON / OFF がスマホとプラグインで逆に見えることがあった）。
 
-### バイパス（JUCE の 6 製品共通）
+### バイパス（JUCE の 7 製品共通）
 スマホの一覧と操作画面のボタンと、DAW のバイパスが、同じパラメータ `BYPASS`（Bool、既定 Off）を動かす。スマホとハブはこの ID だけを見るので、ボタンを出したい製品はこの ID のパラメータを公開する（公開しない製品にはボタンが出ない）。
 
 - `AudioProcessor::getBypassParameter()` でこのパラメータを返す。これで VST3 は `kIsBypass`、CLAP は `CLAP_PARAM_IS_BYPASS`、AU と AAX もそれぞれのバイパスとして DAW に見える。**LV2 では `nullptr` を返す**（LV2 のラッパーは `lv2:enabled` の値を毎ブロック書き込むので、スマホからの操作が打ち消される）。その場合もふつうのパラメータとしては残る。
-- この形にすると、DAW がバイパスにしても `processBlockBypassed` ではなく `processBlock` が呼ばれる。素通しは自分で行う（各製品の `plugin/src/util/BypassSwitch.h`、内容は共通。10ms のクロスフェードで切り替え、そのあとは入力と 1 ビットも違わない）。6 製品とも遅延が 0 なので、入力を遅らせて揃える必要はない。
-- **バイパス中も本体の処理は続ける**。コンプの包絡・フィルターの状態・曲の再生位置が止まらず、外した瞬間から、ずっと動いていたのと同じ音に戻る。メーターは出ていく音を測る（ZeroComp / ZeroLimit の GR は 0、TinyVU は測るのをやめて針が落ちる）。
+- この形にすると、DAW がバイパスにしても `processBlockBypassed` ではなく `processBlock` が呼ばれる。素通しは自分で行う（各製品の `plugin/src/util/BypassSwitch.h`、内容は共通。10ms のクロスフェードで切り替え、そのあとは入力と 1 ビットも違わない）。7 製品とも遅延が 0 なので、入力を遅らせて揃える必要はない。
+- **バイパス中も本体の処理は続ける**。コンプの包絡・フィルターの状態・曲の再生位置が止まらず、外した瞬間から、ずっと動いていたのと同じ音に戻る。メーターは出ていく音を測る（ZeroComp / ZeroLimit / ZeroGate の GR は 0、TinyVU は測るのをやめて針が落ちる）。
 - DAW のバイパスボタンとの連動は DAW しだい（2026-12-27、Linux で確認）。Bitwig の VST3 / CLAP と REAPER の CLAP は、DAW のボタンとスマホのボタンが互いに連動する。**REAPER の VST3 / LV2 は、REAPER が自分で音を素通しにし、プラグインには知らせない**ので、スマホのボタンは変わらない（パラメータの `Bypass` は連動する）。
 - REAPER の CLAP は、値を変えた直後のブロックで変更前の値を送り返してくる。そのままだとスマホの ON がときどき打ち消され、REAPER だけがバイパス中になるので、CLAP のラッパーに直しを入れてある（`JuceMasterPatches/juce-9/clap-juce-extensions-windows-dpi.patch` の `bypassSentToHost`）。
-- あとから足したパラメータなので、`ParameterID` のバージョンヒントは 2（ZeroEQ は前からあったので 1 のまま）。
+- あとから足したパラメータなので、`ParameterID` のバージョンヒントは 2（ZeroEQ は前からあったので 1 のまま。ZeroGate は最初の版からあるので 1）。
 - VST3 では、以前 JUCE が自動で用意していたバイパス（ID `'byps'`）がこのパラメータに置き換わり、ID が変わる。以前のバージョンで保存したプロジェクトの、DAW 側のバイパスの状態とオートメーションは引き継がれない見込み（ソースからの判断。DAW では未確認）。
 - iPlug2 の 3 製品は対象外（iPlug2 のバイパスは DAW 専用で、プラグインから DAW へ伝える手段がない）。
 
@@ -161,6 +161,13 @@ JmRemote/cpp/
 - 状態は `{ "numChannels": 1 | 2 }`（`TestToneState`）。Editor の `channelLayoutChanged` と同じ `getMainBusNumOutputChannels()` を `buildStateJson` で作り、`pollState` でメッセージスレッドから 10Hz で見て、変わったときだけ送る。
 - Editor のタイマーは 30Hz なので、Remote の状態の確認は約 4Hz（8 回に 1 回）にした。Remote ボタンは 450px 幅の固定ウィンドウのタイトル行にそのまま収まる（いちばん長い「Remote: Waiting」でも右に 160px 余る）。
 - ビルド: `TESTTONE_ENABLE_REMOTE`（既定 ON）。
+
+### ZeroGate（JUCE。7 製品目）
+- ZeroComp から作ったゲート / ダッカーなので、結線も同じ（製品結線層 `plugin/src/remote/ZeroGateRemote`、共有メータースナップショット、波形の 2 本目の読み口、Remote ボタンと入手案内、Identify でエディタを開く依頼）。
+- 公開パラメータは `MODE`（Gate / Duck）/ `THRESHOLD`（-80 dB は OFF）/ `RATIO` / `RANGE_DB` / `HYSTERESIS_DB` / `KNEE_DB` / `ATTACK_MS` / `HOLD_MS` / `RELEASE_MS` / `OUTPUT_GAIN` / `SIDECHAIN` / `SC_HPF_HZ` / `SC_HPF_SLOPE` / `SC_LPF_HZ` / `SC_LPF_SLOPE` / `SC_LISTEN` / `METERING_MODE` / `DISPLAY_MODE` / `BYPASS`（全部、計 19）。
+- メーターは ZeroComp と同じ 36 項目と、`grDb` の次の `detectorDb`（しきい値と比べているレベル。無音は -120 dB）の計 37。ゲートは入力メーターの値ではなく、サイドチェーンとフィルターを通った検波の値で開閉するので、カーブの点はこの値で描く。範囲は -80 dB まで（ほかの Zero シリーズは -30 か -60 dB まで）。
+- 状態と固有コマンドはない。
+- ビルド: `ZEROGATE_ENABLE_REMOTE`（既定 ON）。
 
 ---
 

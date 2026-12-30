@@ -34,7 +34,8 @@ import {
 
 // ZeroComp's horizontal controls (HorizontalParameter / ModeSelector / SidechainFilterControl):
 // label, slider with marks, a value to tap and type, the unit. On a portrait phone each is a full
-// row; in landscape they sit in the plugin's two columns.
+// row; in landscape they sit in the plugin's two columns. SliderRow, Segmented and ScFilterRow also
+// make ZeroGate's rows (the side-chain filters are the same parameters in both plugins).
 
 interface Range {
   fromNorm: (n: number) => number;
@@ -102,10 +103,18 @@ function ValueInput({
   );
 }
 
-function Row({ label, children }: { label: string; children: ReactNode }) {
+function Row({
+  label,
+  labelWidth = LABEL_WIDTH,
+  children,
+}: {
+  label: string;
+  labelWidth?: number;
+  children: ReactNode;
+}) {
   return (
     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minHeight: 44 }}>
-      <Typography sx={{ width: LABEL_WIDTH, flexShrink: 0, fontSize: '0.8rem', fontWeight: 600 }}>
+      <Typography sx={{ width: labelWidth, flexShrink: 0, fontSize: '0.8rem', fontWeight: 600 }}>
         {label}
       </Typography>
       {children}
@@ -114,30 +123,39 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 }
 
 /** One slider row (Knee / Attack / Release). */
-function SliderRow({
+export function SliderRow({
   label,
+  labelWidth,
   control,
   range,
   marks,
   format,
   unit,
+  fillFrom,
+  negate = false,
 }: {
   label: string;
+  labelWidth?: number;
   control: ParamControl;
   range: Range;
   marks: readonly SliderMark[];
   format: (v: number) => string;
   unit: string;
+  /** 'right' fills from the right end to the thumb (a range that counts down from 0). */
+  fillFrom?: 'left' | 'right';
+  /** The range is at or below zero: "6" is read as -6. */
+  negate?: boolean;
 }) {
   const { missing } = useActiveInstance();
   const disabled = missing || !control.param;
   const value = range.fromNorm(control.param?.value ?? 0);
   return (
-    <Row label={label}>
+    <Row label={label} labelWidth={labelWidth}>
       <Box sx={{ flex: 1, minWidth: 0, px: 0.5 }}>
         <ZeroHorizontalSlider
           position={control.param?.value ?? 0}
           marks={marks}
+          fillFrom={fillFrom}
           disabled={disabled}
           ariaLabel={label}
           ariaValueText={`${format(value)} ${unit}`}
@@ -152,7 +170,7 @@ function SliderRow({
         disabled={disabled}
         ariaLabel={`${label} value`}
         onCommit={(typed) => {
-          const v = parseNumber(typed);
+          const v = parseNumber(typed, negate);
           if (v !== null) control.commit(range.toNorm(v));
         }}
       />
@@ -210,6 +228,7 @@ export function Segmented({
   ariaLabel,
   onSelect,
   grow = false,
+  height = 28,
 }: {
   options: readonly string[];
   selected: number;
@@ -218,6 +237,8 @@ export function Segmented({
   onSelect: (index: number) => void;
   /** Stretch to the available width (the Mode row). */
   grow?: boolean;
+  /** Without its 1 px border. */
+  height?: number;
 }) {
   return (
     <Box
@@ -250,7 +271,7 @@ export function Segmented({
               all: 'unset',
               flex: grow ? 1 : undefined,
               px: 1.25,
-              height: 28,
+              height,
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -289,7 +310,7 @@ export function ModeRow() {
 }
 
 /** SC HPF / SC LPF: slider, frequency ("OFF" at the end), slope picker (6..24 dB/oct). */
-export function ScFilterRow({ kind }: { kind: 'hpf' | 'lpf' }) {
+export function ScFilterRow({ kind, labelWidth }: { kind: 'hpf' | 'lpf'; labelWidth?: number }) {
   const { missing } = useActiveInstance();
   const freq = useParam(kind === 'hpf' ? 'SC_HPF_HZ' : 'SC_LPF_HZ');
   const other = useParam(kind === 'hpf' ? 'SC_LPF_HZ' : 'SC_HPF_HZ');
@@ -302,7 +323,7 @@ export function ScFilterRow({ kind }: { kind: 'hpf' | 'lpf' }) {
   const label = kind === 'hpf' ? 'SC HPF' : 'SC LPF';
   const setHz = (v: number) => SC_FREQ.toNorm(clampScHz(kind, v, otherHz));
   return (
-    <Row label={label}>
+    <Row label={label} labelWidth={labelWidth}>
       <Box sx={{ flex: 1, minWidth: 0, px: 0.5, opacity: off ? 0.7 : 1 }}>
         <ZeroHorizontalSlider
           position={freq.param?.value ?? 0}
