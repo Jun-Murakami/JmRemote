@@ -64,7 +64,7 @@ export function ControlScreen({ title, children }: ControlScreenProps) {
                     <>
                       <Typography
                         variant="caption"
-                        color="textSecondary"
+                        color="textPrimary"
                         noWrap
                         sx={{ fontStyle: 'italic' }}
                       >
@@ -72,14 +72,14 @@ export function ControlScreen({ title, children }: ControlScreenProps) {
                       </Typography>
                       <Typography
                         variant="caption"
-                        color="textSecondary"
+                        color="textPrimary"
                         sx={{ fontStyle: 'italic', flexShrink: 0 }}
                       >
                         {label.shortId}
                       </Typography>
                     </>
                   ) : (
-                    <Typography variant="caption" color="textSecondary" noWrap>
+                    <Typography variant="caption" color="textPrimary" noWrap>
                       {label.track}
                     </Typography>
                   )}
@@ -95,14 +95,14 @@ export function ControlScreen({ title, children }: ControlScreenProps) {
                     onClick={identify}
                     aria-label="Identify"
                     title="Identify"
-                    sx={{ color: 'text.secondary', touchAction: 'manipulation' }}
+                    sx={{ color: 'text.primary', touchAction: 'manipulation' }}
                   >
                     <FilterCenterFocusIcon />
                   </IconButton>
                   {info && (
                     <BypassButton
                       inst={info}
-                      sx={{ color: 'text.secondary', width: 40, height: 40 }}
+                      sx={{ color: 'text.primary', width: 40, height: 40 }}
                     />
                   )}
                 </Stack>
