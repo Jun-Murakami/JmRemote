@@ -1,3 +1,5 @@
+<img width="1452" height="1164" alt="sc_jmremote" src="https://github.com/user-attachments/assets/8cc5d5e1-6f02-4a9a-b588-32bc28ab8e8e" />
+
 # JmRemote
 
 Control my audio plugins from a phone or tablet on the same Wi-Fi. There is no app to install on the phone: it opens a page in its browser.
