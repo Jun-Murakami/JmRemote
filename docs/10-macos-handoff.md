@@ -255,3 +255,31 @@ done
 ```
 
 退避した正式版は 1.5.0（MixCompare は 3.5.0）より前の版なので、新しい pkg を入れるなら戻さない。入れたあとに `mv` で戻すと、既存のバンドルの中に入れ子になる。
+
+## 9. オールインワン版のインストーラー（2026-12-31 追加、Mac では未確認）
+
+ハブと 8 製品をまとめて入れる pkg。仕組みと規則は [09](09-hub-distribution.md) §4「オールインワン版」。配布用のビルドは、利用者の作業コピーで行う（§1 の「AAX は作らない」は、確認用のクローンの話）。
+
+**作る前に**：ZeroStrip の macOS 版はまだ無い。ZeroGate とハブの macOS 版は、グラフの点の修正より前のもの。この 3 つを `build_macos.zsh` で作ってから、
+
+```zsh
+zsh build_all_in_one_macos.zsh
+```
+
+**確かめること**
+
+- [ ] スクリプトが最後まで通る（`Check the choices` で 40 通り、公証が Accepted）。
+- [ ] 選択画面に JmRemote Hub・Plug-ins・Formats の 3 つが並び、Plug-ins と Formats を開くと製品と形式が出る。製品 × 形式の見えない選択肢が画面に出ていない。
+- [ ] 製品や形式のチェックを外すと、必要な容量が減る（見えない選択肢が連動している印）。戻すと元に戻る。
+- [ ] 一部だけ（例：ハブと ZeroEQ、VST3 と AU）を選んで入れ、選んだ物だけが入る。
+- [ ] 古い版（例：ZeroEQ 1.0.7 の VST3）を入れてから、Formats で VST3 を外して ZeroEQ を入れても、VST3 が 1.5.0 になる。
+- [ ] 古い版を「自分専用」で入れてから実行すると、`/Library` に新しい版が入り、`~/Library` の古いほうがゴミ箱（書けなければ `~/Library/Audio/Plug-Ins/Replaced/`）へ移る。結果は `/var/log/install.log` に `Moved away:` と出る。
+- [ ] ハブを動かしたまま入れると、終了を求められる。ハブのチェックを外したときは求められない。
+- [ ] 新しい版が入っている製品は、チェックできない（試すなら、入れた `.vst3` の `Info.plist` の `CFBundleShortVersionString` を一時的に 9.0.0 に書き換え、確認後に入れ直す）。
+- [ ] 入れたあと、単独の pkg でも更新できる。
+
+選択だけを、何も入れずに見る方法：
+
+```zsh
+installer -pkg releases/1.0.0/JmRemote_AllInOne_1.0.0_macOS.pkg -target / -showChoicesXML | grep -A1 -E 'choiceIdentifier|choiceIsSelected'
+```

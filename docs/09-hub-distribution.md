@@ -175,8 +175,51 @@ zsh build_macos.zsh --skip-codesign   # この Mac で試すだけのビルド�
 
 - 初回起動時にローカルネットワーク／着信接続の許可ダイアログが出る（管理画面の説明文に記載済み）。
 
+### オールインワン版（`build_all_in_one_windows.ps1`・`build_all_in_one_macos.zsh`）
+
+ハブと JUCE の 8 製品（MixCompare・ZeroEQ・ZeroComp・ZeroLimit・ZeroGate・ZeroStrip・TinyVU・TestTone）を、製品と形式を選んでまとめて入れるインストーラー。シンセ 2 製品は含めない。
+
+```powershell
+.\build_all_in_one_windows.ps1                 # 署名付き
+.\build_all_in_one_windows.ps1 -SkipCodeSign   # 署名なし（テスト用）
+```
+
+```zsh
+zsh build_all_in_one_macos.zsh                   # 配布用（署名と公証付き）
+zsh build_all_in_one_macos.zsh --skip-codesign   # この Mac で試すだけのビルド
+```
+
+- **何もビルドしない**。隣にある各製品のリポジトリの `VERSION` を読み、`releases/<version>/` にある配布用インストーラーを集めて 1 つにする。だから、先にハブと 8 製品の `build_windows.ps1`（`build_macos.zsh`）を済ませておく。足りない物や署名のない物があれば、最初に止まる。
+- できる物：`releases/<ハブの version>/JmRemote_AllInOne_<version>_Windows_Setup.exe`（約 150 MB）と `JmRemote_AllInOne_<version>_macOS.pkg`。
+- ライセンスはハブが MIT、プラグインが AGPL-3.0-or-later。同意画面には両方の全文と、各製品のソースコードの URL を出す。
+
+選び方と、すでに入っている製品の扱いは、Windows と macOS で同じにしてある。
+
+| 場合 | 動き |
+| :--- | :--- |
+| 形式の選択 | 選んだ製品すべてに同じ形式を適用する。最初は、その PC で使われている形式（何も入っていなければ全部）にチェックが付く |
+| 古い版がある | 上書きして更新する。登録は製品ごとのままなので、あとで単独のインストーラーでも更新・削除できる |
+| 選んだ製品に、選ばなかった形式の古い版がある | それも更新する（1 つの製品に 2 つの版が混ざらないように） |
+| 同梱より新しい版がある | その製品は選べず、触らない |
+| 標準と違うフォルダーに入れてある（Windows） | 同じ場所に上書きする |
+| 「自分専用」で入れてある（macOS） | システム側に入れ、`~/Library`・`~/Applications` の古いほうはゴミ箱へ移す（ゴミ箱に書けなければ `~/Library/Audio/Plug-Ins/Replaced/`） |
+| DAW が使っている（Windows） | 「やり直す」か「その製品を飛ばす」を選ぶ。飛ばした製品は最後の画面に出す。DAW を勝手に閉じることはない |
+
+**Windows**：`installer_all_in_one.iss`（Inno Setup）が、選ばれた製品のインストーラーを画面なしで順に実行する。オールインワン版そのものは Windows の「インストールされているアプリ」に載らない。画面なしでも使える。
+
+```powershell
+JmRemote_AllInOne_1.0.0_Windows_Setup.exe /VERYSILENT /SUPPRESSMSGBOXES /PRODUCTS="hub,ZeroEQ" /FORMATS="vst3,clap"
+```
+
+- 指定を省くと、製品は全部、形式は画面と同じ初期値になる。入らなかった製品があれば終了コードは 1。
+- 各製品の `installer.iss` も、このために次の 4 点を変えた（2026-12-31）。前回のフォルダーを覚える。使用中かどうかは何も消す前に調べる。画面なしの実行をメッセージで止めない。VC++ ランタイムの取得を断ってもエラーにしない。
+- 製品の `AppId` を変えたら `installer_all_in_one.iss` も直す（食い違うとビルドが止まる）。
+
+**macOS**：Apple の標準のインストーラーは選択画面を 1 枚しか持てないので、「Plug-ins」と「Formats」の 2 つのまとまりを並べる。製品 × 形式の 40 個のパッケージは見えない選択肢にして、この 2 つから決める。パッケージの中身と識別子は、各製品の pkg のまま。
+
 ## 5. 未確認・未実装
 
+- `build_all_in_one_macos.zsh` の Mac での実行と、できた pkg の動作。Windows では、Mac 専用のコマンドを代役に置き換えて、本物の pkg を材料に流れを通し、選択の規則と古い版の片付けを模擬環境で確かめただけ。Mac で確かめる項目は [10](10-macos-handoff.md) §9。
 - Linux の実機のデスクトップ（GNOME / KDE の Wayland セッション）でのトレイの見え方と操作。確認したのは、まっさらな Ubuntu 22.04 / 24.04、Debian 13、Fedora 45 へのインストールと起動（コンテナ + 仮想ディスプレイ）、Arch の Xfce でのトレイ（表示、メニュー、ウィンドウの出し入れ、終了）、Arch での 6 製品との連携。
 - Linux の ARM64 版（x64 だけを作る）。
 - macOS 10.15〜12 の実機での動作。画面は、Safari 13 にない機能を取り除いた新しい WebKit で表示だけを確かめた。
