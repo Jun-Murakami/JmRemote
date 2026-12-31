@@ -36,6 +36,7 @@ export {
   useStartInPresets,
 } from './hooks';
 export { type InstanceLabel, instanceLabel } from './instanceLabel';
+export { InstancePart, type InstancePartScope, useSpectrumReader } from './instancePart';
 export { enumIndex, enumNorm, isOn } from './params';
 export type { CommandOutcome } from './store/remoteStore';
 export { parseEntryNumber, readoutNumber } from './valueEntry';
@@ -44,7 +45,6 @@ export { GenericView } from './views/GenericView';
 export { formatMeterDb, gainToDb, type MeterScale, meterUnit } from './zero/meterScale';
 export {
   type LevelFrame,
-  latestSpectrum,
   subscribeLevelFrames,
   subscribeMeterFrames,
 } from './zero/meterTicker';

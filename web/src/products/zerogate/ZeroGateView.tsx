@@ -246,7 +246,13 @@ function Visual({
   );
 }
 
-export function ZeroGateView() {
+/** Everything under the header. ZeroStrip shows it for a gate in its chain. */
+export function ZeroGatePanel({
+  extraChrome = 0,
+}: {
+  /** Height (px) of what else is on the screen above this: the faders get that much shorter. */
+  extraChrome?: number;
+}) {
   const { missing } = useActiveInstance();
   const fields = useLevelFieldIndex();
   const display = useParam('DISPLAY_MODE');
@@ -281,7 +287,7 @@ export function ZeroGateView() {
     //  and value boxes take about 215 px); the controls below scroll.
     const height = Math.max(
       120,
-      Math.min(260, Math.round(centerWidth * 0.42), viewportHeight - 215),
+      Math.min(260, Math.round(centerWidth * 0.42), viewportHeight - 215 - extraChrome),
     );
     const curveSize = Math.max(170, Math.min(height, Math.round(centerWidth * 0.48)));
     body = (
@@ -335,66 +341,72 @@ export function ZeroGateView() {
   }
 
   return (
-    <ControlScreen title="ZeroGate">
-      <Box
+    <Box
+      sx={{
+        flex: 1,
+        minHeight: 0,
+        overflowY: 'auto',
+        overscrollBehavior: 'contain',
+        scrollbarWidth: 'none',
+        '&::-webkit-scrollbar': { display: 'none' },
+        display: 'flex',
+        flexDirection: 'column',
+      }}
+    >
+      <Paper
+        elevation={2}
         sx={{
-          flex: 1,
-          minHeight: 0,
-          overflowY: 'auto',
-          overscrollBehavior: 'contain',
-          scrollbarWidth: 'none',
-          '&::-webkit-scrollbar': { display: 'none' },
+          p: 1.5,
+          flex: wide ? '0 0 auto' : '1 0 auto',
           display: 'flex',
           flexDirection: 'column',
+          gap: 1.5,
         }}
       >
-        <Paper
-          elevation={2}
+        <TopBar />
+        {/* Portrait: the height the screen leaves, whatever the rows in it take now. */}
+        <Box
+          ref={ref}
+          sx={{ flex: wide ? '0 0 auto' : '1 1 0' }}
+          style={{ minHeight: wide ? undefined : portrait.minHeight }}
+        >
+          {body}
+        </Box>
+        <Box
           sx={{
-            p: 1.5,
-            flex: wide ? '0 0 auto' : '1 0 auto',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 1.5,
+            borderTop: 1,
+            borderColor: 'divider',
+            pt: 1,
+            display: 'grid',
+            gridTemplateColumns: wide ? '1fr 1fr' : '1fr',
+            columnGap: 3,
           }}
         >
-          <TopBar />
-          {/* Portrait: the height the screen leaves, whatever the rows in it take now. */}
-          <Box
-            ref={ref}
-            sx={{ flex: wide ? '0 0 auto' : '1 1 0' }}
-            style={{ minHeight: wide ? undefined : portrait.minHeight }}
-          >
-            {body}
+          {!wide && scOn && <FilterRow kind="hpf" />}
+          {!wide && scOn && <FilterRow kind="lpf" />}
+          {/* The amounts on the left, the times on the right; one column in portrait. */}
+          <Box>
+            {wide && scOn && <FilterRow kind="hpf" />}
+            <RangeRow />
+            <HysteresisRow />
+            <KneeRow />
           </Box>
-          <Box
-            sx={{
-              borderTop: 1,
-              borderColor: 'divider',
-              pt: 1,
-              display: 'grid',
-              gridTemplateColumns: wide ? '1fr 1fr' : '1fr',
-              columnGap: 3,
-            }}
-          >
-            {!wide && scOn && <FilterRow kind="hpf" />}
-            {!wide && scOn && <FilterRow kind="lpf" />}
-            {/* The amounts on the left, the times on the right; one column in portrait. */}
-            <Box>
-              {wide && scOn && <FilterRow kind="hpf" />}
-              <RangeRow />
-              <HysteresisRow />
-              <KneeRow />
-            </Box>
-            <Box>
-              {wide && scOn && <FilterRow kind="lpf" />}
-              <AttackRow />
-              <HoldRow />
-              <ReleaseRow />
-            </Box>
+          <Box>
+            {wide && scOn && <FilterRow kind="lpf" />}
+            <AttackRow />
+            <HoldRow />
+            <ReleaseRow />
           </Box>
-        </Paper>
-      </Box>
+        </Box>
+      </Paper>
+    </Box>
+  );
+}
+
+export function ZeroGateView() {
+  return (
+    <ControlScreen title="ZeroGate">
+      <ZeroGatePanel />
     </ControlScreen>
   );
 }

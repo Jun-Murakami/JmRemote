@@ -15,6 +15,7 @@ import { zeroCompProduct } from './zerocomp';
 import { zeroEqProduct } from './zeroeq';
 import { zeroGateProduct } from './zerogate';
 import { zeroLimitProduct } from './zerolimit';
+import { zeroStripProduct } from './zerostrip';
 
 export const PRODUCTS: readonly ProductDefinition[] = [
   mixCompareProduct,
@@ -23,6 +24,7 @@ export const PRODUCTS: readonly ProductDefinition[] = [
   zeroCompProduct,
   zeroGateProduct,
   zeroEqProduct,
+  zeroStripProduct,
   testToneProduct,
   synth80FxProduct,
   synth80Product,

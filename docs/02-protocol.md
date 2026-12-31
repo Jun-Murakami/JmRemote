@@ -37,6 +37,7 @@
 
 - `v`: プロトコルバージョン（`1`）。
 - 受信上限: `/client` 側 JSON 最大 **64 KiB**・ネスト深さ **16**、`/plugin` 側 JSON 最大 **512 KiB**（Synth-80 の約 200 パラメータ登録を余裕で収容）・ネスト深さ **32**（`initialState` / `patch` に製品の状態 JSON を 2 段下に埋め込むため。C++ クライアントは埋め込む状態を 30 段までに制限する）。
+- 1 インスタンスの上限: パラメータ **1024** 個、`meterLayout.levelFields` **256** 項目、1 回の `param.update` の `changes` は **512** 件（C++ クライアントは分けて送る）。登録は C++ クライアントが上限で切り詰め、パラメータが多すぎる登録はハブが拒む。いちばん大きいのは ZeroStrip（公開パラメータ約 530、メーター 193 項目）で、そのために 2026-12-31 に 512 個・64 項目から広げた（それより前のハブは ZeroStrip を受け付けない）。
 - 重複キー: 送信側は出さない。受信側は拒否してよい（C++ クライアントは拒否する）。
 
 ---
@@ -426,7 +427,7 @@
 - 共通コマンド:
   - `ui.identify`（PC 側プラグイン UI の枠を点滅させてインスタンスを視覚識別）。
   - `param.parseText`（`{ paramId, text }` → `data: { value }`）。スマホの数値入力ボックスに打ち込んだ文字を、プラグインが自分の読み値の書き方で normalized（0..1）に直して返す。text は 1〜64 文字で、読み値と同じ書き方（単位は付けても省いてもよい、`4k` = 4000、ラベルのパラメータはラベル）。値は変えない：スマホがこの値を `param.begin` / `set` / `end` で設定する（Whole モードで上下の音色を一緒に動かすなど、スマホ側の操作子の作りがそのまま効く）。読めない文字・公開していないパラメータは `ok: false`（プラグインは `INVALID_ARGS`、クライアントが `INVALID_PAYLOAD` にまとめる）。iPlug2 アダプタが自分で答える（[04](04-plugin-integration.md)）。JUCE アダプタはまだ答えない。
-- 製品固有コマンド（例）: `mixcompare.selectTrack` (`{ trackId }`), `mixcompare.meteringReset`, `mixcompare.seek` (`{ positionSec }`。同じ位置でも毎回シークする。値が変わったときしか通知されないパラメータでは、ボタンを続けて押したときに 2 回目以降が効かないため), `zeroeq.resetAll`（引数は空の `{}` だけ。全 11 バンドの ON / FREQ / GAIN / Q / SLOPE をプラグイン画面の Reset All と同じ既定値へ戻す）, `synth.noteOn` / `synth.noteOff`（切断・タイムアウト時の自動 Note-Off 必須）。
+- 製品固有コマンド（例）: `mixcompare.selectTrack` (`{ trackId }`), `mixcompare.meteringReset`, `mixcompare.seek` (`{ positionSec }`。同じ位置でも毎回シークする。値が変わったときしか通知されないパラメータでは、ボタンを続けて押したときに 2 回目以降が効かないため), `zeroeq.resetAll`（引数は空の `{}` だけ。全 11 バンドの ON / FREQ / GAIN / Q / SLOPE をプラグイン画面の Reset All と同じ既定値へ戻す）, `zerostrip.insertEffect`（`{ slot, effect }`。`slot` は 0〜4、`effect` は `empty` / `gate` / `comp` / `eq` / `limit`）, `zerostrip.moveSlot`（`{ from, to }`。間のスロットは 1 つずつずれる）, `zerostrip.resetEq`（`{ slot }`。そのスロットの EQ だけを `zeroeq.resetAll` と同じ既定値へ戻す）, `synth.noteOn` / `synth.noteOff`（切断・タイムアウト時の自動 Note-Off 必須）。
 - 応答: `command.result`（`{ "id": "cmd-1", "ok": true, "data": {} }` または `{ "ok": false, "error": "COMMAND_FORBIDDEN" }`）。
 
 ---
@@ -446,7 +447,7 @@
 | `12` | 4 | `uint32` | `payloadBytes`（上限 `4096` bytes、実 WS フレーム長 `16 + payloadBytes` と一致必須） |
 
 - **FrameType `1` (Level/GR)**: `float32[]`（各要素の意味は `instance.snapshot` の `meterLayout.levelFields` に従う）。
-- **FrameType `2` (Spectrum256)**: `uint8[512]`（Pre 256 bin + Post 256 bin、`-100 dB .. 0 dB` を `0 .. 255` に線形量子化。`round((dB + 100) × 2.55)`、-100 以下と NaN は 0、0 以上は 255）。seq はレベルのフレームと同じカウンタを使う（受け手は 1 本の seq で順序を判定する）。C++ は `Client::sendSpectrum`（`jmremote::spectrumDbToByte` で量子化）、JUCE アダプタは `Product::readSpectrum` が新しいフレームのときだけ送る。ZeroEQ は表示しない側（ANALYZER_MODE が Pre だけなら Post）を 0 で埋め、モードが変わったときも 1 回送る（スマホ側の古い表示を消すため）。
+- **FrameType `2` (Spectrum256)**: `uint8[512]`（Pre 256 bin + Post 256 bin、`-100 dB .. 0 dB` を `0 .. 255` に線形量子化。`round((dB + 100) × 2.55)`、-100 以下と NaN は 0、0 以上は 255）。seq はレベルのフレームと同じカウンタを使う（受け手は 1 本の seq で順序を判定する）。C++ は `Client::sendSpectrum`（`jmremote::spectrumDbToByte` で量子化）、JUCE アダプタは `Product::readSpectrum` が新しいフレームのときだけ送る。ZeroEQ は表示しない側（ANALYZER_MODE が Pre だけなら Post）を 0 で埋め、モードが変わったときも 1 回送る（スマホ側の古い表示を消すため）。ZeroStrip は差さっている EQ の数だけ、この 512 bytes をスロットの順に並べて 1 フレームで送る（最大 5 つ = 2560 bytes。EQ が無いときは送らない）。
 - **短い時系列を FrameType `1` で送る（ZeroLimit の波形）**: フレームごとに個数の違うデータ（約 200Hz の波形 slice）は、`levelFields` に「個数」と固定数の枠を並べて送る（ZeroLimit: `wfCount`, `wfPeak0..11`, `wfGr0..11`）。受け手は `levelFields` の名前で位置を引き、毎フレーム漏らさず読む（スマホの `subscribeLevelFrames`。描画用の最新値だけを読む `subscribeMeterFrames` では取りこぼす）。FrameType `3`（ScopeWave）は予約のまま使っていない。
 
 ---

@@ -210,7 +210,7 @@
       "properties": {
         "levelFields": {
           "type": "array",
-          "maxItems": 64,
+          "maxItems": 256,
           "items": {
             "type": "string",
             "minLength": 1,
@@ -2206,6 +2206,128 @@
         }
       }
     },
+    "ZeroStripInsertEffectCommand": {
+      "title": "ZeroStripInsertEffectCommand",
+      "description": "ZeroStrip: puts an effect with its default settings into a slot, or empties the slot.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "instanceId",
+        "command",
+        "args"
+      ],
+      "properties": {
+        "instanceId": {
+          "$ref": "#/definitions/InstanceId"
+        },
+        "command": {
+          "type": "string",
+          "const": "zerostrip.insertEffect"
+        },
+        "args": {
+          "title": "ZeroStripInsertEffectArgs",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "slot",
+            "effect"
+          ],
+          "properties": {
+            "slot": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4
+            },
+            "effect": {
+              "type": "string",
+              "enum": [
+                "empty",
+                "gate",
+                "comp",
+                "eq",
+                "limit"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "ZeroStripMoveSlotCommand": {
+      "title": "ZeroStripMoveSlotCommand",
+      "description": "ZeroStrip: moves the effect of one slot to another place in the chain; the slots between shift by one.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "instanceId",
+        "command",
+        "args"
+      ],
+      "properties": {
+        "instanceId": {
+          "$ref": "#/definitions/InstanceId"
+        },
+        "command": {
+          "type": "string",
+          "const": "zerostrip.moveSlot"
+        },
+        "args": {
+          "title": "ZeroStripMoveSlotArgs",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "from",
+            "to"
+          ],
+          "properties": {
+            "from": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4
+            },
+            "to": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4
+            }
+          }
+        }
+      }
+    },
+    "ZeroStripResetEqCommand": {
+      "title": "ZeroStripResetEqCommand",
+      "description": "ZeroStrip: sets every band of the EQ in this slot back to its default.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "instanceId",
+        "command",
+        "args"
+      ],
+      "properties": {
+        "instanceId": {
+          "$ref": "#/definitions/InstanceId"
+        },
+        "command": {
+          "type": "string",
+          "const": "zerostrip.resetEq"
+        },
+        "args": {
+          "title": "ZeroStripResetEqArgs",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "slot"
+          ],
+          "properties": {
+            "slot": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4
+            }
+          }
+        }
+      }
+    },
     "CommandInvokePayload": {
       "title": "CommandInvokePayload",
       "oneOf": [
@@ -2301,6 +2423,15 @@
         },
         {
           "$ref": "#/definitions/Synth81zEditPartVoiceInSingleCommand"
+        },
+        {
+          "$ref": "#/definitions/ZeroStripInsertEffectCommand"
+        },
+        {
+          "$ref": "#/definitions/ZeroStripMoveSlotCommand"
+        },
+        {
+          "$ref": "#/definitions/ZeroStripResetEqCommand"
         }
       ]
     },
@@ -2387,7 +2518,7 @@
         },
         "params": {
           "type": "array",
-          "maxItems": 512,
+          "maxItems": 1024,
           "items": {
             "$ref": "#/definitions/ParamDescriptor"
           }
@@ -2867,7 +2998,7 @@
         },
         "params": {
           "type": "array",
-          "maxItems": 512,
+          "maxItems": 1024,
           "items": {
             "anyOf": [
               {

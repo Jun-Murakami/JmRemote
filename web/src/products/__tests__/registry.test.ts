@@ -21,6 +21,7 @@ import { ZeroCompView } from '../zerocomp/ZeroCompView';
 import { ZeroEqView } from '../zeroeq/ZeroEqView';
 import { ZeroGateView } from '../zerogate/ZeroGateView';
 import { ZeroLimitView } from '../zerolimit/ZeroLimitView';
+import { ZeroStripView } from '../zerostrip/ZeroStripView';
 
 describe('resolveProductView', () => {
   it('returns the product view for a registered pluginType', () => {
@@ -30,6 +31,7 @@ describe('resolveProductView', () => {
     expect(resolveProductView('zerocomp')).toBe(ZeroCompView);
     expect(resolveProductView('zerogate')).toBe(ZeroGateView);
     expect(resolveProductView('zeroeq')).toBe(ZeroEqView);
+    expect(resolveProductView('zerostrip')).toBe(ZeroStripView);
     expect(resolveProductView('testtone')).toBe(TestToneView);
     expect(resolveProductView('synth80fx')).toBe(Synth80FxView);
     expect(resolveProductView('synth80')).toBe(Synth80View);
@@ -88,6 +90,7 @@ describe('demoInstances', () => {
       'zeroeq',
       'zerogate',
       'zerolimit',
+      'zerostrip',
     ]);
     for (const demo of demoInstances) {
       const param = demo.createSnapshot().params.find((p) => p.id === 'BYPASS');

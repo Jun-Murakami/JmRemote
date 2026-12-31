@@ -88,10 +88,18 @@ function useSize<T extends HTMLElement>(
   return [setEl, size];
 }
 
-export function ZeroEqView() {
+/** Everything under the header. ZeroStrip shows it for an EQ in its chain. */
+export function ZeroEqPanel({
+  onResetAll,
+  takeTurns = false,
+}: {
+  onResetAll: () => void;
+  /** In landscape on a screen too low for both, ∨ / ∧ switch between the graph and the knobs
+   *  (without this the graph gets as low as it can, and then the page scrolls). */
+  takeTurns?: boolean;
+}) {
   const analyzer = useParam('ANALYZER_MODE');
   const range = useParam('EQ_DB_RANGE');
-  const invoke = useInvokeCommand();
   const { missing } = useActiveInstance();
   const [selected, setSelected] = useState<number | null>(null);
   // The knob rows can be closed (∧ / ∨ on the graph) to give the graph the whole screen.
@@ -125,6 +133,9 @@ export function ZeroEqView() {
     ? Math.max(wide ? MIN_GRAPH_H_WIDE : MIN_GRAPH_H, area.h - stripH - GAP - FIT_SLACK)
     : Math.max(MIN_GRAPH_H_WIDE, area.h - FIT_SLACK);
 
+  const knobsOnly =
+    takeTurns && wide && bandsOpen && area.h < MIN_GRAPH_H_WIDE + GAP + STRIP_HEIGHT;
+
   const graph = (
     <SpectrumGraph
       width={graphW}
@@ -135,7 +146,7 @@ export function ZeroEqView() {
       showPost={showPost}
       spectrumOn={spectrumOn}
       onToggleSpectrum={() => analyzer.commit(choiceNorm(spectrumOn ? 0 : 3, modeCount))}
-      onResetAll={() => invoke({ command: 'zeroeq.resetAll', args: {} })}
+      onResetAll={onResetAll}
       selected={selected}
       onSelect={setSelected}
       bandsOpen={bandsOpen}
@@ -144,72 +155,93 @@ export function ZeroEqView() {
     />
   );
   const fader = <OutputFader height={FADER_H} />;
+  // The meters beside the fader, where they are not beside the graph.
+  const metersAndFader = (
+    <Box sx={{ display: 'flex', alignItems: 'flex-start', flexShrink: 0 }}>
+      <Box sx={{ pt: `${OUTPUT_RAIL_TOP - METER_OVERHANG - METER_PAD}px` }}>
+        <OutputMeters height={FADER_H + METER_OVERHANG * 2} />
+      </Box>
+      {/* The fader column keeps room left of its rail: pull it in towards the meter. */}
+      <Box sx={{ width: FADER_W, ml: `${-FADER_PULL}px` }}>{fader}</Box>
+    </Box>
+  );
 
   return (
-    <ControlScreen title="ZeroEQ">
-      <Paper
-        elevation={2}
-        sx={{ flex: 1, minHeight: 0, p: 1, display: 'flex', flexDirection: 'column' }}
+    <Paper
+      elevation={2}
+      sx={{ flex: 1, minHeight: 0, p: 1, display: 'flex', flexDirection: 'column' }}
+    >
+      <Box
+        ref={areaRef}
+        sx={{
+          flex: 1,
+          minHeight: 0,
+          display: 'flex',
+          flexDirection: 'column',
+          gap: `${GAP}px`,
+          // Only a screen too low for even the smallest graph scrolls.
+          overflowY: 'auto',
+          overscrollBehavior: 'contain',
+          scrollbarWidth: 'none',
+          '&::-webkit-scrollbar': { display: 'none' },
+        }}
       >
-        <Box
-          ref={areaRef}
-          sx={{
-            flex: 1,
-            minHeight: 0,
-            display: 'flex',
-            flexDirection: 'column',
-            gap: `${GAP}px`,
-            // Only a screen too low for even the smallest graph scrolls.
-            overflowY: 'auto',
-            overscrollBehavior: 'contain',
-            scrollbarWidth: 'none',
-            '&::-webkit-scrollbar': { display: 'none' },
-          }}
-        >
-          {area.w > 0 &&
-            (wide ? (
-              <>
+        {area.w > 0 &&
+          (wide ? (
+            <>
+              {!knobsOnly && (
                 <Box sx={{ display: 'flex', gap: `${GAP}px`, alignItems: 'flex-start' }}>
                   {graph}
                   <OutputMeters height={graphH - 12} />
                 </Box>
-                {bandsOpen && (
-                  <Box
-                    ref={stripRef}
-                    sx={{
-                      display: 'flex',
-                      gap: `${GAP}px`,
-                      alignItems: 'flex-start',
-                      flexShrink: 0,
-                    }}
-                  >
-                    <BandColumns selected={selected} disabled={disabled} />
+              )}
+              {bandsOpen && (
+                <Box
+                  ref={stripRef}
+                  sx={{
+                    display: 'flex',
+                    gap: `${GAP}px`,
+                    alignItems: 'flex-start',
+                    flexShrink: 0,
+                  }}
+                >
+                  <BandColumns
+                    selected={selected}
+                    disabled={disabled}
+                    onShowGraph={knobsOnly ? toggleBands : undefined}
+                  />
+                  {knobsOnly ? (
+                    metersAndFader
+                  ) : (
                     <Box sx={{ width: FADER_W, flexShrink: 0 }}>{fader}</Box>
-                  </Box>
-                )}
-              </>
-            ) : (
-              <>
-                {graph}
-                {bandsOpen && (
-                  <Box
-                    ref={stripRef}
-                    sx={{ display: 'flex', gap: '6px', alignItems: 'flex-start', flexShrink: 0 }}
-                  >
-                    <BandColumns selected={selected} disabled={disabled} />
-                    <Box sx={{ display: 'flex', alignItems: 'flex-start', flexShrink: 0 }}>
-                      <Box sx={{ pt: `${OUTPUT_RAIL_TOP - METER_OVERHANG - METER_PAD}px` }}>
-                        <OutputMeters height={FADER_H + METER_OVERHANG * 2} />
-                      </Box>
-                      {/* The fader column keeps room left of its rail: pull it in towards the meter. */}
-                      <Box sx={{ width: FADER_W, ml: `${-FADER_PULL}px` }}>{fader}</Box>
-                    </Box>
-                  </Box>
-                )}
-              </>
-            ))}
-        </Box>
-      </Paper>
+                  )}
+                </Box>
+              )}
+            </>
+          ) : (
+            <>
+              {graph}
+              {bandsOpen && (
+                <Box
+                  ref={stripRef}
+                  sx={{ display: 'flex', gap: '6px', alignItems: 'flex-start', flexShrink: 0 }}
+                >
+                  <BandColumns selected={selected} disabled={disabled} />
+                  {metersAndFader}
+                </Box>
+              )}
+            </>
+          ))}
+      </Box>
+    </Paper>
+  );
+}
+
+export function ZeroEqView() {
+  const invoke = useInvokeCommand();
+  return (
+    <ControlScreen title="ZeroEQ">
+      <ZeroEqPanel onResetAll={() => invoke({ command: 'zeroeq.resetAll', args: {} })} />
     </ControlScreen>
   );
 }

@@ -302,7 +302,7 @@ const BandColumn = memo(function BandColumn({
   );
 });
 
-const HeaderColumn = memo(function HeaderColumn() {
+const HeaderColumn = memo(function HeaderColumn({ onShowGraph }: { onShowGraph?: () => void }) {
   const label = (text: string) => (
     <Box
       sx={{
@@ -328,7 +328,31 @@ const HeaderColumn = memo(function HeaderColumn() {
         gap: `${ROW_GAP}px`,
       }}
     >
-      <Box sx={{ height: TOGGLE_H }} />
+      <Box sx={{ height: TOGGLE_H }}>
+        {onShowGraph && (
+          <ButtonBase
+            aria-label="Show the graph"
+            onClick={onShowGraph}
+            sx={{
+              width: HEADER_W - 4,
+              height: TOGGLE_H,
+              borderRadius: '4px',
+              border: '1px solid rgba(255,255,255,0.12)',
+              color: 'text.secondary',
+              touchAction: 'manipulation',
+            }}
+          >
+            <Box
+              component="svg"
+              viewBox="0 0 24 24"
+              aria-hidden="true"
+              sx={{ width: 18, height: 18, fill: 'currentColor' }}
+            >
+              <path d="M7.41 15.41 12 10.83l4.59 4.58L18 14l-6-6-6 6z" />
+            </Box>
+          </ButtonBase>
+        )}
+      </Box>
       {label('Gain')}
       {label('Freq')}
       {label('Q')}
@@ -340,9 +364,12 @@ const HeaderColumn = memo(function HeaderColumn() {
 export function BandColumns({
   selected,
   disabled,
+  onShowGraph,
 }: {
   selected: number | null;
   disabled: boolean;
+  /** Set while the graph is not on the screen: draws the button (∧) that brings it back. */
+  onShowGraph?: () => void;
 }) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   // One justified effect: brings the band touched on the graph into view (DOM scroll, external).
@@ -353,7 +380,7 @@ export function BandColumns({
   }, [selected]);
   return (
     <Box sx={{ display: 'flex', flex: 1, minWidth: 0 }}>
-      <HeaderColumn />
+      <HeaderColumn onShowGraph={onShowGraph} />
       <Box
         ref={scrollRef}
         sx={{

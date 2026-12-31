@@ -195,7 +195,7 @@ function curveStates(params: Readonly<Record<string, ParamDescriptor>>): BandCur
 }
 
 /** Plugin-side changes for the Reset All command. */
-function resetChanges(): { id: string; value: number }[] {
+export function resetChanges(): { id: string; value: number }[] {
   return BANDS.flatMap((d) => [
     { id: bandParamId.on(d.index), value: d.defaultOn ? 1 : 0 },
     { id: bandParamId.freq(d.index), value: FREQ.toNorm(d.defaultHz) },

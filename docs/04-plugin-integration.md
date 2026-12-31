@@ -30,7 +30,7 @@ JmRemote/cpp/
       ClientImpl.cpp          # 接続・再接続・送信キュー・ハブ発見（hub.json）
     tests/                    # CTest。protocol/fixtures を直接読む
   adapters/
-    juce/                     # MixCompare / ZeroEQ / ZeroComp / ZeroLimit / ZeroGate / TinyVU / TestTone 用
+    juce/                     # MixCompare / ZeroEQ / ZeroComp / ZeroLimit / ZeroGate / ZeroStrip / TinyVU / TestTone 用
       JuceRemoteBridge.h/.cpp
     iplug2/                   # Synth-80 / Synth81Z 用
       IPlug2RemoteBridge.h/.cpp
@@ -88,7 +88,7 @@ JmRemote/cpp/
   - `param.end` → `param->endChangeGesture()`
 - 操作元の `clientId` をパラメータごとに記録し、次の変更通知（30Hz）で、そのパラメータの変更にだけ `originClientId` を付与する。記録は値が変わらなくても通知のたびに消す（iPlug2 アダプタの `pendingOrigin` と同じ）。スマホは自分の ID が付いた通知を自分の操作のこだまとして捨てるので、記録が残るとプラグイン側の次の変更がスマホに届かなくなる（以前は全パラメータで 1 つの記録を持ち、同じ値の `param.set` では消えず、ON / OFF がスマホとプラグインで逆に見えることがあった）。
 
-### バイパス（JUCE の 7 製品共通）
+### バイパス（JUCE の 8 製品共通）
 スマホの一覧と操作画面のボタンと、DAW のバイパスが、同じパラメータ `BYPASS`（Bool、既定 Off）を動かす。スマホとハブはこの ID だけを見るので、ボタンを出したい製品はこの ID のパラメータを公開する（公開しない製品にはボタンが出ない）。
 
 - `AudioProcessor::getBypassParameter()` でこのパラメータを返す。これで VST3 は `kIsBypass`、CLAP は `CLAP_PARAM_IS_BYPASS`、AU と AAX もそれぞれのバイパスとして DAW に見える。**LV2 では `nullptr` を返す**（LV2 のラッパーは `lv2:enabled` の値を毎ブロック書き込むので、スマホからの操作が打ち消される）。その場合もふつうのパラメータとしては残る。
@@ -168,6 +168,15 @@ JmRemote/cpp/
 - メーターは ZeroComp と同じ 36 項目と、`grDb` の次の `detectorDb`（しきい値と比べているレベル。無音は -120 dB）の計 37。ゲートは入力メーターの値ではなく、サイドチェーンとフィルターを通った検波の値で開閉するので、カーブの点はこの値で描く。範囲は -80 dB まで（ほかの Zero シリーズは -30 か -60 dB まで）。
 - 状態と固有コマンドはない。
 - ビルド: `ZEROGATE_ENABLE_REMOTE`（既定 ON）。
+
+### ZeroStrip（JUCE。8 製品目）
+- 5 つのスロットに Gate・Comp・EQ・Limit（それぞれ ZeroGate・ZeroComp・ZeroEQ・ZeroLimit と同じ音声処理）を差す。1 台のエフェクトを「ユニット」と呼び、4 種 × 5 台の 20 台ぶんのパラメータを最初から持つ。
+- **パラメータはスロットではなくユニットに付く**：`GATE1_THRESHOLD`・`EQ2_BAND0_FREQ` のように、`<種類><番号>_` の後ろは元の製品の ID と同じ。並べ替えても、描いたオートメーションは同じエフェクトを動かす。`SLOT_1`〜`SLOT_5` の値は 0 = Empty、1〜5 = Gate、6〜10 = Comp、11〜15 = EQ、16〜20 = Limit。同じユニットが 2 つのスロットにあるときは前の方だけが効く（後ろは空とみなす）。
+- 公開パラメータは、全体の `BYPASS` / `OUTPUT_GAIN` / `VU_REFERENCE`、スロット、全ユニットの分で約 530。画面だけの `ACTIVE_SLOT` と EQ の下段の開閉、変えられない EQ の `TYPE` は出さない。
+- メーターは 193 項目：`vuL` / `vuR`（出力の後の RMS、dBFS。TinyVU と同じ測り方）、`vuChannels`（1 = モノラル）、続けてスロットごとに `s1.`〜`s5.` を頭に付けた 38 項目（`unit` = 差さっているユニットの番号、空は -1。あとは ZeroGate と同じ並び。EQ と空のスロットの余る項目は 0）。
+- スペクトラムは EQ ごと（[02](02-protocol.md) §5）。
+- 差し替えと並べ替えは固有コマンドで行う（[02](02-protocol.md) §4）。`SLOT_n` を 1 つずつ書くと、途中で同じユニットが 2 か所に入るため。空いている一番小さい番号のユニットを既定値にして差すのもプラグイン側。スマホから差しても、プラグイン画面で開いているスロットは変わらない。
+- ビルド: `ZEROSTRIP_ENABLE_REMOTE`（既定 ON）。
 
 ---
 

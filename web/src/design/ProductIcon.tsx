@@ -12,6 +12,7 @@ import zerocomp from './productIcons/zerocomp.png';
 import zeroeq from './productIcons/zeroeq.png';
 import zerogate from './productIcons/zerogate.png';
 import zerolimit from './productIcons/zerolimit.png';
+import zerostrip from './productIcons/zerostrip.png';
 
 export const productIcons: ReadonlyMap<string, string> = new Map([
   ['mixcompare', mixcompare],
@@ -24,6 +25,7 @@ export const productIcons: ReadonlyMap<string, string> = new Map([
   ['zeroeq', zeroeq],
   ['zerogate', zerogate],
   ['zerolimit', zerolimit],
+  ['zerostrip', zerostrip],
 ]);
 
 /**

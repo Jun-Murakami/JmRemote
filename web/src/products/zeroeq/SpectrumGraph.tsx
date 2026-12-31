@@ -2,11 +2,11 @@ import Box from '@mui/material/Box';
 import ButtonBase from '@mui/material/ButtonBase';
 import { memo, useEffect, useLayoutEffect, useRef } from 'react';
 import {
-  latestSpectrum,
   type ParamAccess,
   subscribeMeterFrames,
   subscribeParamChanges,
   useParamAccess,
+  useSpectrumReader,
 } from '../../core';
 import { spectrumByteToDb } from '../../protocol/types';
 import {
@@ -377,6 +377,7 @@ export const SpectrumGraph = memo(function SpectrumGraph({
   const spectrumRef = useRef<HTMLCanvasElement | null>(null);
   const eqRef = useRef<HTMLCanvasElement | null>(null);
   const access = useParamAccess();
+  const readSpectrum = useSpectrumReader();
   const eqDbMax = EQ_DB_RANGES[rangeIndex] ?? 12;
 
   // The props the frame callbacks read (they are set up once per size).
@@ -401,14 +402,14 @@ export const SpectrumGraph = memo(function SpectrumGraph({
     let last: Uint8Array | null = null;
     spectrumDirty.current = true;
     return subscribeMeterFrames(() => {
-      const spectrum = latestSpectrum();
+      const spectrum = readSpectrum();
       if (!spectrumDirty.current && spectrum === last) return;
       spectrumDirty.current = false;
       last = spectrum;
       const ctx = prepare(spectrumRef.current, width, height);
       if (ctx) drawSpectrum(ctx, geometry, spectrum, live.current.showPre, live.current.showPost);
     });
-  }, [width, height]);
+  }, [width, height, readSpectrum]);
 
   // EQ curves and nodes: drawn on the next animation frame after a band's parameter changes
   // (store subscription, external system) or at once when the span, selection or size changes.

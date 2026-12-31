@@ -114,7 +114,10 @@ export type CommandInvokePayload =
   | Synth81ZStepPartVoiceCommand
   | Synth81ZLoadPartVoiceCommand
   | Synth81ZCapturePartVoiceCommand
-  | Synth81ZEditPartVoiceInSingleCommand;
+  | Synth81ZEditPartVoiceInSingleCommand
+  | ZeroStripInsertEffectCommand
+  | ZeroStripMoveSlotCommand
+  | ZeroStripResetEqCommand;
 /**
  * Synth-80 のプリセットのライブラリ相対パス（例 "- valsound/Bass/BS_Big01.80p"）。組み込み Init は "builtin:init"。プラグインがライブラリの外を指すパスを拒む。
  */
@@ -241,7 +244,7 @@ export interface PluginRegisterPayload {
   capabilities: string[];
   meterLayout: MeterLayout;
   /**
-   * @maxItems 512
+   * @maxItems 1024
    */
   params: ParamDescriptor[];
   initialState: JsonObject;
@@ -250,7 +253,7 @@ export interface MeterLayout {
   /**
    * FrameType 1 の float32 配列の各要素の意味（順序どおり）。
    *
-   * @maxItems 64
+   * @maxItems 256
    */
   levelFields: string[];
   spectrumBins: number;
@@ -848,6 +851,41 @@ export interface Synth81ZEditPartVoiceInSingleArgs {
   part: number;
 }
 /**
+ * ZeroStrip: puts an effect with its default settings into a slot, or empties the slot.
+ */
+export interface ZeroStripInsertEffectCommand {
+  instanceId: InstanceId;
+  command: 'zerostrip.insertEffect';
+  args: ZeroStripInsertEffectArgs;
+}
+export interface ZeroStripInsertEffectArgs {
+  slot: number;
+  effect: 'empty' | 'gate' | 'comp' | 'eq' | 'limit';
+}
+/**
+ * ZeroStrip: moves the effect of one slot to another place in the chain; the slots between shift by one.
+ */
+export interface ZeroStripMoveSlotCommand {
+  instanceId: InstanceId;
+  command: 'zerostrip.moveSlot';
+  args: ZeroStripMoveSlotArgs;
+}
+export interface ZeroStripMoveSlotArgs {
+  from: number;
+  to: number;
+}
+/**
+ * ZeroStrip: sets every band of the EQ in this slot back to its default.
+ */
+export interface ZeroStripResetEqCommand {
+  instanceId: InstanceId;
+  command: 'zerostrip.resetEq';
+  args: ZeroStripResetEqArgs;
+}
+export interface ZeroStripResetEqArgs {
+  slot: number;
+}
+/**
  * sys.ping への応答。id は ping と同じ。
  */
 export interface SysPongMessage {
@@ -1071,7 +1109,7 @@ export interface InstanceSnapshotPayload {
   compact: boolean;
   meterLayout: MeterLayout;
   /**
-   * @maxItems 512
+   * @maxItems 1024
    */
   params: (ParamDescriptor | ParamValue)[];
   state: JsonObject;

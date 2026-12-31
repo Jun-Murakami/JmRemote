@@ -31,6 +31,8 @@ pub const BINARY_MAGIC: [u8; 2] = [0x4A, 0x4D]; // "JM"
 pub const BINARY_HEADER_BYTES: usize = 16;
 pub const MAX_BINARY_PAYLOAD_BYTES: usize = 4096;
 pub const MAX_ID_CHARS: usize = 64;
+/// Most parameters one plugin may register (ZeroStrip exposes more than 500).
+pub const MAX_PARAMS: usize = 1024;
 
 // ---------------------------------------------------------------------------------------------
 // Error codes
@@ -423,7 +425,7 @@ impl PluginToHub {
                 require(p.min_v >= 1 && p.min_v <= p.max_v)?;
                 require(valid_id(&p.instance_id) && !p.plugin_type.is_empty())?;
                 require(valid_track(&p.track_name, p.track_color.as_deref()))?;
-                require(p.params.len() <= 512)?;
+                require(p.params.len() <= MAX_PARAMS)?;
                 for d in &p.params {
                     require(valid_id(&d.id))?;
                     require(validate_normalized(d.value).is_some())?;
@@ -914,6 +916,9 @@ pub const ALLOWED_COMMANDS: &[&str] = &[
     "synth81z.loadPartVoice",
     "synth81z.capturePartVoice",
     "synth81z.editPartVoiceInSingle",
+    "zerostrip.insertEffect",
+    "zerostrip.moveSlot",
+    "zerostrip.resetEq",
 ];
 
 pub fn is_allowed_command(cmd: &str) -> bool {
@@ -1112,6 +1117,28 @@ fn args_of<T: serde::de::DeserializeOwned>(args: &Value) -> Result<T, DecodeErro
     serde_json::from_value(args.clone()).map_err(|_| DecodeError::Invalid)
 }
 
+const ZERO_STRIP_SLOTS: i64 = 5;
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ZeroStripInsertEffectArgs {
+    slot: i64,
+    effect: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ZeroStripMoveSlotArgs {
+    from: i64,
+    to: i64,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ZeroStripResetEqArgs {
+    slot: i64,
+}
+
 /// Longest `positionSec` the schema allows (a day).
 const MAX_SEEK_SEC: f64 = 86_400.0;
 
@@ -1166,6 +1193,27 @@ impl CommandInvokePayload {
                 require(
                     a.position_sec.is_finite() && (0.0..=MAX_SEEK_SEC).contains(&a.position_sec),
                 )
+            }
+            "zerostrip.insertEffect" => {
+                let a: ZeroStripInsertEffectArgs = args_of(&self.args)?;
+                require(
+                    (0..ZERO_STRIP_SLOTS).contains(&a.slot)
+                        && matches!(
+                            a.effect.as_str(),
+                            "empty" | "gate" | "comp" | "eq" | "limit"
+                        ),
+                )
+            }
+            "zerostrip.moveSlot" => {
+                let a: ZeroStripMoveSlotArgs = args_of(&self.args)?;
+                require(
+                    (0..ZERO_STRIP_SLOTS).contains(&a.from)
+                        && (0..ZERO_STRIP_SLOTS).contains(&a.to),
+                )
+            }
+            "zerostrip.resetEq" => {
+                let a: ZeroStripResetEqArgs = args_of(&self.args)?;
+                require((0..ZERO_STRIP_SLOTS).contains(&a.slot))
             }
             "synth80.loadPatch" | "synth80.addRecent" => {
                 let a: Synth80PathArgs = args_of(&self.args)?;

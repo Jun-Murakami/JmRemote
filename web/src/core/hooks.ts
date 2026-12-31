@@ -9,6 +9,7 @@ import type {
   ParamDescriptor,
   PublicInstanceInfo,
 } from '../protocol/types';
+import { useInstancePart } from './instancePart';
 import { switchScreen } from './screenTransition';
 import { type CommandOutcome, useRemoteStore } from './store/remoteStore';
 
@@ -27,7 +28,8 @@ export interface ParamControl {
 }
 
 /** One parameter of the open instance. Re-renders only when that parameter changes. */
-export function useParam(paramId: string): ParamControl {
+export function useParam(id: string): ParamControl {
+  const paramId = useInstancePart().paramPrefix + id;
   const param = useRemoteStore((s) => s.params[paramId]);
   const beginParam = useRemoteStore((s) => s.beginParam);
   const setParam = useRemoteStore((s) => s.setParam);
@@ -56,9 +58,10 @@ export function useParam(paramId: string): ParamControl {
  * `select` must return a primitive or a stable reference.
  */
 export function useParamSelect<T>(
-  paramId: string,
+  id: string,
   select: (param: ParamDescriptor | undefined) => T,
 ): T {
+  const paramId = useInstancePart().paramPrefix + id;
   return useRemoteStore((s) => select(s.params[paramId]));
 }
 
@@ -79,23 +82,25 @@ export interface ParamAccess {
  * from useParam; this does not subscribe to anything.
  */
 export function useParamAccess(): ParamAccess {
+  const { paramPrefix } = useInstancePart();
   const beginParam = useRemoteStore((s) => s.beginParam);
   const setParam = useRemoteStore((s) => s.setParam);
   const endParam = useRemoteStore((s) => s.endParam);
   return useMemo(
     () => ({
-      get: (paramId: string) => useRemoteStore.getState().params[paramId],
-      commit: (paramId: string, norm: number) => {
+      get: (id: string) => useRemoteStore.getState().params[paramPrefix + id],
+      commit: (id: string, norm: number) => {
         if (useRemoteStore.getState().activeInstanceMissing) return;
+        const paramId = paramPrefix + id;
         beginParam(paramId);
         setParam(paramId, norm);
         endParam(paramId);
       },
-      begin: beginParam,
-      set: setParam,
-      end: endParam,
+      begin: (id: string) => beginParam(paramPrefix + id),
+      set: (id: string, norm: number) => setParam(paramPrefix + id, norm),
+      end: (id: string) => endParam(paramPrefix + id),
     }),
-    [beginParam, setParam, endParam],
+    [paramPrefix, beginParam, setParam, endParam],
   );
 }
 
@@ -163,8 +168,15 @@ export function useInstanceStateValue(key: string): unknown {
  * look fields up by name, so a plugin build with more or fewer fields still works.
  */
 export function useLevelFieldIndex(): Readonly<Record<string, number>> {
+  const { levelPrefix } = useInstancePart();
   const fields = useRemoteStore((s) => s.snapshot?.meterLayout.levelFields);
-  return useMemo(() => Object.fromEntries((fields ?? []).map((name, i) => [name, i])), [fields]);
+  return useMemo(() => {
+    const index: Record<string, number> = {};
+    (fields ?? []).forEach((name, i) => {
+      if (name.startsWith(levelPrefix)) index[name.slice(levelPrefix.length)] = i;
+    });
+    return index;
+  }, [fields, levelPrefix]);
 }
 
 /** Sends a product command (`command.invoke`) to the open instance. */

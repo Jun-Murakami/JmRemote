@@ -35,6 +35,9 @@ const GRID_GAP = 8;
 const TITLE_H = ZERO_METER_BARS_TOP - ZERO_FADER_RAIL_TOP;
 /** Under the bars: the meters' mode button. Under a fader's rail: room for its thumb. */
 const BELOW_BARS = 36;
+/** The faders and meters: on a lower screen the page scrolls. */
+const MIN_AREA_H = 300;
+const MIN_AREA_H_BELOW_STRIP = 200;
 
 function useSize<T extends HTMLElement>(): [React.RefObject<T | null>, { w: number; h: number }] {
   const ref = useRef<T | null>(null);
@@ -172,50 +175,69 @@ function LinkButton() {
   );
 }
 
-export function ZeroLimitView() {
+/** Everything under the header. ZeroStrip shows it for a limiter in its chain. */
+export function ZeroLimitPanel({
+  extraChrome = 0,
+}: {
+  /** Height (px) of what else is on the screen above this: the meters may get that much shorter. */
+  extraChrome?: number;
+}) {
   const [areaRef, area] = useSize<HTMLDivElement>();
 
   const barHeight = Math.max(120, area.h - ZERO_METER_BARS_TOP - BELOW_BARS);
   const centerWidth = Math.max(120, area.w - FADER_COLUMN * 2 - GRID_GAP * 2);
 
   return (
-    <ControlScreen title="ZeroLimit">
-      <Box
-        sx={{
-          flex: 1,
-          minHeight: 0,
-          overflowY: 'auto',
-          overscrollBehavior: 'contain',
-          scrollbarWidth: 'none',
-          '&::-webkit-scrollbar': { display: 'none' },
-          display: 'flex',
-          flexDirection: 'column',
-        }}
+    <Box
+      sx={{
+        flex: 1,
+        minHeight: 0,
+        overflowY: 'auto',
+        overscrollBehavior: 'contain',
+        scrollbarWidth: 'none',
+        '&::-webkit-scrollbar': { display: 'none' },
+        display: 'flex',
+        flexDirection: 'column',
+      }}
+    >
+      <Paper
+        elevation={2}
+        sx={{ p: 1.5, flex: '1 0 auto', display: 'flex', flexDirection: 'column', gap: 1.5 }}
       >
-        <Paper
-          elevation={2}
-          sx={{ p: 1.5, flex: '1 0 auto', display: 'flex', flexDirection: 'column', gap: 1.5 }}
+        <Box
+          ref={areaRef}
+          sx={{
+            flex: '1 1 0',
+            minHeight: Math.max(MIN_AREA_H_BELOW_STRIP, MIN_AREA_H - extraChrome),
+            position: 'relative',
+          }}
         >
-          <Box ref={areaRef} sx={{ flex: '1 1 0', minHeight: 300, position: 'relative' }}>
-            {area.w > 0 && (
-              <Box
-                sx={{
-                  display: 'grid',
-                  gridTemplateColumns: `${FADER_COLUMN}px 1fr ${FADER_COLUMN}px`,
-                  gap: `${GRID_GAP}px`,
-                  alignItems: 'flex-start',
-                }}
-              >
-                <LinkButton />
-                <GainFader title="THRESHOLD" fader="threshold" height={barHeight} />
-                <MeterCenter width={centerWidth} height={barHeight} />
-                <GainFader title="OUTPUT" fader="output" height={barHeight} />
-              </Box>
-            )}
-          </Box>
-          <ControlsPanel />
-        </Paper>
-      </Box>
+          {area.w > 0 && (
+            <Box
+              sx={{
+                display: 'grid',
+                gridTemplateColumns: `${FADER_COLUMN}px 1fr ${FADER_COLUMN}px`,
+                gap: `${GRID_GAP}px`,
+                alignItems: 'flex-start',
+              }}
+            >
+              <LinkButton />
+              <GainFader title="THRESHOLD" fader="threshold" height={barHeight} />
+              <MeterCenter width={centerWidth} height={barHeight} />
+              <GainFader title="OUTPUT" fader="output" height={barHeight} />
+            </Box>
+          )}
+        </Box>
+        <ControlsPanel />
+      </Paper>
+    </Box>
+  );
+}
+
+export function ZeroLimitView() {
+  return (
+    <ControlScreen title="ZeroLimit">
+      <ZeroLimitPanel />
     </ControlScreen>
   );
 }

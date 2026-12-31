@@ -28,7 +28,7 @@
 //     deep); otherwise initialState / data fall back to {} and a state.update is not sent;
 //   - trackColor is accepted as "#rrggbb" in any case and sent in lower case; anything else is
 //     treated as "no colour" (the field is omitted);
-//   - array maxItems: capabilities 32, levelFields 64, labels 128, params 512 (extra items
+//   - array maxItems: capabilities 32, levelFields 256, labels 128, params 1024 (extra items
 //     are dropped); param.update changes are split into messages of at most 512;
 //   - a command.result error code that is not one of the schema's ErrorCode values is sent
 //     as "INVALID_PAYLOAD".

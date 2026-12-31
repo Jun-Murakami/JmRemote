@@ -172,6 +172,38 @@ std::map<std::string, HubExpectation> hubToPluginExpectations() {
         CHECK_EQ(m->command, std::string("zeroeq.resetAll"));
         CHECK_EQ(m->argsJson, std::string("{}"));
     };
+    e["command.invoke.zerostrip-insert-effect.json"] = [](const HubToPluginMessage& msg) {
+        const auto* m = as<CommandInvokeMessage>(msg);
+        REQUIRE(m != nullptr);
+        CHECK_EQ(m->id, std::string("cmd-85"));
+        CHECK_EQ(m->instanceId, kInstanceId);
+        CHECK_EQ(m->command, std::string("zerostrip.insertEffect"));
+        CHECK_EQ(m->argsJson, std::string(R"({"slot":4,"effect":"gate"})"));
+    };
+    e["command.invoke.zerostrip-insert-empty.json"] = [](const HubToPluginMessage& msg) {
+        const auto* m = as<CommandInvokeMessage>(msg);
+        REQUIRE(m != nullptr);
+        CHECK_EQ(m->id, std::string("cmd-86"));
+        CHECK_EQ(m->instanceId, kInstanceId);
+        CHECK_EQ(m->command, std::string("zerostrip.insertEffect"));
+        CHECK_EQ(m->argsJson, std::string(R"({"slot":0,"effect":"empty"})"));
+    };
+    e["command.invoke.zerostrip-move-slot.json"] = [](const HubToPluginMessage& msg) {
+        const auto* m = as<CommandInvokeMessage>(msg);
+        REQUIRE(m != nullptr);
+        CHECK_EQ(m->id, std::string("cmd-87"));
+        CHECK_EQ(m->instanceId, kInstanceId);
+        CHECK_EQ(m->command, std::string("zerostrip.moveSlot"));
+        CHECK_EQ(m->argsJson, std::string(R"({"from":0,"to":3})"));
+    };
+    e["command.invoke.zerostrip-reset-eq.json"] = [](const HubToPluginMessage& msg) {
+        const auto* m = as<CommandInvokeMessage>(msg);
+        REQUIRE(m != nullptr);
+        CHECK_EQ(m->id, std::string("cmd-88"));
+        CHECK_EQ(m->instanceId, kInstanceId);
+        CHECK_EQ(m->command, std::string("zerostrip.resetEq"));
+        CHECK_EQ(m->argsJson, std::string(R"({"slot":2})"));
+    };
     e["command.invoke.synth80-load-patch.json"] = [](const HubToPluginMessage& msg) {
         const auto* m = as<CommandInvokeMessage>(msg);
         REQUIRE(m != nullptr);
@@ -499,6 +531,10 @@ std::map<std::string, std::vector<std::string>> hubToPluginCallbackExpectations(
     e["command.invoke.metering-reset.json"] = { R"(command:cmd-5:mixcompare.meteringReset:{"type":"peak"})" };
     e["command.invoke.seek.json"] = { R"(command:cmd-11:mixcompare.seek:{"positionSec":32.5})" };
     e["command.invoke.zeroeq-reset-all.json"] = { "command:cmd-4:zeroeq.resetAll:{}" };
+    e["command.invoke.zerostrip-insert-effect.json"] = { R"(command:cmd-85:zerostrip.insertEffect:{"slot":4,"effect":"gate"})" };
+    e["command.invoke.zerostrip-insert-empty.json"] = { R"(command:cmd-86:zerostrip.insertEffect:{"slot":0,"effect":"empty"})" };
+    e["command.invoke.zerostrip-move-slot.json"] = { R"(command:cmd-87:zerostrip.moveSlot:{"from":0,"to":3})" };
+    e["command.invoke.zerostrip-reset-eq.json"] = { R"(command:cmd-88:zerostrip.resetEq:{"slot":2})" };
     e["command.invoke.synth80-load-tone.json"] = {
         R"(command:cmd-22:synth80.loadTone:{"path":"Pad & Strings/PD Glass.80p","source":"lower","slot":"upper"})"
     };
@@ -1281,6 +1317,25 @@ TEST_CASE(param_update_options_and_splitting) {
     const auto& display = doc->find("payload")->find("changes")->items()[0].find("displayText")->asString();
     CHECK_EQ(utf8Length(display), 64u);
     CHECK_EQ(display, longText.substr(0, 64 * 3));
+}
+
+TEST_CASE(register_keeps_a_large_product_whole) {
+    // ZeroStrip: more than 500 parameters and close to 200 meter fields. None may be cut off.
+    auto reg = mixCompareRegistration();
+    const auto prototype = reg.params.at(0);
+    reg.params.clear();
+    for (int i = 0; i < 600; ++i) {
+        reg.params.push_back(prototype);
+        reg.params.back().id = "PARAM_" + std::to_string(i);
+    }
+    reg.meterLayout.levelFields.clear();
+    for (int i = 0; i < 200; ++i) reg.meterLayout.levelFields.push_back("field" + std::to_string(i));
+    const auto out = encodePluginRegister(reg, kLocalSecret);
+    REQUIRE(out.has_value());
+    const auto doc = parseJson(*out);
+    REQUIRE(doc.has_value());
+    CHECK_EQ(doc->find("payload")->find("params")->items().size(), 600u);
+    CHECK_EQ(doc->find("payload")->find("meterLayout")->find("levelFields")->items().size(), 200u);
 }
 
 TEST_CASE(register_sanitizes_caller_data) {
