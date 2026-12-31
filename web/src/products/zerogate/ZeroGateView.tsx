@@ -149,7 +149,6 @@ function ThresholdWaveform({ width, height }: { width: number; height: number })
 
 function Curve({ width, height }: { width: number; height: number }) {
   const fields = useLevelFieldIndex();
-  const readers = useMemo(() => zeroIoReaders(fields, METER_RANGE), [fields]);
   const readDetector = useMemo<MeterReader>(() => {
     const index = fields.detectorDb;
     return (levels: LevelFrame) => {
@@ -170,7 +169,6 @@ function Curve({ width, height }: { width: number; height: number }) {
       hysteresisDb={HYSTERESIS.fromNorm(value(useParam('HYSTERESIS_DB'), 0.25))}
       kneeDb={KNEE.fromNorm(value(useParam('KNEE_DB'), 0.25))}
       readDetector={readDetector}
-      readReduction={readers.gr}
     />
   );
 }

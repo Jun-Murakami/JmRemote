@@ -2,17 +2,12 @@ import Box from '@mui/material/Box';
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { type MeterReader, meterUnit, subscribeMeterFrames } from '../../core';
 import { prepareCanvas } from '../zerocomp/CurveGraph';
-import {
-  type GateCurve,
-  gateDotDb,
-  gateReductionDb,
-  LEVEL_SCALE,
-  THRESHOLD_OFF_DB,
-} from './params';
+import { type GateCurve, gateReductionDb, LEVEL_SCALE, THRESHOLD_OFF_DB } from './params';
 
 // ZeroGate's CURVE (RatioGraph.tsx): input → output in dB from -80 to 0 on both axes, the 1:1 line,
 // the static curve, the threshold and (fainter) the level it closes at, and a dot at the detector's
-// level: on the curve while the gate turns down, on the 1:1 line while it is open.
+// level, always on the curve as in ZeroComp. The real reduction lags behind the level (attack, hold,
+// release) and would take the dot off the curve; the GR meter shows it.
 //
 // Two stacked canvases, as ZeroComp's: the graph for the size and the parameters, the dot on the
 // shared animation loop.
@@ -23,9 +18,8 @@ export interface CurveGraphProps extends GateCurve {
   width: number;
   height: number;
   hysteresisDb: number;
-  /** The detector's level and the reduction, in dB. Keep them stable. */
+  /** The detector's level (dB). Keep it stable. */
   readDetector: MeterReader;
-  readReduction: MeterReader;
 }
 
 export function CurveGraph({
@@ -38,11 +32,10 @@ export function CurveGraph({
   kneeDb,
   hysteresisDb,
   readDetector,
-  readReduction,
 }: CurveGraphProps) {
   const graphRef = useRef<HTMLCanvasElement | null>(null);
   const dotRef = useRef<HTMLCanvasElement | null>(null);
-  const lastRef = useRef({ detectorDb: MIN_DB as number, grDb: 0 });
+  const lastRef = useRef<number>(MIN_DB);
 
   useLayoutEffect(() => {
     const ctx = prepareCanvas(graphRef.current, width, height);
@@ -107,13 +100,14 @@ export function CurveGraph({
   // the curve when a parameter changes.
   useEffect(() => {
     const curve = { duck, thresholdDb, ratio, rangeDb, kneeDb };
-    const draw = (detectorDb: number, grDb: number) => {
+    const draw = (detectorDb: number) => {
       const ctx = prepareCanvas(dotRef.current, width, height);
       if (!ctx) return;
       ctx.clearRect(0, 0, width, height);
       if (!(detectorDb > MIN_DB)) return;
       const dotX = meterUnit(LEVEL_SCALE, detectorDb) * width;
-      const dotY = height - meterUnit(LEVEL_SCALE, gateDotDb(detectorDb, grDb, curve)) * height;
+      const outDb = detectorDb - gateReductionDb(detectorDb, curve);
+      const dotY = height - meterUnit(LEVEL_SCALE, outDb) * height;
       ctx.fillStyle = 'rgba(0,0,0,0.6)';
       ctx.beginPath();
       ctx.arc(dotX, dotY, 6, 0, Math.PI * 2);
@@ -123,16 +117,14 @@ export function CurveGraph({
       ctx.arc(dotX, dotY, 4, 0, Math.PI * 2);
       ctx.fill();
     };
-    draw(lastRef.current.detectorDb, lastRef.current.grDb);
+    draw(lastRef.current);
     return subscribeMeterFrames((levels) => {
       const detectorDb = Math.max(MIN_DB, readDetector(levels));
-      const grDb = readReduction(levels);
-      const last = lastRef.current;
-      if (Math.abs(detectorDb - last.detectorDb) < 0.1 && Math.abs(grDb - last.grDb) < 0.1) return;
-      lastRef.current = { detectorDb, grDb };
-      draw(detectorDb, grDb);
+      if (Math.abs(detectorDb - lastRef.current) < 0.1) return;
+      lastRef.current = detectorDb;
+      draw(detectorDb);
     });
-  }, [width, height, duck, thresholdDb, ratio, rangeDb, kneeDb, readDetector, readReduction]);
+  }, [width, height, duck, thresholdDb, ratio, rangeDb, kneeDb, readDetector]);
 
   const layer = {
     position: 'absolute',

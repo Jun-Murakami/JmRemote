@@ -7,7 +7,6 @@ import {
   formatRatio,
   formatThreshold,
   type GateCurve,
-  gateDotDb,
   gateReductionDb,
   HOLD,
   OUTPUT,
@@ -99,30 +98,5 @@ describe('static curve', () => {
   it('does nothing while the threshold is off', () => {
     expect(gateReductionDb(-120, { ...gate, thresholdDb: -80 })).toBe(0);
     expect(gateReductionDb(0, { ...gate, thresholdDb: -80, duck: true })).toBe(0);
-  });
-});
-
-describe('the dot on the curve', () => {
-  const gate: GateCurve = { duck: false, thresholdDb: -40, ratio: 4, rangeDb: -40, kneeDb: 0 };
-  const duck = { ...gate, duck: true };
-
-  it('lies on the curve while closed and on the 1:1 line while open', () => {
-    expect(gateDotDb(-50, 30, gate)).toBeCloseTo(-80, 9);
-    expect(gateDotDb(-50, 0, gate)).toBe(-50); // held open below the threshold
-    expect(gateDotDb(-20, 0, gate)).toBe(-20);
-  });
-
-  it('stays on the line when a loud level comes with the reduction of a closed gate', () => {
-    expect(gateDotDb(-10, 40, gate)).toBe(-10);
-    expect(gateDotDb(-50, 30, duck)).toBe(-50); // a ducker still letting go
-  });
-
-  it('is never between the lines while the reduction moves', () => {
-    for (const curve of [gate, duck]) {
-      for (let level = -80; level <= 0; level += 2.5) {
-        const lines = [level, level - gateReductionDb(level, curve)];
-        for (let gr = 0; gr <= 80; gr += 2.5) expect(lines).toContain(gateDotDb(level, gr, curve));
-      }
-    }
   });
 });
