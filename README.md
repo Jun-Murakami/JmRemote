@@ -1,6 +1,6 @@
 # JmRemote
 
-Control your audio plugins from a phone or tablet on the same Wi-Fi. There is no app to install on the phone: it opens a page in its browser.
+Control my audio plugins from a phone or tablet on the same Wi-Fi. There is no app to install on the phone: it opens a page in its browser.
 
 The plugins connect to **JmRemote Hub**, a small app on the computer that runs your DAW, and the phone connects to the hub.
 
@@ -24,7 +24,7 @@ The plugins connect to **JmRemote Hub**, a small app on the computer that runs y
 
 ## Set up JmRemote Hub
 
-1. Download the installer for your computer from the [JmRemote Hub page](https://jun-murakami.web.app/apps/remotehub) and install it.
+1. Download the installer for your computer from the [JmRemote Hub page](https://jun-murakami.web.app/apps/remotehub) and install it. (The installer includes the latest versions of all free plugins distributed on this site, and you can select and install whichever ones you like.)
 2. Start **JmRemote Hub**.
 3. Allow network access when your computer asks:
    - **macOS**: allow local network access (or incoming connections). Without it, the phone cannot connect.
